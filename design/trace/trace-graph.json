@@ -9,7 +9,7 @@
         "id": "SRS-001",
         "version": "0.1",
         "path": "SRS-001-requirements.md",
-        "requirement_count": 323
+        "requirement_count": 347
       },
       {
         "id": "ADR-001",
@@ -19,8 +19,8 @@
     ]
   },
   "generated_from": {
-    "requirements": 323,
-    "elements": 239
+    "requirements": 347,
+    "elements": 259
   },
   "requirements": {
     "TOOL-AIF-010": {
@@ -252,6 +252,61 @@
       "text": "Where an AI-generated artifact is rejected by the validation required in TOOL-AIF-070, the tool shall record that a rejection occurred, so that acceptance rates are visible rather than hidden.",
       "satisfied_by": [
         "DSN-AIF-100"
+      ]
+    },
+    "TOOL-AIF-220": {
+      "id": "TOOL-AIF-220",
+      "category": "AIF",
+      "priority": "S",
+      "phase": "P3",
+      "verification": "A",
+      "text": "The tool shall support an AI-assisted test-case validation capability that evaluates discrete testing decisions \u2014 for example, pass/fail classification of ambiguous results, flaky-test flagging, or priority triage of AI-generated artifacts awaiting review (TOOL-AIF-090) \u2014 using a structured-decision model that returns typed, code-consumable output (choice, score, or boolean-style judgments with confidence) rather than free-text requiring further parsing.",
+      "satisfied_by": [
+        "DSN-AIF-140"
+      ]
+    },
+    "TOOL-AIF-230": {
+      "id": "TOOL-AIF-230",
+      "category": "AIF",
+      "priority": "S",
+      "phase": "P3",
+      "verification": "A",
+      "text": "The structured-decision provider used for test-case validation (TOOL-AIF-220) shall be configurable independently of the free-text generation provider required by TOOL-AIF-050, so the tool may use different back ends for generation versus validation roles.",
+      "satisfied_by": [
+        "DSN-AIF-140"
+      ]
+    },
+    "TOOL-AIF-240": {
+      "id": "TOOL-AIF-240",
+      "category": "AIF",
+      "priority": "C",
+      "phase": "P4",
+      "verification": "D",
+      "text": "Where a user explicitly enables a remote structured-decision provider under TOOL-AIF-030, the tool's default provider profile for the validation role defined in TOOL-AIF-220 shall be TypeSafe AI (Jev). This default is expressed purely as configuration and carries no code-level dependency that would block substitution.",
+      "satisfied_by": [
+        "DSN-AIF-150"
+      ]
+    },
+    "TOOL-AIF-250": {
+      "id": "TOOL-AIF-250",
+      "category": "AIF",
+      "priority": "M",
+      "phase": "P3",
+      "verification": "A",
+      "text": "The structured-decision provider interface (TOOL-AIF-230) shall accept a locally-executed or self-hosted enterprise model as a drop-in substitute for any remote structured-decision provider, satisfying TOOL-AIF-020's local-execution requirement independently of which provider is configured as default.",
+      "satisfied_by": [
+        "DSN-AIF-140"
+      ]
+    },
+    "TOOL-AIF-260": {
+      "id": "TOOL-AIF-260",
+      "category": "AIF",
+      "priority": "M",
+      "phase": "P3",
+      "verification": "A",
+      "text": "Every AI-assisted capability in this section \u2014 including generation (TOOL-AIF-060), stub synthesis (TOOL-AIF-110), failure explanation (TOOL-AIF-120), structured-decision validation (TOOL-AIF-220), and any AI-assisted capability added after this specification is baselined \u2014 shall integrate exclusively through the extension point defined in TOOL-PLG-100. No AI-assisted feature shall call a specific vendor SDK or API directly from its own code; the model or provider behind any role shall be replaceable, including with a model type not yet supported at the time that role was written, without modifying the calling feature.",
+      "satisfied_by": [
+        "DSN-AIF-140"
       ]
     },
     "TOOL-ATG-010": {
@@ -710,7 +765,7 @@
       "id": "TOOL-COV-150",
       "category": "COV",
       "priority": "M",
-      "phase": "P3",
+      "phase": "P4",
       "verification": "I",
       "text": "Justifications under TOOL-COV-140 shall record author, date, and rationale, and shall be invalidated when the associated source changes.",
       "satisfied_by": [
@@ -737,6 +792,61 @@
       "text": "The tool shall support control coupling and data coupling analysis between integrated units.",
       "satisfied_by": [
         "DSN-COV-100"
+      ]
+    },
+    "TOOL-COV-180": {
+      "id": "TOOL-COV-180",
+      "category": "COV",
+      "priority": "M",
+      "phase": "P1",
+      "verification": "T",
+      "text": "The tool shall record a completeness state for every coverage artifact \u2014 `complete`, `truncated`, or `missing` \u2014 and a truncated or missing artifact shall force the decisions and constructs it would have measured to `unmeasured`, with an advisory carried into the report; the completeness state shall be surfaced through the CLI and UI exactly as recorded, without relabeling.",
+      "satisfied_by": [
+        "DSN-COV-110"
+      ]
+    },
+    "TOOL-COV-190": {
+      "id": "TOOL-COV-190",
+      "category": "COV",
+      "priority": "M",
+      "phase": "P3",
+      "verification": "T",
+      "text": "The tool shall probe and record, per pinned backend configuration, the effective maximum decision condition count and the availability of limit-tuning options (such as clang's `-fmcdc-max-conditions`) as run evidence; a decision exceeding the recorded maximum shall be reported `unmeasured` with the recorded limit cited in its reason, and a documentation-derived limit shall not be substituted for the probed value.",
+      "satisfied_by": [
+        "DSN-COV-120"
+      ]
+    },
+    "TOOL-COV-200": {
+      "id": "TOOL-COV-200",
+      "category": "COV",
+      "priority": "M",
+      "phase": "P1",
+      "verification": "T",
+      "text": "Coverage records whose source or expression identity differs only by macro expansion or another preprocessing variant shall be merge-incompatible: such records remain separate with a diagnostic naming the variant mismatch, and silently merging variant-differing records is a non-behavior.",
+      "satisfied_by": [
+        "DSN-COV-130"
+      ]
+    },
+    "TOOL-COV-210": {
+      "id": "TOOL-COV-210",
+      "category": "COV",
+      "priority": "M",
+      "phase": "P3",
+      "verification": "T",
+      "text": "The tool's own validation suite shall include a known-answer MC/DC corpus whose cases carry hand-computed expected results: the minimal `a && b` independence matrix, nested decisions, repeated and coupled operands, a side-effecting operand that must not be evaluated, a macro-expanded condition, a constant or never-taken decision, and a masking-versus-unique-cause divergent case documenting the expected difference per TOOL-COV-090; each case asserts the resulting statuses (`demonstrated`, `not_demonstrated`, `unmeasured`) and the witness pair.",
+      "satisfied_by": [
+        "DSN-COV-140"
+      ]
+    },
+    "TOOL-COV-220": {
+      "id": "TOOL-COV-220",
+      "category": "COV",
+      "priority": "M",
+      "phase": "P1",
+      "verification": "T",
+      "text": "Coverage artifacts collected from runs whose outcome is `error`, `timeout`, or a crash shall be retained but excluded from aggregate merges unless explicitly admitted by a recorded per-run decision; quarantined artifacts shall remain visible in per-run provenance without contributing to any aggregate coverage figure.",
+      "satisfied_by": [
+        "DSN-COV-150"
       ]
     },
     "TOOL-EXE-010": {
@@ -779,7 +889,7 @@
       "priority": "M",
       "phase": "P1",
       "verification": "T",
-      "text": "The tool shall enforce a configurable per-test timeout and report timed-out tests as failures.",
+      "text": "The tool shall enforce a configurable per-test timeout and report a timeout as a distinct outcome \u2014 neither pass nor fail \u2014 and the process exit status shall be non-zero when any test case timed out or failed (TOOL-EXE-060).",
       "satisfied_by": [
         "DSN-EXH-030"
       ]
@@ -1087,7 +1197,7 @@
       "priority": "S",
       "phase": "P2",
       "verification": "T",
-      "text": "The tool shall detect that the ingested project model is stale relative to the build system and re-ingest or warn.",
+      "text": "The tool shall detect that the ingested project model is stale relative to the build system and shall force re-ingestion before any downstream use; a stale ingested model shall never be consumed with only a warning. Staleness shall be judged content-based: a changed source file, a changed response file, a changed ingested configuration definition, and changes to the include surface \u2014 including a newly created header that shadows an earlier resolution, or one whose appearance or removal alters `__has_include` outcomes \u2014 shall all mark the model stale.",
       "satisfied_by": [
         "DSN-ING-060"
       ]
@@ -1189,6 +1299,39 @@
       "text": "Test scope definitions shall be stored in a plain-text, version-controllable file.",
       "satisfied_by": [
         "DSN-ING-080"
+      ]
+    },
+    "TOOL-ING-200": {
+      "id": "TOOL-ING-200",
+      "category": "ING",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The tool shall require, before any test-harness build, an explicit authored link plan for the scope that enumerates the ordered link inputs (objects, archives and libraries) with their resolved identities, the linker and runtime identities, and the effective link command; an input that cannot be resolved shall block the build with a diagnostic naming the unresolved entry, and a compilation database alone shall not be treated as sufficient to define the link.",
+      "satisfied_by": [
+        "DSN-ING-120"
+      ]
+    },
+    "TOOL-ING-210": {
+      "id": "TOOL-ING-210",
+      "category": "ING",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The tool shall expand response-file references (`@file`) in ingested compile commands: the referenced file shall be resolved relative to the entry's working directory, parsed into arguments under documented quoting rules in which quoted sections remain whole, and recursion into nested response files shall be depth-bounded; the raw, unexpanded invocation shall be preserved on the entry, and a response file that is missing, unreadable, or over the documented size limit shall produce a named diagnostic rather than a silent guess.",
+      "satisfied_by": [
+        "DSN-ING-130"
+      ]
+    },
+    "TOOL-ING-220": {
+      "id": "TOOL-ING-220",
+      "category": "ING",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The tool shall capture per entry the build-context identity derivable from the invocation \u2014 the compiler executable path, the target triple when specified (`--target`, `-target`, `-mtriple`), and the sysroot when specified (`--sysroot`, `-isysroot`) \u2014 and shall attach an explicit caller-supplied build tag to each ingested configuration set; entries differing in any captured identity field shall remain distinct configurations.",
+      "satisfied_by": [
+        "DSN-ING-140"
       ]
     },
     "TOOL-INS-010": {
@@ -1310,6 +1453,17 @@
       "text": "The tool shall report its version, build identifier, and the versions of its principal dependencies on request.",
       "satisfied_by": [
         "DSN-CORE-100"
+      ]
+    },
+    "TOOL-INS-120": {
+      "id": "TOOL-INS-120",
+      "category": "INS",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "T",
+      "text": "No release package shall ship before it passes a clean-machine endpoint acceptance test: the package installs and runs on a machine with no development toolchain installed, under default endpoint-security policy (antivirus, SmartScreen, or the platform equivalent), without administrative privileges and without network access; endpoint-security interactions shall be recorded per release.",
+      "satisfied_by": [
+        "DSN-PKG-140"
       ]
     },
     "TOOL-LIC-010": {
@@ -1500,11 +1654,22 @@
         "DSN-MIG-080"
       ]
     },
+    "TOOL-MIG-110": {
+      "id": "TOOL-MIG-110",
+      "category": "MIG",
+      "priority": "S",
+      "phase": "P3",
+      "verification": "T",
+      "text": "When imported or assessed legacy material contains compound or iterative test structures \u2014 slots, slot iterations, or per-slot histories \u2014 the tool shall report each such structure explicitly as deferred, with its location, rather than silently flattening, dropping, or emulating it; the set of deferred structures shall be machine-checkable so migration scope is auditable. Compound and iterative test authoring is explicitly deferred in the initial release (decision recorded 2026-11-07, review finding RV-03 F-03).",
+      "satisfied_by": [
+        "DSN-MIG-090"
+      ]
+    },
     "TOOL-NFR-010": {
       "id": "TOOL-NFR-010",
       "category": "NFR",
       "priority": "M",
-      "phase": "P1",
+      "phase": "P2",
       "verification": "T",
       "text": "The tool shall run on Linux x86-64.",
       "satisfied_by": [
@@ -1514,10 +1679,10 @@
     "TOOL-NFR-020": {
       "id": "TOOL-NFR-020",
       "category": "NFR",
-      "priority": "S",
-      "phase": "P2",
+      "priority": "M",
+      "phase": "P1",
       "verification": "T",
-      "text": "The tool shall run on Windows and macOS.",
+      "text": "The tool shall run on Windows.",
       "satisfied_by": [
         "DSN-CORE-070"
       ]
@@ -1528,7 +1693,7 @@
       "priority": "M",
       "phase": "P2",
       "verification": "D",
-      "text": "Environment creation for a single translation unit of 1000 lines shall complete in under 30 seconds on typical developer hardware.",
+      "text": "[PROVISIONAL, calibrate before WP-CORE-05 exits P2] Environment creation for a single translation unit of 1000 lines shall complete in under 30 seconds on typical developer hardware.",
       "satisfied_by": [
         "DSN-CORE-130"
       ]
@@ -1539,7 +1704,7 @@
       "priority": "S",
       "phase": "P2",
       "verification": "D",
-      "text": "Incremental re-execution of an unchanged test suite of 100 test cases shall complete in under 10 seconds on host.",
+      "text": "[PROVISIONAL, calibrate before WP-CORE-05 exits P2] Incremental re-execution of an unchanged test suite of 100 test cases shall complete in under 10 seconds on host.",
       "satisfied_by": [
         "DSN-CORE-130"
       ]
@@ -1660,7 +1825,7 @@
       "priority": "S",
       "phase": "P2",
       "verification": "D",
-      "text": "The tool shall operate within a documented memory ceiling on a project of the scale defined in TOOL-NFR-050, and shall degrade predictably rather than exhausting host memory.",
+      "text": "[PROVISIONAL, calibrate before WP-CORE-05 exits P2] The tool shall operate within a documented memory ceiling on a project of the scale defined in TOOL-NFR-050, and shall degrade predictably rather than exhausting host memory.",
       "satisfied_by": [
         "DSN-CORE-140"
       ]
@@ -1707,6 +1872,17 @@
       "text": "User-facing text shall be externalized from code to permit translation, without translation being delivered in v1.0.",
       "satisfied_by": [
         "DSN-CORE-080"
+      ]
+    },
+    "TOOL-NFR-200": {
+      "id": "TOOL-NFR-200",
+      "category": "NFR",
+      "priority": "S",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The tool shall run on macOS.",
+      "satisfied_by": [
+        "DSN-CORE-070"
       ]
     },
     "TOOL-PAR-010": {
@@ -1852,6 +2028,50 @@
         "DSN-ANA-090"
       ]
     },
+    "TOOL-PAR-140": {
+      "id": "TOOL-PAR-140",
+      "category": "PAR",
+      "priority": "S",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The analysis model shall carry, per translation unit, a machine-checkable inventory of constructs the analyzer does not support \u2014 each recorded with a kind, a count, an optional detail, and a source location where known \u2014 and the inventory shall be emitted even when empty, so downstream capabilities fail closed on unsupported input instead of discovering it in prose.",
+      "satisfied_by": [
+        "DSN-ANA-100"
+      ]
+    },
+    "TOOL-PAR-150": {
+      "id": "TOOL-PAR-150",
+      "category": "PAR",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The analysis model shall carry an explicit decision inventory whose completeness is recorded as data (`not_extracted`, `partial`, or `complete`); the inventory cannot be omitted from a schema-valid model, and a decision-inventory status unknown to the reader shall fail closed with a named error.",
+      "satisfied_by": [
+        "DSN-ANA-110"
+      ]
+    },
+    "TOOL-PAR-160": {
+      "id": "TOOL-PAR-160",
+      "category": "PAR",
+      "priority": "S",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The analysis model shall support optional value-range constraints (lower and upper bounds) on parameters, struct/union fields, and type definitions, and optional array dimension metadata (size bounds and index type) on array types, as first-class data that bounded generation consumes as model input; the model shall round-trip such constraints losslessly, and their absence shall remain explicitly optional.",
+      "satisfied_by": [
+        "DSN-ANA-120"
+      ]
+    },
+    "TOOL-PAR-170": {
+      "id": "TOOL-PAR-170",
+      "category": "PAR",
+      "priority": "S",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The tool shall provide an eligibility and observability gate over the analysis model that evaluates each discovered function against declared capability flags, recording per function the observable channels (parameters, return value, global accesses) and machine-readable reasons when a function is not eligible \u2014 for example a static function without opt-in exposure, or a function with no observable channel. Discovery shall not imply eligibility, and requested-but-inaccessible state shall be reported explicitly as gate reasons rather than silently dropped.",
+      "satisfied_by": [
+        "DSN-ANA-130"
+      ]
+    },
     "TOOL-PLG-010": {
       "id": "TOOL-PLG-010",
       "category": "PLG",
@@ -1949,6 +2169,17 @@
       "text": "The tool's own built-in compiler configurations, framework back-ends, and report formats shall be implemented through the same public extension points available to users, so those interfaces are proven by use.",
       "satisfied_by": [
         "DSN-PLG-040"
+      ]
+    },
+    "TOOL-PLG-100": {
+      "id": "TOOL-PLG-100",
+      "category": "PLG",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "A",
+      "text": "The tool shall define a documented AI-provider extension point (\u00a718 AIF), distinct from and structured like the compiler, test-framework, and report-format extension points above, so that any AI-assisted capability \u2014 present or future, generative or structured-decision, local or remote, from any vendor or model architecture \u2014 is integrated by implementing that interface rather than by modifying tool source. This is the mechanism TOOL-AIF-050, TOOL-AIF-230, TOOL-AIF-250, and TOOL-AIF-260 rely on.",
+      "satisfied_by": [
+        "DSN-PLG-050"
       ]
     },
     "TOOL-PRJ-010": {
@@ -2181,6 +2412,17 @@
       "text": "The tool shall provide templates for the user's own tool qualification artifacts.",
       "satisfied_by": [
         "DSN-QUA-080"
+      ]
+    },
+    "TOOL-QUA-110": {
+      "id": "TOOL-QUA-110",
+      "category": "QUA",
+      "priority": "M",
+      "phase": "P2",
+      "verification": "T",
+      "text": "The validation suite shall include a harness-agreement fixture set: for each fixture, the outcome of the generated harness executing hand-authored inputs shall equal the outcome of an independently hand-written reference test of the same case, including at least one deliberately failing case and one stubbed-dependency case; any disagreement shall be reported as a harness-generation defect.",
+      "satisfied_by": [
+        "DSN-QUA-090"
       ]
     },
     "TOOL-REP-010": {
@@ -3030,6 +3272,17 @@
         "DSN-EXT-100"
       ]
     },
+    "TOOL-TGT-130": {
+      "id": "TOOL-TGT-130",
+      "category": "TGT",
+      "priority": "M",
+      "phase": "P3",
+      "verification": "T",
+      "text": "Executing a test on the host on behalf of a target build shall be governed by a versioned host profile recording the target-to-host derivation \u2014 target and host triples, flag and define changes, substituted platform headers, and unavailable hardware behavior \u2014 and its known ABI differences (widths, alignment, packing, endianness, signedness); unmeasured differences shall remain explicitly unknown; every host-executed result shall be labeled with its execution profile, and host success shall never establish target behavior.",
+      "satisfied_by": [
+        "DSN-EXT-110"
+      ]
+    },
     "TOOL-TRC-010": {
       "id": "TOOL-TRC-010",
       "category": "TRC",
@@ -3138,6 +3391,17 @@
       "text": "The tool shall interoperate with an established open-source traceability tool rather than requiring its own requirements database.",
       "satisfied_by": [
         "DSN-TRC-080"
+      ]
+    },
+    "TOOL-TRC-110": {
+      "id": "TOOL-TRC-110",
+      "category": "TRC",
+      "priority": "M",
+      "phase": "P4",
+      "verification": "T",
+      "text": "Requirement-level verdict figures shall be computed by deduplicating association rows to unique (requirement, test) pairs; a requirement's verdict shall be the worst outcome among its linked executed tests, with unreviewed-origin tests counted as unverified per TOOL-ATG-080; every requirement-level percentage shall label its denominator; and a requirement linked to no executed test shall be reported `unverified`, never inferred from coverage.",
+      "satisfied_by": [
+        "DSN-TRC-090"
       ]
     },
     "TOOL-UIX-010": {
@@ -3773,6 +4037,37 @@
       ],
       "open": null
     },
+    "DSN-AIF-140": {
+      "title": "Structured-decision validation role",
+      "component": "CMP-AIF",
+      "layer": "L6",
+      "satisfies": [
+        "TOOL-AIF-220",
+        "TOOL-AIF-230",
+        "TOOL-AIF-250",
+        "TOOL-AIF-260"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "A"
+      ],
+      "open": null
+    },
+    "DSN-AIF-150": {
+      "title": "Default validation provider is configuration",
+      "component": "CMP-AIF",
+      "layer": "L6",
+      "satisfies": [
+        "TOOL-AIF-240"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "D"
+      ],
+      "open": null
+    },
     "DSN-ANA-010": {
       "title": "Front-end binding with flag fidelity",
       "component": "CMP-ANA",
@@ -3896,6 +4191,62 @@
       "layer": "L1",
       "satisfies": [
         "TOOL-PAR-130"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ANA-100": {
+      "title": "Unsupported-construct inventory",
+      "component": "CMP-ANA",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-PAR-140"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ANA-110": {
+      "title": "Decision inventory with recorded completeness",
+      "component": "CMP-ANA",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-PAR-150"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ANA-120": {
+      "title": "Value ranges and array dimensions as model data",
+      "component": "CMP-ANA",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-PAR-160"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ANA-130": {
+      "title": "Eligibility and observability gate",
+      "component": "CMP-ANA",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-PAR-170"
       ],
       "refines": [],
       "derived": false,
@@ -4438,7 +4789,8 @@
       "layer": "L0",
       "satisfies": [
         "TOOL-NFR-010",
-        "TOOL-NFR-020"
+        "TOOL-NFR-020",
+        "TOOL-NFR-200"
       ],
       "refines": [],
       "derived": false,
@@ -4699,6 +5051,76 @@
       ],
       "open": null
     },
+    "DSN-COV-110": {
+      "title": "Coverage-artifact completeness state",
+      "component": "CMP-COV",
+      "layer": "L4",
+      "satisfies": [
+        "TOOL-COV-180"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-COV-120": {
+      "title": "MC/DC condition-limit probing",
+      "component": "CMP-COV",
+      "layer": "L4",
+      "satisfies": [
+        "TOOL-COV-190"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-COV-130": {
+      "title": "Macro-variant merge incompatibility",
+      "component": "CMP-COV",
+      "layer": "L4",
+      "satisfies": [
+        "TOOL-COV-200"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-COV-140": {
+      "title": "Known-answer MC/DC corpus",
+      "component": "CMP-COV",
+      "layer": "L4",
+      "satisfies": [
+        "TOOL-COV-210"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-COV-150": {
+      "title": "Crashed-run coverage admission",
+      "component": "CMP-COV",
+      "layer": "L4",
+      "satisfies": [
+        "TOOL-COV-220"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
     "DSN-EXH-010": {
       "title": "Host execution and result normalisation",
       "component": "CMP-EXH",
@@ -4919,6 +5341,20 @@
       "layer": "L3",
       "satisfies": [
         "TOOL-TGT-120"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-EXT-110": {
+      "title": "HostProfile derivation and ABI record",
+      "component": "CMP-EXT",
+      "layer": "L3",
+      "satisfies": [
+        "TOOL-TGT-130"
       ],
       "refines": [],
       "derived": false,
@@ -5625,7 +6061,7 @@
       "open": null
     },
     "DSN-ING-060": {
-      "title": "Persisted project model with staleness detection",
+      "title": "Persisted project model with fail-closed staleness detection",
       "component": "CMP-ING",
       "layer": "L1",
       "satisfies": [
@@ -5705,6 +6141,48 @@
       "layer": "L1",
       "satisfies": [
         "TOOL-ING-170"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ING-120": {
+      "title": "Authored link plan validation",
+      "component": "CMP-ING",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-ING-200"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ING-130": {
+      "title": "Response-file expansion",
+      "component": "CMP-ING",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-ING-210"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
+    "DSN-ING-140": {
+      "title": "Build-context identity and build tag",
+      "component": "CMP-ING",
+      "layer": "L1",
+      "satisfies": [
+        "TOOL-ING-220"
       ],
       "refines": [],
       "derived": false,
@@ -5822,6 +6300,20 @@
       "derived": false,
       "verification": [
         "I"
+      ],
+      "open": null
+    },
+    "DSN-MIG-090": {
+      "title": "Deferred-structure reporting",
+      "component": "CMP-MIG",
+      "layer": "L6",
+      "satisfies": [
+        "TOOL-MIG-110"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
       ],
       "open": null
     },
@@ -6012,6 +6504,20 @@
       ],
       "open": null
     },
+    "DSN-PKG-140": {
+      "title": "Clean-machine endpoint acceptance gate",
+      "component": "CMP-PKG",
+      "layer": "L6",
+      "satisfies": [
+        "TOOL-INS-120"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
+    },
     "DSN-PLG-010": {
       "title": "Extension point catalogue",
       "component": "CMP-PLG",
@@ -6065,6 +6571,20 @@
       "derived": false,
       "verification": [
         "I"
+      ],
+      "open": null
+    },
+    "DSN-PLG-050": {
+      "title": "AI provider extension point",
+      "component": "CMP-PLG",
+      "layer": "L6",
+      "satisfies": [
+        "TOOL-PLG-100"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "A"
       ],
       "open": null
     },
@@ -6294,6 +6814,20 @@
       "derived": false,
       "verification": [
         "I"
+      ],
+      "open": null
+    },
+    "DSN-QUA-090": {
+      "title": "Harness-vs-reference agreement",
+      "component": "CMP-QUA",
+      "layer": "L6",
+      "satisfies": [
+        "TOOL-QUA-110"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
       ],
       "open": null
     },
@@ -7030,6 +7564,20 @@
         "T"
       ],
       "open": null
+    },
+    "DSN-TRC-090": {
+      "title": "Requirement-verdict aggregation",
+      "component": "CMP-TRC",
+      "layer": "L4",
+      "satisfies": [
+        "TOOL-TRC-110"
+      ],
+      "refines": [],
+      "derived": false,
+      "verification": [
+        "T"
+      ],
+      "open": null
     }
   },
   "components": {
@@ -7057,7 +7605,9 @@
         "DSN-AIF-100",
         "DSN-AIF-110",
         "DSN-AIF-120",
-        "DSN-AIF-130"
+        "DSN-AIF-130",
+        "DSN-AIF-140",
+        "DSN-AIF-150"
       ]
     },
     "CMP-ANA": {
@@ -7078,7 +7628,11 @@
         "DSN-ANA-060",
         "DSN-ANA-070",
         "DSN-ANA-080",
-        "DSN-ANA-090"
+        "DSN-ANA-090",
+        "DSN-ANA-100",
+        "DSN-ANA-110",
+        "DSN-ANA-120",
+        "DSN-ANA-130"
       ]
     },
     "CMP-API": {
@@ -7212,7 +7766,12 @@
         "DSN-COV-070",
         "DSN-COV-080",
         "DSN-COV-090",
-        "DSN-COV-100"
+        "DSN-COV-100",
+        "DSN-COV-110",
+        "DSN-COV-120",
+        "DSN-COV-130",
+        "DSN-COV-140",
+        "DSN-COV-150"
       ]
     },
     "CMP-EXH": {
@@ -7255,7 +7814,8 @@
         "DSN-EXT-070",
         "DSN-EXT-080",
         "DSN-EXT-090",
-        "DSN-EXT-100"
+        "DSN-EXT-100",
+        "DSN-EXT-110"
       ]
     },
     "CMP-GEN": {
@@ -7343,7 +7903,10 @@
         "DSN-ING-080",
         "DSN-ING-090",
         "DSN-ING-100",
-        "DSN-ING-110"
+        "DSN-ING-110",
+        "DSN-ING-120",
+        "DSN-ING-130",
+        "DSN-ING-140"
       ]
     },
     "CMP-MIG": {
@@ -7364,7 +7927,8 @@
         "DSN-MIG-050",
         "DSN-MIG-060",
         "DSN-MIG-070",
-        "DSN-MIG-080"
+        "DSN-MIG-080",
+        "DSN-MIG-090"
       ]
     },
     "CMP-PKG": {
@@ -7388,7 +7952,8 @@
         "DSN-PKG-100",
         "DSN-PKG-110",
         "DSN-PKG-120",
-        "DSN-PKG-130"
+        "DSN-PKG-130",
+        "DSN-PKG-140"
       ]
     },
     "CMP-PLG": {
@@ -7402,7 +7967,8 @@
         "DSN-PLG-010",
         "DSN-PLG-020",
         "DSN-PLG-030",
-        "DSN-PLG-040"
+        "DSN-PLG-040",
+        "DSN-PLG-050"
       ]
     },
     "CMP-PRJ": {
@@ -7440,7 +8006,8 @@
         "DSN-QUA-050",
         "DSN-QUA-060",
         "DSN-QUA-070",
-        "DSN-QUA-080"
+        "DSN-QUA-080",
+        "DSN-QUA-090"
       ]
     },
     "CMP-REP": {
@@ -7553,7 +8120,8 @@
         "DSN-TRC-050",
         "DSN-TRC-060",
         "DSN-TRC-070",
-        "DSN-TRC-080"
+        "DSN-TRC-080",
+        "DSN-TRC-090"
       ]
     }
   }
