@@ -24,7 +24,7 @@
 ## 2. State of the project at the as-of date
 
 <!-- BEGIN GENERATED: snapshot -->
-**As of 2026-11-28** · HEAD `30a1a29` on `main` (17 commits ahead of `origin/main`, **not pushed**).
+**As of 2026-11-28** · HEAD `b175074` on `main` (0 commits ahead of `origin/main`, pushed).
 
 | Source plan | Implemented | Landed | In Progress | Planned | Blocked | Total |
 |---|---|---|---|---|---|---|
@@ -32,27 +32,27 @@
 | vcast-findings | · | 20 | · | 2 | · | 22 |
 | BACKLOG | · | 16 | · | 9 | · | 25 |
 | BACKLOG-RESERVE | · | 5 | · | 3 | · | 8 |
-| NIGHT-1127 | · | · | · | 12 | · | 12 |
-| **Total** | 9 | 41 | · | 206 | 2 | 258 |
+| NIGHT-1127 | · | 2 | · | 10 | · | 12 |
+| **Total** | 9 | 43 | · | 204 | 2 | 258 |
 
 - **Requirements:** 347 in SRS-001; 345 allocated to a work package; 2 Future (not allocated); 259 design elements. Allocated requirements by owning-WP status: Implemented 21, Planned 319, Blocked 5.
 - **Work packages:** 191 · 642 person-weeks.
 - **Review track (vcast-findings):** 20 of 22 landed. Not landed: `T-02` (Planned), `T-14` (Planned).
 - **Gates at HEAD:** plan_check — exit 0 — 347 requirements; 345 unique primary allocations; 191 packages; 642 person-weeks; 52-week lower bound. trace_check — exit 0 — every in-scope requirement allocated and the design graph well formed.
-- **Tests at HEAD:** 4026 passed, 0 failed, 6 skipped.
+- **Tests at HEAD:** 4070 passed, 0 failed, 5 skipped.
 - **Overnight backlog budget:** core queue sums to 2,940k tokens (its header says 2,850k); reserve 1,250k.
-- **Startable right now:** `TASK-016`, `TASK-019`, `TASK-020`, `TASK-021`, `TASK-022`, `N27-A1`, `N27-A2`, `N27-A3`, `N27-A4`, `N27-A5`, `N27-B1`, `N27-B2`, `N27-B6`, `N27-B4`, `N27-B3`, `N27-B5`, `N27-B7` (dependencies met, not blocked).
+- **Startable right now:** `TASK-016`, `TASK-019`, `TASK-020`, `TASK-021`, `TASK-022`, `N27-A2`, `N27-A3`, `N27-A4`, `N27-A5`, `N27-B2`, `N27-B6`, `N27-B4`, `N27-B5`, `N27-B7` (dependencies met, not blocked).
 
 **Notes and discrepancies found while consolidating:**
 
-1. 103 work packages have code recorded DONE in a night ledger and 21 PARTIAL, but are not marked Implemented: most have no PLAN-001 5.4 exit criterion, and acceptance is the owner's reconciliation (rule 5.3). The board shows these as Review (DONE) and Verification (PARTIAL).
+1. 103 work packages have code recorded DONE and 23 PARTIAL (night ledgers, plus the 2026-11-28 MC/DC merge), but are not marked Implemented: most have no PLAN-001 5.4 exit criterion, and acceptance is the owner's reconciliation (rule 5.3). Board 5 was last synced at f7e201e and does not show the changes since.
 2. Review-task progress is 20 of 22 landed. D-01 to D-04, ADR-003, ADR-004, ADR-005 and SRS q2 are answered, so the tasks they held are unblocked. ADR-007 and SRS q9 remain open.
-3. The 2026-11-27 two-lane queues (NIGHT-1127) are queued; none had run when this was updated.
-4. Local main is 17 commits ahead of origin/main (not pushed). Tests and gates were run on local main at 30a1a29.
+3. Core masking MC/DC merged (3be82a9): N27-A1 and B1 are Landed; B3's code landed but its card is not fully met. The rewritten 11-27 queues hold nine other items; none had run when this was updated.
+4. PR #199 merged to main (b175074, 2026-11-28): fixed the Linux test job that hung for 6 hours, host-dependent drive-letter path handling, and stale trace artifacts. Tests and Traceability passed on main. Test counts here are a local Windows run at b175074.
 5. TASK-016 to TASK-024 have no deliverable on main; decide whether to run or drop them.
 6. Generated C (stubs and harnesses) has been parsed but never compiled; N27-A3 is the first real compile.
 7. The BACKLOG core-queue estimates sum to 2,940k tokens, not the 2,850k stated in its header; reserve sums to 1,250k.
-8. design/trace/requirement-matrix.csv has 323 rows against 347 requirements in SRS-001 (stale generated artefact); the live counts come from SRS-001 and plan_check.
+8. Possible product issue, not yet a task: where Linux saves core dumps, a crashing test run under a short timeout may be recorded as timeout instead of error. Inferred from a CI test failure; the test now allows 15 s.
 <!-- END GENERATED: snapshot -->
 
 ---
@@ -219,16 +219,13 @@ A task is **startable** only when its status is Planned, it has no `blockedBy`, 
 | 57 | `TASK-101` | WP-ING-02 alternative ingestion paths | `WP-ING-02` | 150k tokens | `TASK-024` | Planned | after deps |
 | 63 | `TASK-104` | WP-PRJ-02 diff-stable sharded storage | `WP-PRJ-02` | 200k tokens | `TASK-024` | Planned | after deps |
 | 67 | `TASK-106` | WP-TCH-02 host compiler detection (GCC/Clang) — detection and version report only, no building | `WP-TCH-02` | 150k tokens | `TASK-024` | Planned | after deps |
-| 247 | `N27-A1` | Decision and condition extraction in the analysis model (schema 1.6) | `WP-ANA-08` | 220k | — | Planned | yes |
-| 248 | `N27-A2` | MC/DC capability, version gate and build flags | — | 170k | — | Planned | yes |
+| 248 | `N27-A2` | Apply the MC/DC flags in the build and CLI, and map coverage file names | — | 170k | — | Planned | yes |
 | 249 | `N27-A3` | Compile the generated harnesses and stubs with a real compiler | — | 220k | — | Planned | yes |
 | 250 | `N27-A4` | Export bindings left over from earlier runs | — | 70k | — | Planned | yes |
 | 251 | `N27-A5` | Mutation and seeded tests for decision extraction and the MC/DC gate | — | 140k | — | Planned | yes |
-| 252 | `N27-B1` | WP-COV-05: MC/DC measurement and form declaration | `WP-COV-05` | 220k | — | Planned | yes |
-| 253 | `N27-B2` | WP-COV-05: known-answer MC/DC corpus | `WP-COV-05` | 160k | — | Planned | yes |
+| 253 | `N27-B2` | WP-COV-05: finish the known-answer MC/DC corpus | `WP-COV-05` | 160k | — | Planned | yes |
 | 254 | `N27-B6` | End-to-end coverage check on real GCC output | — | 160k | — | Planned | yes |
 | 255 | `N27-B4` | MC/DC thresholds and project configuration | — | 120k | — | Planned | yes |
-| 256 | `N27-B3` | WP-COV-06: uninstrumentable decisions and the condition limit | `WP-COV-06` | 180k | — | Planned | yes |
 | 257 | `N27-B5` | WP-REP-04 and WP-COV-10: MC/DC report detail and the documented gap | `WP-COV-10`, `WP-REP-04` | 220k | — | Planned | yes |
 | 258 | `N27-B7` | Mutation and seeded tests for the MC/DC code | — | 130k | — | Planned | yes |
 <!-- END GENERATED: queue -->
@@ -334,6 +331,8 @@ Of these, **16** already have every hard dependency satisfied (candidates for `T
 | 75 | `T-05` | Decide and record platform order | Landed | `d6be3ba` | n/a — decision first | pass |
 | 76 | `T-06` | DR-06 NFR calibration plan + fixtures; provisional NFRs marked | Landed | `d6be3ba` | n/a — decision first | pass |
 | 77 | `TASK-007` | WP-CORE-03 platform baseline and offline guarantee | Landed | `e7d6994` | glm-night/20261117 (worktree ../wt-unit-glm-night, off docs/pending-decisions tip) | pass |
+| 247 | `N27-A1` | Decision and condition extraction in the analysis model (schema 1.6) | Landed | `8151f53` | claude/mcdc-core (merged 3be82a9) | pass |
+| 252 | `N27-B1` | WP-COV-05: MC/DC measurement and form declaration | Landed | `85201bf` | claude/mcdc-core (merged 3be82a9) | pass |
 <!-- END GENERATED: done -->
 
 ---
@@ -682,7 +681,7 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 - **Verification** (pending):
   - `gh pr view 4 / gh pr view 6 (read-only)`
   - `git branch -a -vv`
-- **Notes:** No commit or deliverable for this task found on main (checked 2026-11-28).
+- **Notes:** Branches and PR #4 were reviewed on 2026-11-28 (nothing deleted), but docs/glm-night/repo-audit.md was not written, so the task is not Landed. Unmerged: fix/aif-provider-traceability (PR #4) and docs/adr-002-data-format (commit fc71c0e is local only).
 
 ### TASK-022 — Dependency and licence audit (report only)
 
@@ -926,23 +925,23 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 
 ### N27-A1 — Decision and condition extraction in the analysis model (schema 1.6)
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 247 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 220k
+- **Status:** Landed · **Lane:** Done · **Seq:** 247 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 220k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** `WP-ANA-08` · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-a`
+- **Branch:** `claude/mcdc-core (merged 3be82a9)` · **Commit:** `8151f53`
 - **Files likely touched:** `src/ectt/ana/`, `src/ectt/mig/`, `tests/ana/`, `tests/mig/`
 - **AI assist (Claude/Codex, high model):** Touches the analysis model schema, parser and readers together; macro expansion and source-order edge cases corrupt every later coverage result if wrong.
 - **Acceptance criteria:**
   1. The model's decision inventory is hard-coded 'not_extracted'. Extract every boolean decision with its conditions in source order (file, line, column, expression text, owning function, macro-expansion flag) into decisions[], set status complete or partial honestly, bump the schema to 1.6 with a new schema file, and update every consumer that pins the version (search for 1.5; ectt.mig has a FormatSpec). Check on real source that GCC's condition order matches yours using Docker, on tests/cov/fixtures/gcc14/mcdc.c. Tests: a&&b, nested, repeated operand, macro condition, constant, ternary, loop conditions, older 1.5 documents still read. Write the analysis note to docs/verification/WP-ANA-08-decisions-analysis.md in the same style as the existing notes there.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
-- **Verification** (pending):
+- **Verification** (pass):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Delivered by claude/mcdc-core, not by a night run. Evidence: docs/verification/WP-ANA-08-decisions-analysis.md (limits listed there). No night-ledger row exists.
 
-### N27-A2 — MC/DC capability, version gate and build flags
+### N27-A2 — Apply the MC/DC flags in the build and CLI, and map coverage file names
 
 - **Status:** Planned · **Lane:** Ready queue · **Seq:** 248 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 170k
 - **Dependencies:** —
@@ -953,11 +952,11 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 - **Branch:** `glm-night/20261127-a`
 - **Files likely touched:** `src/ectt/tch/`, `src/ectt/bld/`, `tests/tch/`, `tests/bld/`
 - **Acceptance criteria:**
-  1. In ectt.tch declare condition coverage as available for GCC 14 or newer only, with the probed maximum of 64 conditions recorded as run evidence (TOOL-COV-190: probed, not taken from documentation; give a probe function with an injected runner, and capture the real probe with Docker as a fixture). In ectt.bld add -fcondition-coverage to compile flags and --conditions to gcov only when MC/DC is requested and available. Older GCC: build the other coverage and return a named 'mcdc_not_available' reason. Tests: GCC 13 vs 14, flags present and absent, probe result recorded, probe failure is 'unknown', never a guessed number.
+  1. The core is done but nothing applies it. When MC/DC is requested, the harness build and the CLI run path must use `plan_mcdc`: add its compile flags and gcov flags, pass the probed limit on, and when it is not available run the other coverage and carry the reason into the result. Add a function that maps an analysis-model unit path to the gcov `file` name (absolute, relative and basename-collision cases; ambiguous is refused, never guessed). Check one full run with Docker. Tests: flags present and absent, GCC 13, mapping cases.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Version gate and 64-condition probe landed (cb2d37a). Left: apply the flags in build and CLI, and map coverage file names. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-A3 — Compile the generated harnesses and stubs with a real compiler
 
@@ -975,7 +974,7 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued; first real compile of the generated C. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-A4 — Export bindings left over from earlier runs
 
@@ -992,7 +991,7 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-A5 — Mutation and seeded tests for decision extraction and the MC/DC gate
 
@@ -1009,26 +1008,26 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-B1 — WP-COV-05: MC/DC measurement and form declaration
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 252 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 220k
+- **Status:** Landed · **Lane:** Done · **Seq:** 252 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 220k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** `TOOL-COV-060`, `TOOL-COV-070`, `TOOL-COV-110`
 - **Work packages:** `WP-COV-05` · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `claude/mcdc-core (merged 3be82a9)` · **Commit:** `85201bf`
 - **Files likely touched:** `src/ectt/cov/`, `tests/cov/`
 - **Acceptance criteria:**
   1. In ectt.cov turn gcov condition records into MC/DC results: per decision the conditions not exercised true and not exercised false (TOOL-COV-070), totals, and on every result the form 'masking' and the mechanism 'GCC -fcondition-coverage' with the compiler version (TOOL-COV-060). No condition data is 'unmeasured' with a named reason, never zero and never covered. Merge across runs must be correct for conditions (TOOL-COV-110). Condition expression text is optional (it comes from lane A item A1): show index and line without it. Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition, `not_covered_true` / `not_covered_false` are condition indexes; 64 conditions are measured, 65 give a warning and no records. Write the analysis note to docs/verification/WP-COV-05-analysis.md in the same style as the existing notes there.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
-- **Verification** (pending):
+- **Verification** (pass):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Delivered by claude/mcdc-core, not by a night run. Evidence: docs/verification/WP-COV-05-analysis.md. The item is done; WP-COV-05 is not complete. No night-ledger row exists.
 
-### N27-B2 — WP-COV-05: known-answer MC/DC corpus
+### N27-B2 — WP-COV-05: finish the known-answer MC/DC corpus
 
 - **Status:** Planned · **Lane:** Ready queue · **Seq:** 253 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 160k
 - **Dependencies:** —
@@ -1039,11 +1038,11 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 - **Branch:** `glm-night/20261127-b`
 - **Files likely touched:** `tests/cov/`
 - **Acceptance criteria:**
-  1. TOOL-COV-210: a corpus of small C cases with HAND-COMPUTED expected results (a&&b independence matrix, nested, repeated and coupled operands, side-effecting operand not evaluated, macro condition, constant decision, a masking versus unique-cause divergent case with the difference written down). Write the expected values before running; then capture real gcov output with Docker and compare. A disagreement is a finding: explain it, never edit the expectation just to match. Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition, `not_covered_true` / `not_covered_false` are condition indexes; 64 conditions are measured, 65 give a warning and no records.
+  1. TOOL-COV-210: a corpus of small C cases with HAND-COMPUTED expected results (a&&b independence matrix, nested, repeated and coupled operands, side-effecting operand not evaluated, macro condition, constant decision, a masking versus unique-cause divergent case with the difference written down). Write the expected values before running; then capture real gcov output with Docker and compare through `measure_mcdc`. A disagreement is a finding: explain it, never edit the expectation just to match. Also run the cases at -O2 and report any difference in condition direction or record placement (only -O0 has been checked). Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition; 64 conditions are measured, 65 give no records. `seen_true` / `seen_false` mean the condition was SHOWN TO DECIDE the outcome with that value; False never means it never had that value; None means the direction is unknown. GCC reports conditions under `!` inverted (already undone in ectt.cov).
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Partly covered by 85201bf (hand-computed cases from mcdc.c). Left: nested witness pairs and the masking versus unique-cause case. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-B6 — End-to-end coverage check on real GCC output
 
@@ -1060,7 +1059,7 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-B4 — MC/DC thresholds and project configuration
 
@@ -1077,24 +1076,24 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-B3 — WP-COV-06: uninstrumentable decisions and the condition limit
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 256 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 180k
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 256 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 180k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** `TOOL-COV-080`, `TOOL-COV-190`
 - **Work packages:** `WP-COV-06` · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `claude/mcdc-core (merged 3be82a9)`
 - **Files likely touched:** `src/ectt/cov/`, `tests/cov/`
 - **Acceptance criteria:**
   1. Report decisions GCC could not instrument, including those over the recorded maximum (64): unmeasured with the limit in the reason (TOOL-COV-080, TOOL-COV-190). Use the decision list from analysis model 1.6 to find decisions that have no condition records. The limit is an input from run evidence, not a constant in cov. Read ectt.ana only. Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition, `not_covered_true` / `not_covered_false` are condition indexes; 64 conditions are measured, 65 give a warning and no records. Write the analysis note to docs/verification/WP-COV-06-analysis.md in the same style as the existing notes there.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** partial: the code landed in 85201bf (claude/mcdc-core) and is described in docs/verification/WP-COV-05-analysis.md, but the card's docs/verification/WP-COV-06-analysis.md and a ledger row do not exist. Not in the rewritten queue; owner to accept or ask for the note.
 
 ### N27-B5 — WP-REP-04 and WP-COV-10: MC/DC report detail and the documented gap
 
@@ -1107,11 +1106,11 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 - **Branch:** `glm-night/20261127-b`
 - **Files likely touched:** `src/ectt/rep/`, `tests/rep/`
 - **Acceptance criteria:**
-  1. In ectt.rep render per-decision condition detail in the HTML report (TOOL-REP-050) and state form and mechanism in every report that carries coverage (TOOL-COV-060). Write docs/user/mcdc.md (DRAFT) stating precisely how masking MC/DC differs from unique-cause, with the corpus case that shows it (TOOL-COV-090). Do not claim any certification authority accepts masking MC/DC: that is unchecked. Update the certification report's not-claimed list so MC/DC is claimed only when measured data is present, and never unique-cause. Write the analysis note to docs/verification/WP-REP-04-analysis.md in the same style as the existing notes there.
+  1. In ectt.rep render per-decision condition detail from `McdcResult` in the HTML report (TOOL-REP-050); never word a False as 'was never true' (say 'not shown'), show None as 'unknown'; state form and mechanism in every report that carries coverage (TOOL-COV-060). Write docs/user/mcdc.md (DRAFT) stating precisely how masking MC/DC differs from unique-cause, with the corpus case that shows it (TOOL-COV-090). Do not claim any certification authority accepts masking MC/DC: that is unchecked. Update the certification report's not-claimed list so MC/DC is claimed only when measured data is present, and never unique-cause. Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition; 64 conditions are measured, 65 give no records. `seen_true` / `seen_false` mean the condition was SHOWN TO DECIDE the outcome with that value; False never means it never had that value; None means the direction is unknown. GCC reports conditions under `!` inverted (already undone in ectt.cov). Write the analysis note to docs/verification/WP-REP-04-analysis.md in the same style as the existing notes there.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ### N27-B7 — Mutation and seeded tests for the MC/DC code
 
@@ -1128,7 +1127,7 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; no 11-27 ledger or worktree existed when checked (2026-11-28).
+- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
 
 ## 7.5 Implemented work packages (PLAN-001)
 
@@ -1545,8 +1544,9 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Accept: PLAN-001 §5.4 exit criterion: For a decision with N conditions, the report names which conditions were unexercised true and unexercised false, and every report states the MC/DC form obtained and the compiler mechanism that produced it; the fixture set includes a decision at exactly the probed backend condition maximum and one at maximum+1, and the exceeded decision reads unmeasured with the recorded limit in its reason; the known-answer MC/DC corpus (COV-210) passes with hand-computed statuses and witness pairs
 - Files: `src/ectt/cov/`, `tests/cov/`, `docs/verification/WP-COV-05-analysis.md` · Branch: `feat/wp-cov-05 (new branch; base origin/main once docs/pending-decisions is merged — not scheduled yet)`
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/cov/`; G-FULL
+- Delivery: PARTIAL · `85201bf` · docs/verification/WP-COV-05-analysis.md
 - AI assist (Claude/Codex, high model): MC/DC correctness is safety evidence: masking semantics, GCC condition records and hand-computed answers need careful reasoning.
-- Notes: Unblocked 2026-11-28: owner answer recorded for SRS-Q2. Scheduled in the 11-27 lane B queue (N27-B1, N27-B2).
+- Notes: Core masking MC/DC landed (85201bf). NOT complete: COV-210 corpus unfinished, flags not applied by any build step, no thresholds, report or CLI. See docs/verification/WP-COV-05-analysis.md.
 
 #### WP-API-01 — Engine API protocol, operation catalogue and versioning
 
@@ -1979,8 +1979,8 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Accept: Every owned requirement is verified by its Appendix A method (T×1; techniques: EQUIVALENCE PARTITIONING) and the exit evidence is recorded; full gate green. Partial progress: Model, schema 1.1 and reader gates for the decision inventory landed via T-09 (PAR-150); status stays Planned until the WP exit criterion is verified (candidate for TASK-016/017).
 - Files: `src/ectt/ana/`, `tests/ana/` · Branch: `feat/wp-ana-08 (new branch; base origin/main once docs/pending-decisions is merged — not scheduled yet)`
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/ana/`; G-FULL
-- Delivery: DONE · `e531ad8` · docs/glm-night/CHAT2_LEDGER.md
-- Notes: Model, schema 1.1 and reader gates for the decision inventory landed via T-09 (PAR-150); status stays Planned until the WP exit criterion is verified (candidate for TASK-016/017).
+- Delivery: DONE · `8151f53` · docs/verification/WP-ANA-08-decisions-analysis.md
+- Notes: Decision and condition extraction landed (8151f53, schema 1.6). Status stays Planned until the WP exit criterion is verified. GNU a?:b and macro-produced for headers are not extracted. Earlier delivery: e531ad8, docs/glm-night/CHAT2_LEDGER.md.
 
 #### WP-ANA-09 — Value ranges and dimension metadata in the analysis model
 
@@ -2808,9 +2808,9 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Accept: PLAN-001 §5.4 exit criterion: The probed effective condition maximum and limit-option availability are recorded per pinned backend as run evidence, and a decision exceeding the recorded maximum is unmeasured with that limit in its reason
 - Files: `src/ectt/cov/`, `tests/cov/` · Branch: `feat/wp-cov-06 (new branch; base origin/main once docs/pending-decisions is merged — not scheduled yet)`
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/cov/`; G-FULL
-- Delivery: SECOND-PASS · `—` · docs/glm-night/overnight-20261123/LANE_B_LEDGER.md
+- Delivery: PARTIAL · `85201bf` · docs/verification/WP-COV-05-analysis.md
 - AI assist (Claude/Codex, high model): Depends on a new decision inventory spanning analysis, build and coverage; limit and macro cases are subtle.
-- Notes: Needs the decision inventory (N27-A1); scheduled as N27-B3.
+- Notes: Uncoverable-decision reasons and probed limit landed (85201bf). NOT complete, see docs/verification/WP-COV-05-analysis.md.
 
 #### WP-REP-04 — MC/DC condition detail rendering
 
