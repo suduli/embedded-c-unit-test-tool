@@ -41,22 +41,6 @@ jobs:
       - name: Install the tool with its dev dependencies
         run: python -m pip install --disable-pip-version-check -e ".[dev]"
 
-      - name: Diagnose abort timing (temporary)
-        if: runner.os == 'Linux'
-        run: |
-          echo "core_pattern: $(cat /proc/sys/kernel/core_pattern)"
-          echo "ulimit -c: $(ulimit -c)"
-          cat > "$RUNNER_TEMP/abort_timing.py" <<'EOF'
-          import subprocess, sys, time
-
-          for code in ("import os; os._exit(2)", "import os; os.abort()"):
-              for _ in range(8):
-                  start = time.monotonic()
-                  done = subprocess.run([sys.executable, "-c", code], capture_output=True)
-                  print(f"{code!r} rc={done.returncode} seconds={time.monotonic() - start:.3f}")
-          EOF
-          python "$RUNNER_TEMP/abort_timing.py"
-
       # Behaviour suite. Must be green except for failures a task card or the
       # tracker's meta.tests block explicitly permits.
       - name: Run the behaviour test suite
