@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ectt.core.determinism import Clock, canonical_json, canonical_json_bytes, stable_id
@@ -88,11 +88,17 @@ def build_open_export(
     result_set: ResultSet,
     cases: Sequence[DataDrivenTestCase] | None = None,
     clock: Clock,
+    python_version: str | None = None,
+    build_id: str | None = None,
 ) -> OpenResultExport:
     """Bundle one run's results and its TCM-06 case interchange.
 
     ``cases`` may be empty (a run without data-driven cases): the CSV then
     carries only the header and the loss list stays explicit.
+
+    ``python_version`` and ``build_id`` replace the running environment's values
+    in the provenance. Only for documents that must not vary between machines,
+    such as published examples.
     """
     if not isinstance(result_set, ResultSet):
         raise TypeError(f"Expected ectt.exh.results.ResultSet, got {type(result_set).__name__}")
@@ -112,6 +118,10 @@ def build_open_export(
             "test_cases_csv": stable_id(export_result.text),
         },
     )
+    if python_version is not None:
+        provenance = replace(provenance, python_version=python_version)
+    if build_id is not None:
+        provenance = replace(provenance, build_id=build_id)
     draft = OpenResultExport(
         export_id="",
         result_set=result_dict,

@@ -9,7 +9,10 @@ this test fails when the committed document drifts from
 
 from __future__ import annotations
 
+import platform
 from pathlib import Path
+
+import pytest
 
 from ectt.mig.formats import render_format_reference
 
@@ -35,3 +38,11 @@ def test_reference_documents_the_current_analysis_model_version() -> None:
 
     text = REFERENCE.read_text(encoding="utf-8")
     assert f"| `analysis-model` | both | json | {SCHEMA_VERSION_CURRENT} |" in text
+
+
+def test_reference_does_not_depend_on_the_generating_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """verifies: TOOL-NFR-060"""
+    before = render_format_reference()
+    monkeypatch.setattr(platform, "python_version", lambda: "9.9.9")
+    monkeypatch.setenv("ECTT_BUILD_ID", "some-other-build")
+    assert render_format_reference() == before

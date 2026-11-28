@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ectt.core.determinism import Clock, canonical_json, canonical_json_bytes, stable_id
@@ -258,6 +258,8 @@ def build_report_model(
     *,
     coverage: Iterable[CoverageEntry] = (),
     clock: Clock,
+    python_version: str | None = None,
+    build_id: str | None = None,
 ) -> ReportModel:
     """Aggregate one run's results and optional coverage figures into the model.
 
@@ -266,6 +268,10 @@ def build_report_model(
     digest of the result set the report was built from. Tests not executed
     (``result_set.not_executed``) enter with status ``not_run`` and no digest.
     Timestamps enter only through the injected Clock (TOOL-REP-100).
+
+    ``python_version`` and ``build_id`` replace the running environment's values
+    in the provenance. Only for documents that must not vary between machines,
+    such as published examples.
     """
     if not isinstance(result_set, ResultSet):
         raise TypeError(f"Expected ectt.exh.results.ResultSet, got {type(result_set).__name__}")
@@ -299,6 +305,10 @@ def build_report_model(
         },
         input_digests={"result_set": stable_id(dump_result_set(result_set))},
     )
+    if python_version is not None:
+        provenance = replace(provenance, python_version=python_version)
+    if build_id is not None:
+        provenance = replace(provenance, build_id=build_id)
 
     return make_report_model(
         run_id=result_set.run_id,
