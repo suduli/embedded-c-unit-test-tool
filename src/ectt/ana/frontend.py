@@ -9,9 +9,10 @@ Satisfies: TOOL-PAR-010, TOOL-PAR-020, DSN-ANA-090.
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from ectt.ana.errors import (
@@ -246,6 +247,18 @@ def extract_include_dirs(
     return dirs
 
 
+def _is_absolute_on_any_host(path: str | Path) -> bool:
+    """True for a path absolute here or in Windows drive-letter form."""
+    return Path(path).is_absolute() or PureWindowsPath(path).is_absolute()
+
+
+def _resolve_on_any_host(path: Path) -> Path:
+    """Resolve a path, without anchoring a Windows-form path to the cwd on POSIX."""
+    if not path.is_absolute() and PureWindowsPath(path).is_absolute():
+        return Path(posixpath.normpath(str(path).replace("\\", "/")))
+    return path.resolve()
+
+
 def resolve_source_location_path(
     path: str | Path | None,
     base_dir: str | Path | None = None,
@@ -273,16 +286,17 @@ def resolve_source_location_path(
     base_resolved: Path | None = None
     if base_dir is not None:
         try:
-            base_resolved = Path(base_dir).resolve()
+            base_resolved = _resolve_on_any_host(Path(base_dir))
         except (OSError, ValueError, RuntimeError):
             base_resolved = Path(base_dir)
 
     p = Path(raw)
+    p_is_absolute = _is_absolute_on_any_host(raw)
     try:
-        if not p.is_absolute() and base_resolved is not None:
-            p_resolved = (base_resolved / p).resolve()
+        if not p_is_absolute and base_resolved is not None:
+            p_resolved = _resolve_on_any_host(base_resolved / p)
         else:
-            p_resolved = p.resolve()
+            p_resolved = _resolve_on_any_host(p)
     except (OSError, ValueError, RuntimeError):
         p_resolved = p
 
@@ -296,7 +310,7 @@ def resolve_source_location_path(
             pass
 
     # If path was already relative and base_dir is not set, treat as project
-    if not p.is_absolute() and not raw.startswith(".."):
+    if not p_is_absolute and not raw.startswith(".."):
         return (raw, "project")
 
     # 2. Check if under an include directory
@@ -305,10 +319,10 @@ def resolve_source_location_path(
         for idx, inc in enumerate(include_dirs):
             try:
                 inc_p = Path(inc)
-                if not inc_p.is_absolute() and base_resolved is not None:
-                    inc_resolved = (base_resolved / inc_p).resolve()
+                if not _is_absolute_on_any_host(inc_p) and base_resolved is not None:
+                    inc_resolved = _resolve_on_any_host(base_resolved / inc_p)
                 else:
-                    inc_resolved = inc_p.resolve()
+                    inc_resolved = _resolve_on_any_host(inc_p)
 
                 if p_resolved.is_relative_to(inc_resolved):
                     # Sort key: longer resolved path first (-len), then earlier index in command line
