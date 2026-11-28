@@ -9,7 +9,7 @@
 <body>
 <div class="wrap">
 <h1>Design documentation</h1>
-<p class="sub">An open-source unit testing tool for embedded C. 24 components across 7 layers, 69 dependency edges, 239 design elements, all allocated from 321 requirements.</p>
+<p class="sub">An open-source unit testing tool for embedded C. 24 components across 7 layers, 69 dependency edges, 259 design elements, all allocated from 345 requirements.</p>
 <p class="note"><strong>Generated &mdash; do not edit.</strong> Produced by <code>trace_check.py --emit-index</code>. Component names come from the register and the description under each diagram comes from that diagram's own first card, so nothing on this page can drift from what it describes.</p>
 <nav class="jump"><a href="doc-map.html">How it fits together</a><a href="#diagrams">Diagrams</a><a href="components.html">Component index</a><a href="#documents">Documents</a><a href="https://github.com/suduli/embedded-c-unit-test-tool">Repository</a></nav>
 <h2>Start here</h2>
@@ -120,8 +120,13 @@
 </article>
 <article>
 <h3><a href="https://github.com/suduli/embedded-c-unit-test-tool/blob/main/ADR-001-architecture-decisions.md">ADR-001</a> Architecture Decision Record</h3>
-<p>The open decisions - language, front-end technology, qualification scope. No decision is recorded yet; elements that depend on one carry an `open:` marker.</p>
+<p>Core language, front-end technology and qualification scope. Accepted 2026-09-19 (Python, PySide6, Tier 1 discipline) after three validation spikes and ADR-006 resolved the one condition that could have overturned it.</p>
 <p class="path"><code>ADR-001-architecture-decisions.md</code></p>
+</article>
+<article>
+<h3><a href="https://github.com/suduli/embedded-c-unit-test-tool/blob/main/ADR-006-fork-or-build-fresh.md">ADR-006</a> Fork UTBotCpp or Build Fresh</h3>
+<p>The one genuine blocker SDD-001 named. Accepted 2026-09-19: build fresh - UTBotCpp's Apache-2.0 license removes the usual objection, but it collides with this specification on eight points and its one real asset serves only the lowest-priority requirement band.</p>
+<p class="path"><code>ADR-006-fork-or-build-fresh.md</code></p>
 </article>
 <article>
 <h3><a href="https://github.com/suduli/embedded-c-unit-test-tool/blob/main/design/SDD-001-architecture.md">SDD-001</a> Architecture and Component Design</h3>

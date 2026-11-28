@@ -155,3 +155,13 @@ def test_path_normalization() -> None:
     base = "C:/foo"
     norm_rel = normalize_path("C:/foo/bar/baz.c", base_dir=base)
     assert norm_rel == "bar/baz.c"
+
+
+def test_windows_form_path_outside_base_does_not_leak() -> None:
+    """verifies: TOOL-PAR-010, TOOL-NFR-060
+
+    A drive-letter path is absolute on every host, not only on Windows.
+    """
+    assert normalize_path(r"D:\secret\home\baz.c", base_dir="C:/foo") == "baz.c"
+    assert normalize_path("C:/foo/sub/../bar.c", base_dir="C:/foo") == "bar.c"
+    assert normalize_path("C:/inc/a.h", base_dir="C:/foo", include_dirs=["C:/inc"]) == "a.h"

@@ -89,7 +89,10 @@ def by_id(executed: Any) -> dict[str, Any]:
 
 
 def test_crash_attributed_and_remaining_cases_still_execute(tmp_path) -> None:
-    executed = run_isolated_stub(tmp_path, timeout_seconds=2.0)
+    # Generous on purpose: a real abort() waits for the host's core-dump handler
+    # (systemd-coredump on CI), which can outlast a short limit and turn the
+    # crash into a timeout. tc.hang sleeps 30 s, so it still times out.
+    executed = run_isolated_stub(tmp_path, timeout_seconds=15.0)
     records = by_id(executed)
     # abort() and the silent-crash path: attributed, not pass
     assert records["tc.abort"].outcome == "error"

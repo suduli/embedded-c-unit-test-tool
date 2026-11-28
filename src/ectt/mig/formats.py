@@ -132,10 +132,23 @@ def _csv_reader(text: str) -> object:
     return import_cases(text)
 
 
+# Environment facts pinned in published examples, so the reference document is
+# the same on every machine.
+_EXAMPLE_PYTHON_VERSION = "3.11.0"
+_EXAMPLE_BUILD_ID = "unset"
+
+
 def _open_export_example() -> str:
     from ectt.rep.open_export import build_open_export, dump_open_export
 
-    return dump_open_export(build_open_export(result_set=_result_set(), cases=[_case()], clock=FixedClock(_CLOCK_TEXT)))
+    export = build_open_export(
+        result_set=_result_set(),
+        cases=[_case()],
+        clock=FixedClock(_CLOCK_TEXT),
+        python_version=_EXAMPLE_PYTHON_VERSION,
+        build_id=_EXAMPLE_BUILD_ID,
+    )
+    return dump_open_export(export)
 
 
 def _open_export_reader(text: str) -> object:
@@ -147,7 +160,13 @@ def _open_export_reader(text: str) -> object:
 def _report_example() -> str:
     from ectt.rep.model import build_report_model, dump_report_model
 
-    return dump_report_model(build_report_model(_result_set(), clock=FixedClock(_CLOCK_TEXT)))
+    model = build_report_model(
+        _result_set(),
+        clock=FixedClock(_CLOCK_TEXT),
+        python_version=_EXAMPLE_PYTHON_VERSION,
+        build_id=_EXAMPLE_BUILD_ID,
+    )
+    return dump_report_model(model)
 
 
 def _report_reader(text: str) -> object:

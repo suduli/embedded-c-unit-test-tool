@@ -306,7 +306,7 @@ def neutralize_hash_seed(
     behind an environment guard variable to eliminate infinite loops.
 
     On Windows, uses subprocess.run to preserve stdio, console attachment, and the
-    child's exit status. On POSIX, replaces the process using os.execv.
+    child's exit status. On POSIX, replaces the process using os.execve.
     If re-execution fails, raises CoreError with reason="reexec_failed".
 
     Returns True if already running under the target seed or guard.
@@ -334,10 +334,10 @@ def neutralize_hash_seed(
         sys.exit(res.returncode)
     else:
         try:
-            os.execv(sys.executable, cmd)
+            os.execve(sys.executable, cmd, env)
         except Exception as exc:
             raise CoreError(
-                f"Failed to execv process with {env_var}={target_seed}: {exc}",
+                f"Failed to execve process with {env_var}={target_seed}: {exc}",
                 reason="reexec_failed",
             ) from exc
         sys.exit(1)
