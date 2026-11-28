@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.core.determinism import canonical_text
 from ectt.cov.justification import AnnotatedCoverage
+from ectt.cov.mcdc import McdcResult
 from ectt.rep.model import ReportModel
 from ectt.rep.output_text import describe, refuse_characters
 
@@ -41,6 +42,12 @@ __all__ = [
 
 #: Per-line CSS classes; the fixed vocabulary mirrors LINE_STATUSES.
 _LINE_CLASSES = ("covered", "partial", "uncovered", "justified")
+
+#: The fixed wording for a condition's direction (TOOL-COV-070). ``False``
+#: means the condition was not SHOWN to decide the outcome with that value —
+#: it may well have had it, masked; the page never says "never". ``None``
+#: means the direction is not known from the records.
+_DIRECTION_WORDS = {True: "shown", False: "not shown", None: "unknown"}
 
 #: NUL: an HTML parser replaces it with a replacement character, so the page
 #: would not show what was written, and it makes the file binary to the tools
@@ -85,6 +92,7 @@ def render_html(
     sources: Mapping[str, str],
     *,
     cases: Sequence[DataDrivenTestCase] = (),
+    mcdc: McdcResult | None = None,
 ) -> str:
     """Render the combined HTML report (TOOL-REP-030/TOOL-REP-040).
 
@@ -94,6 +102,10 @@ def render_html(
     never silently omitted. ``cases`` (optional) adds the machine-generated /
     unreviewed marks section (TOOL-ATG-070); without cases the section is
     absent and the output is byte-identical to the unmarked report.
+    ``mcdc`` (optional) adds the per-decision MC/DC detail section
+    (TOOL-REP-050) with the result's form and mechanism stated (TOOL-COV-060);
+    a condition's directions are worded "shown" / "not shown" / "unknown" —
+    never "was never true", which the records cannot establish.
 
     Text carrying NUL, or text that cannot be written as UTF-8, is refused
     with a named reason (``html_illegal_character``, ``unencodable_text``). A
@@ -173,6 +185,9 @@ def render_html(
     )
     out.append("</table>")
 
+    if mcdc is not None:
+        out.extend(_mcdc_section(mcdc))
+
     annotated_by_path = {file.file: file for file in annotated.files}
     missing_sources = [path for path in sorted(annotated_by_path) if path not in sources]
 
@@ -219,3 +234,54 @@ def render_html(
     out.append("</body>")
     out.append("</html>")
     return canonical_text("\n".join(out))
+
+
+def _mcdc_section(result: McdcResult) -> list[str]:
+    """The MC/DC detail section (TOOL-REP-050): per-decision conditions (WP-REP-04).
+
+    The form and the mechanism are stated here like on every result that
+    carries MC/DC data (TOOL-COV-060). A measured result renders one table
+    per recorded decision; an unmeasured result states its reason instead.
+    A decision the compiler recorded nothing for is named with its reason —
+    surfaced, never silently omitted.
+    """
+    out = ["<h2>MC/DC</h2>"]
+    out.append(
+        f"<p>form: {_e(result.form)}; mechanism: {_e(result.mechanism)}; "
+        f"compiler: {_e(result.compiler_version or 'unknown')}</p>"
+    )
+    if result.status != "measured":
+        reason = result.reason or "the result states no reason"
+        out.append(f"<p>MC/DC unmeasured: {_e(reason, 'MC/DC reason')}</p>")
+        return out
+
+    (covered, total) = (result.covered, result.total)
+    out.append(
+        f"<p>measured outcomes: {covered}/{total}; "
+        f"{'complete' if result.complete else 'incomplete: some decisions have no record'}</p>"
+    )
+    for decision in result.decisions:
+        head = f"decision {describe(decision.expression or 'unknown expression')}"
+        written = f"{decision.function}:{decision.line}"
+        if decision.expression:
+            written += f" — {decision.expression}"
+        out.append("<table><tr><th>decision</th><th>condition</th><th>true</th><th>false</th></tr>")
+        for status in decision.conditions:
+            where = f"condition {status.index} of {head}"
+            out.append(
+                f'<tr><td>{_e(written, f"decision {head}")}</td>'
+                f'<td>{_e(status.expression or f"condition {status.index}", where)}</td>'
+                f'<td>{_DIRECTION_WORDS[status.seen_true]}</td>'
+                f'<td>{_DIRECTION_WORDS[status.seen_false]}</td></tr>'
+            )
+        out.append("</table>")
+    if result.unmeasured:
+        out.append("<h3>Decisions with no record</h3>")
+        out.append("<table><tr><th>decision</th><th>reason</th></tr>")
+        out.extend(
+            f'<tr><td>{_e(f"{skipped.function}:{skipped.line}", "unmeasured decision")}</td>'
+            f'<td>{_e(f"{skipped.reason}: {skipped.detail}", "unmeasured decision reason")}</td></tr>'
+            for skipped in result.unmeasured
+        )
+        out.append("</table>")
+    return out
