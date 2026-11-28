@@ -29,7 +29,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from ectt.cov.errors import CoverageError
-from ectt.cov.model import GcovDocument
+from ectt.cov.model import GcovDocument, MetricTotals
 
 __all__ = [
     "MCDC_FORM",
@@ -38,6 +38,7 @@ __all__ = [
     "DecisionCoverage",
     "McdcResult",
     "UnmeasuredDecision",
+    "mcdc_totals",
     "measure_mcdc",
 ]
 
@@ -402,3 +403,20 @@ def measure_mcdc(
         decisions=tuple(records),
         unmeasured=skipped,
     )
+
+
+def mcdc_totals(result: McdcResult) -> MetricTotals:
+    """The MC/DC threshold metric totals of one result (TOOL-COV-130).
+
+    A ``measured`` result carries its exact covered/total over the decisions
+    GCC recorded. Every ``unmeasured`` result — an unavailable compiler, no
+    records, no data for the file — has ``total`` None, so a configured MC/DC
+    minimum records ``no_data`` and fails the run unless the caller lists the
+    metric in ``allow_not_applicable``: an unavailable or unmeasured MC/DC
+    must never pass a required threshold. The fraction is over the decisions
+    the compiler recorded; an unrecorded decision shows up in the result's
+    ``unmeasured`` list and its report claim, never as covered here.
+    """
+    if result.status != "measured" or result.covered is None or result.total is None:
+        return MetricTotals(covered=0, total=None)
+    return MetricTotals(covered=result.covered, total=result.total)

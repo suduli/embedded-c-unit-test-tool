@@ -32,8 +32,11 @@ __all__ = [
     "enforce_thresholds",
 ]
 
-#: Metrics a threshold may be configured for.
-THRESHOLD_METRICS: tuple[str, ...] = ("statements", "branches")
+#: Metrics a threshold may be configured for. ``mcdc`` totals come from
+#: :func:`ectt.cov.mcdc.mcdc_totals`: an unavailable or unmeasured MC/DC has
+#: no total, so a configured MC/DC minimum records ``no_data`` and fails the
+#: run unless the caller lists the metric in ``allow_not_applicable``.
+THRESHOLD_METRICS: tuple[str, ...] = ("statements", "branches", "mcdc")
 
 
 @dataclass(frozen=True)
