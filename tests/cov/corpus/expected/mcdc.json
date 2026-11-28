@@ -1,0 +1,175 @@
+{
+  "case": "mcdc",
+  "c_file": "tests/cov/fixtures/gcc14/mcdc.c",
+  "capture": "captured",
+  "fixture": "tests/cov/fixtures/gcc14/mcdc.gcov.json",
+  "decisions": [
+    {
+      "function": "and2",
+      "line": 2,
+      "expression": "a && b",
+      "covered": 3,
+      "total": 4,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,1) decides 1 vs (0,1) deciding 0; f: (0,1) decides 0 vs (1,1) deciding 1"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: (1,1) decides 1 vs (1,0) deciding 0; f: (1,0) is never called and (0,1) short-circuits before b, so a false witness does not exist in the calls made"
+        }
+      ]
+    },
+    {
+      "function": "nested",
+      "line": 3,
+      "expression": "a && (b || c)",
+      "covered": 3,
+      "total": 6,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,0,1) decides 1 vs (0,0,1) deciding 0; f: (0,0,0) decides 0 vs (1,0,0) deciding 1"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": false,
+          "seen_false": false,
+          "why": "never decides: in (1,0,1) c already makes (b || c) true and masks b, in (0,0,0) a masks b, and b is never true in any call made"
+        },
+        {
+          "index": 2,
+          "expression": "c",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: (1,0,1) decides 1 vs (1,0,0) deciding 0; f: (1,0,0) is never called, so a false witness does not exist in the calls made"
+        }
+      ]
+    },
+    {
+      "function": "repeated",
+      "line": 4,
+      "expression": "(a && b) || (a && !b)",
+      "covered": 2,
+      "total": 8,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: (1,1) decides 1 vs (0,1) deciding 0; f: (0,anything) is never called"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: masking credit in (1,1) - flipping b flips arm 1 (a && b) from true to false while the decision outcome stays 1 because arm 2 (a && !b) then reads true; f: b=false never decides and is never evaluated (arm 2 short-circuits). See divergent.c for why unique-cause MC/DC would reject this credit"
+        },
+        {
+          "index": 2,
+          "expression": "a",
+          "seen_true": false,
+          "seen_false": false,
+          "why": "never evaluated: arm 2 is short-circuited in every call made"
+        },
+        {
+          "index": 3,
+          "expression": "b",
+          "negated": true,
+          "seen_true": false,
+          "seen_false": false,
+          "why": "never evaluated: arm 2 is short-circuited in every call made; GCC reports this condition inverted, which ectt.cov undoes with the analyzer's negated flag"
+        }
+      ]
+    },
+    {
+      "function": "side",
+      "line": 6,
+      "expression": "a && bump(n)",
+      "covered": 3,
+      "total": 4,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,n) decides 1 vs (0,n) deciding 0; f: (0,n) decides 0 vs (1,n) deciding 1"
+        },
+        {
+          "index": 1,
+          "expression": "bump(n)",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: (1,n) decides 1 vs (1, bump reading 0) deciding 0 - the side effect never ran in the deciding call; f: bump() always returns 1, so a false witness does not exist"
+        }
+      ]
+    },
+    {
+      "function": "macro",
+      "line": 7,
+      "expression": "BOTH(a, b)",
+      "covered": 1,
+      "total": 4,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": false,
+          "seen_false": false,
+          "why": "t: (1,0) does not decide - b already fixes the expanded (a && b) at 0; f: (0,anything) is never called"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": false,
+          "seen_false": true,
+          "why": "f: (1,0) decides 0 vs (1,1) deciding 1; t: (1,1) is never called"
+        }
+      ]
+    },
+    {
+      "function": "unused",
+      "line": 9,
+      "expression": "a || b",
+      "covered": 0,
+      "total": 4,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": false,
+          "seen_false": false,
+          "why": "unused is never called; GCC still emits a record with no outcome shown"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": false,
+          "seen_false": false,
+          "why": "unused is never called"
+        }
+      ]
+    }
+  ],
+  "unmeasured": [
+    {
+      "function": "constant",
+      "reason": "constant_decision"
+    }
+  ],
+  "notes": "Calls made (main of mcdc.c): and2(1,1) and2(0,1); nested(1,0,1) nested(0,0,0); repeated(1,1); side(1,&n) side(0,&n); macro(1,0); constant(); unused never. Expected values hand-computed from masking MC/DC before the capture (2026-11-27), then compared against the real gcc:14 output through ectt.cov.mcdc.measure_mcdc. constant() folds to 0, GCC records nothing for it: unmeasured with reason constant_decision, which does not block completeness."
+}
