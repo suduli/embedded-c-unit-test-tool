@@ -25,6 +25,8 @@ jobs:
   test:
     name: full gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # The suite takes about a minute; without a cap a hung test holds the runner for 6h.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +44,8 @@ jobs:
       # Behaviour suite. Must be green except for failures a task card or the
       # tracker's meta.tests block explicitly permits.
       - name: Run the behaviour test suite
-        run: python -m pytest -q -p no:cacheprovider
+        # Prints every thread's stack if one test runs longer than 5 minutes.
+        run: python -m pytest -q -p no:cacheprovider -o faulthandler_timeout=300
 
       - name: Lint - ruff
         run: python -m ruff check src tests

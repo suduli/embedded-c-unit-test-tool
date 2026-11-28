@@ -283,6 +283,7 @@ def test_neutralize_hash_seed_subprocess_observes_zero(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         check=False,  # returncode is asserted below
+        timeout=60,  # a re-exec loop fails here instead of hanging the run
     )
     assert res.returncode == 0, f"Child script failed: {res.stderr}"
     assert "OBSERVED_SEED=0" in res.stdout
@@ -310,19 +311,27 @@ def test_neutralize_hash_seed_propagates_exit_code(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         check=False,  # returncode is asserted below
+        timeout=60,  # a re-exec loop fails here instead of hanging the run
     )
     assert res.returncode == 42
 
 
-def test_neutralize_hash_seed_reexec_failure_raises_core_error(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_neutralize_hash_seed_reexec_failure_raises_core_error(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
     """verifies: TOOL-NFR-060, DSN-CORE-010"""
     monkeypatch.delenv("_ECTT_HASHSEED_LOCKED", raising=False)
     monkeypatch.setenv("PYTHONHASHSEED", "random")
 
-    def mock_subprocess_run(*args: Any, **kwargs: Any) -> Any:
+    def failing_launch(*args: Any, **kwargs: Any) -> Any:
         raise OSError("Simulated execution failure")
 
-    monkeypatch.setattr(subprocess, "run", mock_subprocess_run)
+    # Stub both launch calls: an unstubbed os.execve replaces the pytest process
+    # and restarts the suite forever.
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(subprocess, "run", failing_launch)
+    monkeypatch.setattr(os, "execve", failing_launch)
 
     with pytest.raises(CoreError) as exc_info:
         neutralize_hash_seed(target_seed="0")

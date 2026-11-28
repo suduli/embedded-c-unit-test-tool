@@ -9,9 +9,11 @@ Verifies: TOOL-NFR-060.
 from __future__ import annotations
 
 import datetime
+import os
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -144,21 +146,60 @@ def test_neutralize_hash_seed_returns_true_under_guard(
     assert determinism.neutralize_hash_seed() is True
 
 
-def test_neutralize_hash_seed_wraps_subprocess_failure(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("platform", "module", "launcher"),
+    [("win32", subprocess, "run"), ("linux", os, "execve")],
+)
+def test_neutralize_hash_seed_wraps_launch_failure(
+    monkeypatch: pytest.MonkeyPatch, platform: str, module: ModuleType, launcher: str
 ) -> None:
     """verifies: TOOL-NFR-060"""
     monkeypatch.setenv("PYTHONHASHSEED", "random")
     monkeypatch.delenv("_ECTT_HASHSEED_LOCKED", raising=False)
 
-    def broken_run(*args: object, **kwargs: object) -> None:
+    def broken_launch(*args: object, **kwargs: object) -> None:
         raise OSError("spawn denied")
 
-    monkeypatch.setattr(subprocess, "run", broken_run)
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(module, launcher, broken_launch)
 
     with pytest.raises(CoreError) as exc_info:
         determinism.neutralize_hash_seed()
     assert exc_info.value.reason == "reexec_failed"
+
+
+def test_neutralize_hash_seed_posix_passes_pinned_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """verifies: TOOL-NFR-060
+
+    The replacement process must receive the pinned seed and the loop guard,
+    otherwise it re-executes forever.
+    """
+    monkeypatch.setenv("PYTHONHASHSEED", "random")
+    monkeypatch.delenv("_ECTT_HASHSEED_LOCKED", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    seen: list[dict[str, str]] = []
+
+    class _Replaced(BaseException):
+        pass
+
+    def fake_execv(path: str, argv: list[str]) -> None:
+        seen.append(dict(os.environ))
+        raise _Replaced
+
+    def fake_execve(path: str, argv: list[str], env: dict[str, str]) -> None:
+        seen.append(dict(env))
+        raise _Replaced
+
+    monkeypatch.setattr(os, "execv", fake_execv)
+    monkeypatch.setattr(os, "execve", fake_execve)
+
+    with pytest.raises(_Replaced):
+        determinism.neutralize_hash_seed()
+
+    assert seen[0]["PYTHONHASHSEED"] == "0"
+    assert seen[0]["_ECTT_HASHSEED_LOCKED"] == "1"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="child-process exit path is the Windows branch")
