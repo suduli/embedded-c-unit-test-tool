@@ -4,6 +4,10 @@ Provides the incremental rebuild planner: content-based staleness decisions
 for build artifacts, with recorded reasons and deterministic output.
 """
 
+from ectt.bld.coverage_map import (
+    GcovFileMapError,
+    map_unit_path_to_gcov_file,
+)
 from ectt.bld.crossbuild import (
     CrossBuildCommand,
     CrossBuildPlan,
@@ -14,6 +18,7 @@ from ectt.bld.errors import (
     DuplicateArtifactError,
     InvalidArtifactSpecError,
     InvalidSanitizerModeError,
+    McdcVersionRequiredError,
 )
 from ectt.bld.harness_build import (
     DEFAULT_OUTPUT_ROOT,
@@ -78,6 +83,10 @@ __all__ = [
     "CrossBuildCommand",
     "CrossBuildPlan",
     "plan_cross_build",
+    # Unit-path -> gcov file-name mapping (WP-COV-05 application)
+    "GcovFileMapError",
+    "map_unit_path_to_gcov_file",
+    "McdcVersionRequiredError",
     # Harness-build step (plan -> build port -> suite record)
     "DEFAULT_OUTPUT_ROOT",
     "BuiltSuite",

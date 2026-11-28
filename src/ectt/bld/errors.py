@@ -15,6 +15,7 @@ __all__ = [
     "DuplicateArtifactError",
     "InvalidArtifactSpecError",
     "InvalidSanitizerModeError",
+    "McdcVersionRequiredError",
 ]
 
 
@@ -67,6 +68,25 @@ class InvalidSanitizerModeError(BldError):
         message: str,
         *,
         reason: str = "invalid_sanitizer_mode",
+        path: Path | str | None = None,
+    ) -> None:
+        super().__init__(message, reason=reason, path=path)
+
+
+class McdcVersionRequiredError(BldError):
+    """Raised when MC/DC is requested but the compiler version text is missing.
+
+    ``plan_mcdc`` gates MC/DC on the real compiler version (the 2026-11-27
+    owner decision: a GCC older than 14 is "not available", never guessed).
+    Planning without version evidence would invent a verdict, so the request
+    is refused fail-closed; the other coverage kinds are unaffected.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str = "mcdc_version_required",
         path: Path | str | None = None,
     ) -> None:
         super().__init__(message, reason=reason, path=path)
