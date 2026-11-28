@@ -20,7 +20,7 @@ import hashlib
 import os
 import tempfile
 from collections.abc import Iterator, Sequence
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import IO, Any, ClassVar
 
 from ectt.core.determinism import CoreError, canonical_json, canonical_text
@@ -227,7 +227,8 @@ class OutputRoot:
                 reason="absolute_path",
                 path=p,
             )
-        if bool(p.drive):
+        # PureWindowsPath: a POSIX host's Path() never reports a drive.
+        if PureWindowsPath(rel_path).drive:
             raise PathConfinementError(
                 f"Path with drive letter '{rel_path}' is forbidden.",
                 reason="drive_letter",
@@ -489,7 +490,8 @@ class SourceTree:
                 reason="absolute_path",
                 path=p,
             )
-        if bool(p.drive):
+        # PureWindowsPath: a POSIX host's Path() never reports a drive.
+        if PureWindowsPath(rel_path).drive:
             raise PathConfinementError(
                 f"Path with drive letter '{rel_path}' is forbidden.",
                 reason="drive_letter",
