@@ -169,12 +169,14 @@ _CMOCKA_TEMPLATE = """\
 {case_section}
 int setup(void **state)
 {
+    (void)state;
 {setup_hook}
     return 0;
 }
 
 int teardown(void **state)
 {
+    (void)state;
 {teardown_hook}
     return 0;
 }
