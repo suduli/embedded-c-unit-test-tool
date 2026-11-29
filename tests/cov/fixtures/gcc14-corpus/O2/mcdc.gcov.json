@@ -1,0 +1,36 @@
+{
+ "current_working_directory": "/w/O2",
+ "data_file": "mcdc.o",
+ "files": [
+  {
+   "file": "mcdc.c",
+   "functions": [
+    {
+     "blocks": 1,
+     "blocks_executed": 1,
+     "demangled_name": "main",
+     "end_column": 1,
+     "end_line": 19,
+     "execution_count": 1,
+     "name": "main",
+     "start_column": 5,
+     "start_line": 10
+    }
+   ],
+   "lines": [
+    {
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": [],
+     "count": 1,
+     "function_name": "main",
+     "line_number": 10,
+     "unexecuted_block": false
+    }
+   ]
+  }
+ ],
+ "format_version": "2",
+ "gcc_version": "14.4.0"
+}

@@ -1,7 +1,8 @@
 {
   "case": "matrix",
   "c_file": "tests/cov/corpus/cases/matrix.c",
-  "capture": "pending",
+  "capture": "captured",
+  "fixture": "tests/cov/fixtures/gcc14-corpus/matrix.gcov.json",
   "decisions": [
     {
       "function": "matrix",
