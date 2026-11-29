@@ -32,20 +32,11 @@ OPTIMISED = REPO_ROOT / "tests" / "cov" / "fixtures" / "gcc14-corpus"
 
 CAPTURED = ("coupled", "divergent", "matrix", "mcdc", "nested_full")
 
-#: Captures that disagree with the hand-computed values. The expectation is
-#: kept as written; corpus/README.md explains each disagreement.
-FINDINGS = {
-    "coupled": "GCC 14.4.0 masks the left operand of || when the right one was evaluated true: "
-    "'a' is not credited false in (0,1,1), 6 of 8 outcomes, not the expected 7",
-    "divergent": "the hand computation missed that arm 2 is evaluated in (0,1): its 'a' is shown "
-    "false, 4 of 8 outcomes, not the expected 3",
-}
-NEW_CAPTURES = tuple(
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=FINDINGS[name]))
-    if name in FINDINGS
-    else pytest.param(name)
-    for name in ("coupled", "divergent", "matrix", "nested_full")
-)
+#: The 2026-11-29 captures initially disagreed with the hand-computed values
+#: (strict xfail); both were re-derived by hand from the masking rules
+#: (corpus/README.md "Settled disagreements"), the hand values were wrong,
+#: and the corrected expectations match the captures. The xfails are removed.
+NEW_CAPTURES = ("coupled", "divergent", "matrix", "nested_full")
 
 
 def _doctored(name: str, mutate: Callable[[dict[str, Any]], None]) -> CorpusCase:
@@ -120,7 +111,13 @@ def test_a_new_capture_is_compared_through_measure_mcdc(name: str) -> None:
 def test_the_disagreeing_captures_read_what_gcc_recorded(
     name: str, conditions: tuple[bool, ...], covered: int
 ) -> None:
-    """verifies: TOOL-COV-210 — pins the real values beside the strict xfail."""
+    """verifies: TOOL-COV-210 — pins the captured record values directly.
+
+    These were pinned beside the strict xfails while the disagreements were
+    open; the corrected expectations now assert the same values through
+    measure_mcdc, and this pin keeps the raw record reading independently
+    checkable.
+    """
     case = load_case(name)
     (measured,) = measure_case(case).decisions
     assert tuple(flag for c in measured.conditions for flag in (c.seen_true, c.seen_false)) == conditions
