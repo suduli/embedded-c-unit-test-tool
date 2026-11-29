@@ -22,9 +22,10 @@ calls. The weak-symbol design below was agreed with the user and replaces it.
 - AC-3 (falsifiable): a static callee is intercepted through a generated copy of
   the source in which only that function's file-scope `static`/`inline` keywords
   are blanked, line numbers kept. The user's file is not written.
-- AC-4 (falsifiable): where interception cannot be guaranteed the generator
-  raises a named error, or the compiler rejects the seam; it does not silently
-  run the original.
+- AC-4 (falsifiable): a static callee the scan cannot locate, and an external
+  callee spelled `inline` in the UUT source, give a named error or a compile
+  error rather than running the original. **Not covered:** `inline` supplied by
+  a macro or only by a header prototype (see Limitations).
 - AC-5 (falsifiable): an empty wrap request produces an empty seam; the seam
   renders deterministically.
 

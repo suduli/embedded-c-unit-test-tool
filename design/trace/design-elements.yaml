@@ -881,8 +881,9 @@ components:
           A static callee is compiled from a generated copy of the source with
           its storage keywords blanked. User source is never modified.
           Linker `--wrap` is not used: it does not reach calls within one
-          translation unit. Callees and toolchains for which interception
-          cannot be guaranteed are refused rather than approximated.
+          translation unit. Callees the generator can tell it cannot intercept
+          are refused rather than approximated; refusing a toolchain that lacks
+          the capability is required and not yet implemented.
         satisfies: [TOOL-STB-090]
         verification: T
       - id: DSN-GEN-150
