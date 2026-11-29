@@ -1,20 +1,20 @@
-# Plan to run now (2026-11-27 queues, rewritten 2026-11-28 after the core MC/DC merge)
+# Plan to run now (2026-11-29 queues)
 
-Local `main` is the starting point. All checks pass: 4064 tests, ruff, mypy, plan_check, trace_check. Nothing is pushed.
+Starting point: local `main` 2e079ad, the same as GitHub. 4212 tests pass, 6 skipped, 2 known disagreements (xfail).
 
 ## What to do
-1. Start Docker Desktop and leave it running (the `gcc:14` image must stay installed).
+1. Keep Docker Desktop running (the `gcc:14` image must stay installed).
 2. Open two GLM (ZAI) chats, Chat A and Chat B.
-3. Paste into Chat A the whole file `docs/glm-night/overnight-20261127/LANE_A_queue.md`.
-4. Paste into Chat B the whole file `docs/glm-night/overnight-20261127/LANE_B_queue.md`.
+3. Paste into Chat A the whole file `docs/glm-night/overnight-20261129/LANE_A_queue.md`.
+4. Paste into Chat B the whole file `docs/glm-night/overnight-20261129/LANE_B_queue.md`.
 5. Both stop by themselves at 05:30, or earlier when their list is done.
 
 ## What each chat does
-- Chat A (4 tasks): make MC/DC usable from the build and command line, compile the generated test code with a real compiler for the first time, small leftovers, extra tests.
-- Chat B (5 tasks): more worked MC/DC examples, real coverage checks, MC/DC minimums, report detail and a DRAFT page on what MC/DC does and does not show, extra tests.
+- Chat A (5 tasks): fix what the real compiler found in generated test code (const/volatile, struct types, calling the code under test), MC/DC detail in command-line reports, one command list.
+- Chat B (5 tasks): settle the two MC/DC example disagreements, check condition direction on more C shapes, study MC/DC with optimization on, update the draft user pages, extra tests.
 
-## Already done (not in these queues)
-- Listing decisions and conditions, the GCC version gate and 64-condition limit, MC/DC results and uncoverable-decision reasons.
-
-## Your to-do after
-- Read the security draft and the guide pages in `docs/user/`.
+## Waiting on your decisions (not in the queues)
+- How to count incomplete MC/DC results with optimization on.
+- What replaces the call-wrap mechanism, which compiles but does not intercept.
+- Whether PDF and text reports get an MC/DC section.
+- Whether JUnit output keeps the digest in the `hostname` field.
