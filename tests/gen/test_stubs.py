@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import pytest
 
-from ectt.ana.model import TypeModel
+from ectt.ana.model import EnumeratorModel, StructMemberModel, TypeModel
 from ectt.gen import (
     STUB_MARKER,
     DuplicateStubError,
     FunctionSignature,
     GenError,
+    UnsupportedByValueTypeError,
     generate_stubs,
 )
 
@@ -92,10 +93,19 @@ def test_pointer_and_float_returns_get_cast_defaults() -> None:
 
 
 def test_struct_type_declarations_collected() -> None:
-    """verifies: TOOL-STB-030"""
+    """verifies: TOOL-STB-030 — by-value uses get definitions, pointer uses the tag."""
     types = {
-        "type.struct.Frame": TypeModel(kind="struct", name="Frame"),
-        "type.enum.State": TypeModel(kind="enum", name="State"),
+        "type.builtin.int": TypeModel(kind="builtin", name="int"),
+        "type.struct.Frame": TypeModel(
+            kind="struct",
+            name="Frame",
+            members=(StructMemberModel(name="depth", type="ref:type.builtin.int"),),
+        ),
+        "type.enum.State": TypeModel(
+            kind="enum",
+            name="State",
+            enumerators=(EnumeratorModel(name="STATE_IDLE", value=0), EnumeratorModel(name="STATE_RUN", value=1)),
+        ),
     }
     unit = generate_stubs(
         (
@@ -110,9 +120,59 @@ def test_struct_type_declarations_collected() -> None:
         types=types,
     )
     assert "typedef struct Frame Frame;" in unit.type_declarations
+    # By-value uses are backed by the definitions recorded in the model, in
+    # dependency order (definition before its typedef tag).
+    assert "struct Frame {\n  int depth;\n};" in unit.type_declarations
+    assert "enum State {\n  STATE_IDLE = 0,\n  STATE_RUN = 1\n};" in unit.type_declarations
+    definition_index = next(
+        i for i, text in enumerate(unit.type_declarations) if text.startswith("struct Frame {")
+    )
+    typedef_index = unit.type_declarations.index("typedef struct Frame Frame;")
+    assert definition_index < typedef_index
     # enum return handled via cast default; enum typedef emitted only when
     # the ref resolves through the type graph.
     assert "return (enum State)0;" in unit.source
+
+
+def test_a_pointer_use_of_an_incomplete_struct_stays_a_forward_tag() -> None:
+    """verifies: TOOL-STB-030 — incomplete types compile through pointers."""
+    types = {"type.struct.Frame": TypeModel(kind="struct", name="Frame")}
+    unit = generate_stubs(
+        (_sig("hold", return_type="void", parameters=(("struct Frame *", "frame"),)),),
+        types=types,
+    )
+    assert unit.type_declarations == ("typedef struct Frame Frame;",)
+
+
+def test_a_by_value_use_of_an_incomplete_type_is_refused_by_name() -> None:
+    """verifies: TOOL-STB-030 — never C that does not compile."""
+    types = {"type.struct.Frame": TypeModel(kind="struct", name="Frame")}
+    with pytest.raises(UnsupportedByValueTypeError) as refused:
+        generate_stubs(
+            (_sig("push_frame", return_type="void", parameters=(("struct Frame", "frame"),)),),
+            types=types,
+        )
+    assert "struct Frame" in str(refused.value)
+    assert refused.value.reason == "unsupported_by_value_type"
+
+
+def test_every_unsupported_type_is_named_once_sorted() -> None:
+    """verifies: TOOL-STB-030 — fail closed, report every reason, each once."""
+    types = {
+        "type.struct.Frame": TypeModel(kind="struct", name="Frame"),
+        "type.struct.Point": TypeModel(kind="struct", name="Point"),
+    }
+    with pytest.raises(UnsupportedByValueTypeError) as refused:
+        generate_stubs(
+            (
+                _sig("a", return_type="void", parameters=(("struct Frame", "f"), ("struct Point", "p"))),
+                _sig("b", return_type="void", parameters=(("struct Frame", "f"),)),
+            ),
+            types=types,
+        )
+    message = str(refused.value)
+    assert "struct Frame" in message and "struct Point" in message
+    assert message.index("struct Frame") < message.index("struct Point")
 
 
 def test_builtin_and_pointer_types_need_no_declarations() -> None:

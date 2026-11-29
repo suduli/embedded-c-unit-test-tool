@@ -135,3 +135,36 @@ all three translation units compile with no diagnostic. The units carry
 `const int`, `volatile u16`, `const volatile int`, `const int *`,
 `int * const`, `const unsigned char g_buf[8]` globals and a function with
 `const int`/`volatile u16`/pointer parameters.
+
+## Addendum — 2026-11-29 overnight lane A run (open finding 3 fixed)
+
+Finding 3 is fixed: the stub generators (plain, programmable and reGEN) now
+emit the **full definitions** a by-value signature needs, from the analysis
+model, without `headers=`:
+
+- a by-value use of a named struct/union emits the definition from the
+  recorded members (pointer members keep the forward tag, by-value members
+  have their own definitions emitted first, including through typedef
+  chains); an enum emits its enumerators with their recorded values
+  (libclang computes the implicit ones, so the spelling is semantically
+  identical to the source); the tag typedef follows the definition;
+- an anonymous aggregate behind a typedef is emitted as
+  `typedef struct { … } name;` with its body spelled from the members;
+- everything the model cannot define is **refused by name** before anything
+  is emitted (`UnsupportedByValueTypeError`, reason
+  `unsupported_by_value_type`): an incomplete record, a direct anonymous
+  use (no typedef name — a C spelling cannot name it, so the realistic form
+  is the model reference arriving as the signature's type string), or a
+  member that cannot be spelled (which names the OUTER type). A type used
+  only through a pointer or array parameter keeps the forward tag and is
+  never refused.
+
+Evidence: a shapes unit (nested struct by value, union with an array
+member, enum with explicit values, two anonymous typedefs — one containing
+a by-value enum and one a by-value struct) was analysed with the host
+model; the signature was spelled from the real type graph; the
+programmable stubs generated WITHOUT `headers=` compile, link against a
+caller and a main, and the program runs — GCC 14.4.0 (`gcc:14`, `--pull
+never`, no network, fresh temp directory as the only mount), all
+translation units at `-std=c99 -Wall -Wextra -Werror`, link and run
+`EXIT=0`.

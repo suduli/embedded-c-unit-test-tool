@@ -32,6 +32,7 @@ from ectt.gen.errors import (
     NoUnitError,
     UnitNotParsedError,
     UnknownUnitError,
+    UnsupportedByValueTypeError,
 )
 from ectt.gen.exposure import (
     STATIC_EXPOSURE_MARKER,
@@ -165,6 +166,7 @@ __all__ = [
     "AmbiguousUnitError",
     "UnknownUnitError",
     "UnitNotParsedError",
+    "UnsupportedByValueTypeError",
     # Harness core
     "UNRESOLVED_TYPE_MARKER",
     "ExposedFunction",

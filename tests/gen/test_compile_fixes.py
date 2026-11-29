@@ -16,6 +16,7 @@ from ectt.ana.model import (
     AnalysisUnit,
     ParameterModel,
     ProvenanceModel,
+    StructMemberModel,
     TypeModel,
 )
 from ectt.gen import (
@@ -46,8 +47,15 @@ TYPES = {
         parameters=(ParameterModel(name="", type="ref:type.int"), ParameterModel(name="", type="ref:type.int")),
     ),
     "type.compare_fn": TypeModel(kind="typedef", name="compare_fn", underlying_type="ref:type.fn_ptr_1"),
-    "type.struct.point": TypeModel(kind="struct", name="point"),
-    "type.anon.struct.pair": TypeModel(kind="struct"),
+    "type.struct.point": TypeModel(
+        kind="struct",
+        name="point",
+        members=(StructMemberModel(name="x", type="ref:type.int"), StructMemberModel(name="y", type="ref:type.int")),
+    ),
+    "type.anon.struct.pair": TypeModel(
+        kind="struct",
+        members=(StructMemberModel(name="first", type="ref:type.int"), StructMemberModel(name="second", type="ref:type.int")),
+    ),
     "type.pair_t": TypeModel(kind="typedef", name="pair_t", underlying_type="ref:type.anon.struct.pair"),
     "type.ptr.const_char": TypeModel(kind="pointer", target="ref:type.char", is_const=True),
     "type.ptr.ptr.const_char": TypeModel(kind="pointer", target="ref:type.ptr.const_char", is_const=True),
