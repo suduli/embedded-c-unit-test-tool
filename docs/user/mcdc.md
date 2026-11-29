@@ -28,9 +28,10 @@ result and in every report that carries MC/DC data (`form: masking`,
 - **Unique-cause MC/DC** demands, per condition, two executions in which
   *only that condition* changes and the **decision outcome** flips with it.
 - **Masking MC/DC** allows the other conditions to be held at values that
-  mask them, and GCC's implementation credits a condition when the value of
-  its *sub-expression* flips, even where the decision outcome is compensated
-  elsewhere in the decision.
+  mask them. GCC's implementation can credit a condition when the value of
+  its *sub-expression* flips although the operand that would compensate was
+  never evaluated; when that operand was evaluated, it masks the condition
+  and GCC gives no credit (corpus case `coupled.c`).
 
 ## The case that shows the difference
 
@@ -106,8 +107,11 @@ silently passes a required minimum.
 
 ## Not yet available
 
-- Captures of the corpus cases at `-O2` (condition direction and record
-  placement are verified at `-O0` only).
+- MC/DC of optimised builds. Measure at `-O0`. At `-O2` GCC 14.4.0 either
+  records no conditions or merges them (one record condition for `a && b`).
+  Merged records are listed without expression or direction and the result is
+  not `complete`, but their outcomes still count in the totals, so the figure
+  can be higher than the source-level one.
 - MC/DC detail in the PDF and plain-text reports (today: HTML report and the
   certification report's JSON).
 - Wiring the MC/DC section into the CLI's HTML invocation (the renderer

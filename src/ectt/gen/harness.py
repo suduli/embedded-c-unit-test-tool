@@ -42,7 +42,12 @@ from ectt.gen.globals import (
 )
 from ectt.gen.protocol import RESULT_PROTOCOL_BLOCK, SETUP_TEARDOWN_BLOCK
 from ectt.gen.stubs import FunctionSignature
-from ectt.gen.testbody import StubbedCase, case_render, render_case_functions
+from ectt.gen.testbody import (
+    StubbedCase,
+    case_render,
+    render_case_functions,
+    render_case_runner,
+)
 
 __all__ = [
     "ExposedFunction",
@@ -278,7 +283,9 @@ class HarnessGenerator:
             )
             for case in self._cases
         )
-        return render_case_functions(renders, stubbed=bool(self._stub_signatures))
+        stubbed = bool(self._stub_signatures)
+        functions = render_case_functions(renders, stubbed=stubbed)
+        return functions + "\n" + render_case_runner(renders, stubbed=stubbed)
 
     def _render(
         self,
@@ -295,6 +302,7 @@ class HarnessGenerator:
             f"Interface fingerprint: {fingerprint} */",
             f"/* Source model UUT: {header} */",
             f'#include "{header}"',
+            *(['#include "ectt_stubs.h"'] if case_section and self._stub_signatures else []),
             "",
             RESULT_PROTOCOL_BLOCK,
             "",

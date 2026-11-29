@@ -1,7 +1,8 @@
 {
   "case": "nested_full",
   "c_file": "tests/cov/corpus/cases/nested_full.c",
-  "capture": "pending",
+  "capture": "captured",
+  "fixture": "tests/cov/fixtures/gcc14-corpus/nested_full.gcov.json",
   "decisions": [
     {
       "function": "nested",

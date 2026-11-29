@@ -133,7 +133,13 @@ def spell_type_parts(
         if model.target is None:
             return None
         target = spell_type_parts(model.target, types, trail)
-        return None if target is None else (f"{target[0]} *", target[1])
+        if target is None:
+            return None
+        base = target[0]
+        if model.is_const:
+            # ``is_const`` qualifies the pointee: ``const char *``, ``char * const *``.
+            base = f"{base} const" if base.endswith("*") else f"const {base}"
+        return f"{base} *", target[1]
     if model.kind == "array":
         if model.element_type is None:
             return None
@@ -144,7 +150,8 @@ def spell_type_parts(
         if any(size is None for size in dimensions):
             return None
         suffix = "".join(f"[{size}]" for size in dimensions)
-        return element[0], element[1] + suffix
+        # This level's bounds are the outer ones, so they come first.
+        return element[0], suffix + element[1]
     return None
 
 

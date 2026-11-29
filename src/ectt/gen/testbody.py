@@ -40,6 +40,7 @@ from ectt.gen.stubs import FunctionSignature
 from ectt.tcm.datacases import StubSpec
 
 __all__ = [
+    "CASE_RUNNER_NAME",
     "GENERATED_FILE_TOKEN",
     "STATE_RESET_REGISTRATION_NAME",
     "CaseSections",
@@ -48,6 +49,7 @@ __all__ = [
     "case_render",
     "render_back_end_sections",
     "render_case_functions",
+    "render_case_runner",
     "render_harness_interface_header",
     "render_state_reset_registration",
 ]
@@ -58,6 +60,9 @@ GENERATED_FILE_TOKEN = "ectt-generated"
 
 #: Name of the generated function that registers the stub state reset.
 STATE_RESET_REGISTRATION_NAME = "ectt_register_generated_resets"
+
+#: Name of the generated function that runs a harness's own cases.
+CASE_RUNNER_NAME = "ectt_run_generated_cases"
 
 _CALL_COUNT_RE = re.compile(r"^ectt_stub_(\w+)_call_count\(\) == (\d+)u$")
 #: A case id may travel into a C string literal and a function name; keep the
@@ -230,6 +235,22 @@ def render_case_functions(
         lines.append("    ectt_end_test();")
         lines.append("}")
     lines.append("")
+    return "\n".join(lines)
+
+
+def render_case_runner(renders: tuple[TestCaseRender, ...], *, stubbed: bool) -> str:
+    """The function that runs the cases of a harness translation unit.
+
+    The case functions are ``static``; without a caller in the same unit they
+    are dead code (and ``-Werror=unused-function``). Each case runs between the
+    harness setup and teardown, so no case sees what an earlier one recorded.
+    """
+    lines = [f"void {CASE_RUNNER_NAME}(void);", f"void {CASE_RUNNER_NAME}(void)", "{"]
+    if stubbed:
+        lines.append(f"    {STATE_RESET_REGISTRATION_NAME}();")
+    for _render, name in _assigned_names(renders):
+        lines += ["    ectt_run_setup();", f"    {name}();", "    ectt_run_teardown();"]
+    lines += ["}", ""]
     return "\n".join(lines)
 
 

@@ -1,7 +1,8 @@
 {
   "case": "divergent",
   "c_file": "tests/cov/corpus/cases/divergent.c",
-  "capture": "pending",
+  "capture": "captured",
+  "fixture": "tests/cov/fixtures/gcc14-corpus/divergent.gcov.json",
   "decisions": [
     {
       "function": "divergent",

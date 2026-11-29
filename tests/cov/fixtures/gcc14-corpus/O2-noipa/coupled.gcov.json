@@ -1,0 +1,127 @@
+{
+ "current_working_directory": "/w/O2noipa/O2",
+ "data_file": "coupled.o",
+ "files": [
+  {
+   "file": "coupled.c",
+   "functions": [
+    {
+     "blocks": 4,
+     "blocks_executed": 4,
+     "demangled_name": "coupled",
+     "end_column": 93,
+     "end_line": 1,
+     "execution_count": 3,
+     "name": "coupled",
+     "start_column": 12,
+     "start_line": 1
+    },
+    {
+     "blocks": 4,
+     "blocks_executed": 4,
+     "demangled_name": "main",
+     "end_column": 1,
+     "end_line": 5,
+     "execution_count": 1,
+     "name": "main",
+     "start_column": 5,
+     "start_line": 2
+    }
+   ],
+   "lines": [
+    {
+     "block_ids": [
+      2,
+      3,
+      4
+     ],
+     "branches": [
+      {
+       "count": 2,
+       "destination_block_id": 3,
+       "fallthrough": true,
+       "source_block_id": 2,
+       "throw": false
+      },
+      {
+       "count": 1,
+       "destination_block_id": 4,
+       "fallthrough": false,
+       "source_block_id": 2,
+       "throw": false
+      },
+      {
+       "count": 1,
+       "destination_block_id": 4,
+       "fallthrough": true,
+       "source_block_id": 3,
+       "throw": false
+      },
+      {
+       "count": 1,
+       "destination_block_id": 5,
+       "fallthrough": false,
+       "source_block_id": 3,
+       "throw": false
+      }
+     ],
+     "calls": [],
+     "conditions": [
+      {
+       "count": 4,
+       "covered": 4,
+       "not_covered_false": [],
+       "not_covered_true": []
+      }
+     ],
+     "count": 3,
+     "function_name": "coupled",
+     "line_number": 1,
+     "unexecuted_block": false
+    },
+    {
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": [],
+     "count": 1,
+     "function_name": "main",
+     "line_number": 2,
+     "unexecuted_block": false
+    },
+    {
+     "block_ids": [
+      2,
+      3,
+      4
+     ],
+     "branches": [],
+     "calls": [
+      {
+       "destination_block_id": 1,
+       "returned": 1,
+       "source_block_id": 2
+      },
+      {
+       "destination_block_id": 1,
+       "returned": 1,
+       "source_block_id": 3
+      },
+      {
+       "destination_block_id": 1,
+       "returned": 1,
+       "source_block_id": 4
+      }
+     ],
+     "conditions": [],
+     "count": 1,
+     "function_name": "main",
+     "line_number": 3,
+     "unexecuted_block": false
+    }
+   ]
+  }
+ ],
+ "format_version": "2",
+ "gcc_version": "14.4.0"
+}

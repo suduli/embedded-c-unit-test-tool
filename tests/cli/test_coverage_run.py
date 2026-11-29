@@ -158,3 +158,29 @@ def test_the_output_is_deterministic(unit_dir: Path) -> None:
     first = _run(_argv(unit_dir))
     second = _run(_argv(unit_dir))
     assert first[1] == second[1]
+
+
+FULL_RUN = Path(__file__).resolve().parent / "fixtures" / "gcc14-coverage-run"
+
+
+def test_the_full_run_capture_of_a_nested_unit_measures_what_gcc_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """verifies: TOOL-COV-050 — evidence captured by executing this command's own
+    compile plan in gcc:14 (see the fixture README). gcov's own summary of the
+    same run was "Condition outcomes covered:40.00% of 30"."""
+    unit = "src/app/mcdc.c"
+    (tmp_path / "src" / "app").mkdir(parents=True)
+    shutil.copy(GCC14 / "mcdc.c", tmp_path / unit)
+    monkeypatch.chdir(tmp_path)
+    argv = [
+        "coverage-run", "--config", "gcc", "--source", unit,
+        "--gcov", str(FULL_RUN / "mcdc.gcov.json"),
+        "--version-text", GCC_14, "--probe-evidence", str(PROBE),
+    ]
+    code, view, err = _run(argv)
+    assert code == 0, err
+    assert view["compile"][0]["command_line"] == (
+        "gcc -g --coverage --coverage --coverage -fcondition-coverage -c -O0 -o build/obj/mcdc.o src/app/mcdc.c"
+    )
+    measurement = view["measurement"]
+    assert (measurement["file"], measurement["status"]) == (unit, "measured")
+    assert (measurement["covered"], measurement["total"]) == (12, 30)
