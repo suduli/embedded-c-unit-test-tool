@@ -1,7 +1,8 @@
 {
   "case": "coupled",
   "c_file": "tests/cov/corpus/cases/coupled.c",
-  "capture": "pending",
+  "capture": "captured",
+  "fixture": "tests/cov/fixtures/gcc14-corpus/coupled.gcov.json",
   "decisions": [
     {
       "function": "coupled",

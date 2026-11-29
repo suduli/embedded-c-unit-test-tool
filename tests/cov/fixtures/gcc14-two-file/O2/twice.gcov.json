@@ -1,0 +1,70 @@
+{
+ "current_working_directory": "/w/O2",
+ "data_file": "twice.o",
+ "files": [
+  {
+   "file": "twice.c",
+   "functions": [
+    {
+     "blocks": 1,
+     "blocks_executed": 1,
+     "demangled_name": "twice",
+     "end_column": 1,
+     "end_line": 4,
+     "execution_count": 1,
+     "name": "twice",
+     "start_column": 5,
+     "start_line": 2
+    }
+   ],
+   "lines": [
+    {
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": [],
+     "count": 1,
+     "function_name": "twice",
+     "line_number": 2,
+     "unexecuted_block": false
+    },
+    {
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": [],
+     "count": 1,
+     "function_name": "twice",
+     "line_number": 3,
+     "unexecuted_block": false
+    }
+   ]
+  },
+  {
+   "file": "shared.h",
+   "functions": [],
+   "lines": [
+    {
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": [],
+     "count": 1,
+     "line_number": 5,
+     "unexecuted_block": false
+    },
+    {
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": [],
+     "count": 1,
+     "line_number": 7,
+     "unexecuted_block": false
+    }
+   ]
+  }
+ ],
+ "format_version": "2",
+ "gcc_version": "14.4.0"
+}

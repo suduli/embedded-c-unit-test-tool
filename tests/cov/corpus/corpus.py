@@ -30,6 +30,7 @@ __all__ = [
     "ANALYZER_ARGS",
     "CORPUS_DIR",
     "EXPECTED_DIR",
+    "REPO_ROOT",
     "CorpusCase",
     "CorpusError",
     "analyze_case",
