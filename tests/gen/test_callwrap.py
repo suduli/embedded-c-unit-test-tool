@@ -97,7 +97,30 @@ def test_static_callee_gets_a_copy_with_storage_keywords_blanked() -> None:
         "static int limit(int v);", "       int limit(int v);"
     ).replace("static\ninline int\nlimit(", "      \n       int\nlimit(")
     # Comments, strings, macros and the function-local static are untouched.
-    assert seam.copy_text == '#line 1 "uut.c"\n' + expected
+    marker = (
+        "/* ectt:call-wrap-copy: limit is tested from uut_ectt_wrap.c, a modified "
+        "copy of uut.c (removed: inline, static) */\n"
+    )
+    assert seam.copy_text == marker + '#line 1 "uut.c"\n' + expected
+    assert marker in seam.source
+
+
+def test_each_copied_function_is_named_and_external_ones_are_not() -> None:
+    """verifies: TOOL-STB-090"""
+    source = (
+        "static int a(void) { return 0; }\n"
+        "static int b(void) { return 0; }\n"
+        "int c(void) { return a() + b(); }\n"
+    )
+    plan = plan_call_wraps(("a", "b", "c"), ("a", "b", "c"), static_functions=("a", "b"))
+    seam = render_call_wrap_seam(plan, "src/uut.c", source_text=source)
+    assert seam.copy_text is not None
+    for text in (seam.source, seam.copy_text):
+        named = [
+            line.split()[2] for line in text.splitlines() if "ectt:call-wrap-copy:" in line
+        ]
+        assert named == ["a", "b"]
+        assert "a modified copy of src/uut.c (removed: static)" in text
 
 
 def test_line_directive_and_include_use_forward_slashes() -> None:
@@ -105,7 +128,7 @@ def test_line_directive_and_include_use_forward_slashes() -> None:
     seam = render_call_wrap_seam(_plan("limit"), "src\\app\\uut.c", source_text=SOURCE)
     assert seam.copy_name == "uut_ectt_wrap.c"
     assert seam.copy_text is not None
-    assert seam.copy_text.startswith('#line 1 "src/app/uut.c"\n')
+    assert '\n#line 1 "src/app/uut.c"\n' in seam.copy_text
 
 
 def test_aggregate_and_initializer_braces_do_not_hide_a_declaration() -> None:

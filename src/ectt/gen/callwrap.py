@@ -22,6 +22,7 @@ from ectt.gen.declscan import INLINE_KEYWORDS, find_declarations
 from ectt.gen.errors import CallWrapSourceError, GenError
 
 __all__ = [
+    "CALL_WRAP_COPY_MARKER",
     "CALL_WRAP_MARKER",
     "CallWrapPlan",
     "CallWrapSeam",
@@ -31,6 +32,7 @@ __all__ = [
 ]
 
 CALL_WRAP_MARKER = "ectt:call-wrap"
+CALL_WRAP_COPY_MARKER = "ectt:call-wrap-copy"
 
 
 class NotInternalCalleeError(GenError):
@@ -108,15 +110,17 @@ def render_call_wrap_seam(
 ) -> CallWrapSeam:
     """Render the harness-layer seam that lets wrapped callees be replaced.
 
-    ``source_text`` is the content of ``uut_source``; it is only read. Raises
-    :class:`CallWrapSourceError` where interception cannot be guaranteed.
+    ``uut_source`` is the analysis model's unit path: coverage of the build is
+    recorded under it. ``source_text`` is that file's content; it is only read.
+    Raises :class:`CallWrapSourceError` where interception cannot be guaranteed.
     """
     if not plan.wrapped:
         return CallWrapSeam("")
     path = uut_source.replace("\\", "/")
-    text = source_text.removeprefix("﻿")
+    text = source_text.removeprefix("\ufeff")
     declarations = find_declarations(text, plan.wrapped)
     blanked: list[tuple[int, int]] = []
+    removed: dict[str, set[str]] = {}  # copied function -> keywords blanked
     for name in plan.wrapped:
         found = declarations[name]
         words = {word for decl in found for word, _, _ in decl.keywords}
@@ -141,20 +145,29 @@ def render_call_wrap_seam(
                 reason="shared_declaration",
             )
         blanked.extend((start, end) for decl in found for _, start, end in decl.keywords)
+        removed[name] = words
 
     copy_name: str | None = None
     copy_text: str | None = None
+    markers: list[str] = []
     if plan.static_wrapped:
         chars = list(text)
         for start, end in blanked:
             chars[start:end] = " " * (end - start)
         copy_name = f"{PurePosixPath(path).stem}_ectt_wrap.c"
-        copy_text = f'#line 1 "{path}"\n' + "".join(chars)
+        # Certification evidence: say which functions are not tested as delivered.
+        markers = [
+            f"/* {CALL_WRAP_COPY_MARKER}: {name} is tested from {copy_name}, a "
+            f"modified copy of {path} (removed: {', '.join(sorted(words))}) */"
+            for name, words in removed.items()
+        ]
+        copy_text = "\n".join([*markers, f'#line 1 "{path}"', ""]) + "".join(chars)
 
     lines = [
         f"/* {CALL_WRAP_MARKER}: intra-unit call wrapping (generated seam). */",
         "/* A strong definition of a wrapped function in another translation unit",
         "   replaces it; user source is never modified. */",
+        *markers,
     ]
     lines.extend(f"#pragma weak {name}" for name in plan.wrapped)
     lines.append(f'#include "{copy_name or path}"')

@@ -20,6 +20,7 @@ from ectt.gen.backends import (
     render_framework_test,
 )
 from ectt.gen.callwrap import (
+    CALL_WRAP_COPY_MARKER,
     CALL_WRAP_MARKER,
     CallWrapPlan,
     CallWrapSeam,
@@ -133,6 +134,7 @@ from ectt.gen.testbody import (
 
 __all__ = [
     # Call wrapping (WP-GEN-11)
+    "CALL_WRAP_COPY_MARKER",
     "CALL_WRAP_MARKER",
     "CallWrapPlan",
     "CallWrapSeam",

@@ -61,6 +61,44 @@ source hash was the same before and after generation. `gcov -n` on the static
 copy reported file `uut.c`. A static callee deliberately treated as external
 failed to compile (`weak declaration of 'limit' must be public`).
 
+## Which functions were tested from a copy
+
+For each static wrap the seam and the copy both carry one line per changed
+function, for certification evidence (grep `ectt:call-wrap-copy`):
+
+    /* ectt:call-wrap-copy: limit is tested from uut_ectt_wrap.c, a modified copy of src/uut.c (removed: static) */
+
+The whole unit is compiled from the copy; the named functions are the ones whose
+text differs. An external-only wrap makes no copy and has no such line (its
+callees are still made weak, as the `#pragma weak` lines show). The markers are
+in the generated C only; no report reads them yet.
+
+## Coverage of a wrapped build
+
+Same image and rules, `--coverage -fcondition-coverage -O0`, `gcov --conditions
+-b --json-format`, 2026-11-29. Unit path `src/uut.c`, built from the project root
+with `-iquote . -iquote src`. Each document was read by `read_gcov_document`,
+mapped by `map_unit_path_to_gcov_file`, and measured by `measure_mcdc` with the
+decisions of the **original** source's analysis model. The unit has 4 decisions,
+a loop, two statics (one `inline`) and a forward prototype.
+
+| Build (no substitute) | Only file recorded | Against the ordinary build |
+|---|---|---|
+| external wrap (no copy) | `src/uut.c` | identical |
+| two statics wrapped (copy) | `src/uut.c` | identical |
+| all three wrapped (copy) | `src/uut.c` | identical |
+
+"Identical" covers every line record (14: number, count, function, branches (16),
+condition records (4), calls), every function record (4, including columns and
+block counts) and the MC/DC result (measured, 4 decisions, none unmeasured).
+
+With `limit` substituted, only its 5 lines (counts 0) and its function record
+differ: the original body did not run, and is reported as not covered.
+
+Passing the model's unit path as `uut_source` is what makes the records map; the
+mapper refuses a different spelling. Not checked: optimised or LTO coverage
+builds, absolute unit paths, a unit compiled twice into one binary.
+
 ## Using the seam
 
 - Write `seam.source` as a translation unit, and `seam.copy_text` (when present)
