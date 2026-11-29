@@ -57,11 +57,17 @@ Each is pinned by golden text in `tests/gen/test_compile_fixes.py`.
 | `unknown type name 'u16'`, incomplete type | types behind pointers not declared; by-value aggregates only forward-declared | pointee types declared; new `headers=` argument includes the user headers instead |
 | conversion to incomplete / non-scalar type | `return (struct point)0;` | compound literal for aggregates and unresolved names |
 | `unused parameter` | plain, output, user-region and fallback stubs; cmocka `setup`/`teardown` | `(void)name;` lines |
-| `control reaches end of non-void function` risk | non-void user-region stub with an empty body | default return after the user region |
-| `unused function` | order helper emitted with no programmable stub | emitted only when one records calls |
 | `implicit declaration of ectt_stub_…`, `defined but not used` | harness with cases did not include `ectt_stubs.h`; its `static` cases had no caller | include added; `ectt_run_generated_cases` runs each case between setup and teardown |
 | `conflicting types for 'g_grid'; have 'int[3][2]'` | nested array bounds joined in reverse | outer bound first |
 | `conflicting types for 'g_label'; have 'char *'` | pointee `const` dropped | spelled from the model |
+
+Two more fixes came from reading the code while making these; the compiler was
+not run on the old text for either case:
+
+- a non-void user-region stub with an empty body had no `return`; it now
+  returns the default after the user region;
+- with no programmable stub, the call-order helper would have been unused; it
+  is now emitted only when a stub records calls.
 
 Output bytes change for the forms above. A harness without cases, and
 programmable stubs whose signatures need no new declaration, keep their
