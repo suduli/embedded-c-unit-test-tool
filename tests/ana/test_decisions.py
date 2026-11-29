@@ -74,6 +74,22 @@ def test_macro_and_constant_conditions_are_marked() -> None:
     assert [c.expression for c in by_function["repeated"].conditions] == ["a", "b", "a", "b"]
 
 
+def test_repeated_macro_conditions_are_numbered_never_ambiguous(tmp_path: Path) -> None:
+    """The same macro spelling twice reads identically; the extractor numbers the
+    repeats so no two conditions of a decision share an expression (TOOL-PAR-150)."""
+    source = tmp_path / "repeated_macro.c"
+    source.write_text(
+        "#define BOTH(x, y) ((x) && (y))\n"
+        "static int same(int a, int b) { if (BOTH(a, a)) { return 1; } return 0; }\n",
+        encoding="utf-8",
+    )
+    unit = extract(parse(source, args=["-std=gnu11"]), working_directory=tmp_path)
+    assert unit.decisions is not None
+    decision = next(d for d in unit.decisions if d.function == "same")
+    assert decision.macro
+    assert [c.expression for c in decision.conditions] == ["a (part 1)", "a (part 2)"]
+
+
 def _model(name: str) -> AnalysisModel:
     unit = replace(_unit(name), path=f"{name}.c")
     return assemble_analysis_model([unit], source_root=FIXTURES, clock=FixedClock())

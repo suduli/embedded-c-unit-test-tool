@@ -4,6 +4,15 @@ Composes the exact cross-compile command lines for harness artifacts from a
 cross compiler configuration (WP-TCH-03 roster), gating coverage kinds through
 the WP-TCH-04 metric gate and reusing the WP-BLD-01 staleness planner.
 
+When MC/DC is among the requested coverage kinds, the request goes through
+``ectt.tch.mcdc.plan_mcdc`` (the 2026-11-27 owner decisions: masking MC/DC,
+GCC only, a GCC older than 14 is "not available"): on an available plan the
+MC/DC compile flags are added and the plan — with the probed condition limit
+and the gcov flags — is carried on the result; when MC/DC is not available the
+other coverage still runs and the stable reason is carried into the result
+instead. Planning without compiler-version evidence is refused fail-closed
+(``McdcVersionRequiredError``): never a guessed verdict.
+
 Satisfies: TOOL-TGT-010.
 """
 
@@ -12,8 +21,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from ectt.bld.errors import McdcVersionRequiredError
 from ectt.bld.plan import ArtifactSpec, IncrementalPlanner
 from ectt.tch.config import CompilerConfig
+from ectt.tch.mcdc import ConditionLimitProbe, McdcPlan, plan_mcdc
 
 __all__ = [
     "CrossBuildCommand",
@@ -40,13 +51,20 @@ class CrossBuildPlan:
 
     toolchain: str
     commands: tuple[CrossBuildCommand, ...]
+    #: The MC/DC plan when MC/DC was requested: available (with the probed
+    #: limit and the gcov flags) or unavailable with its stable reason; None
+    #: when MC/DC was not requested at all.
+    mcdc: McdcPlan | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Canonical, JSON-safe mapping (deterministic key order)."""
-        return {
+        result: dict[str, object] = {
             "commands": [command.to_dict() for command in self.commands],
             "toolchain": self.toolchain,
         }
+        if self.mcdc is not None:
+            result["mcdc"] = self.mcdc.to_dict()
+        return result
 
 
 def plan_cross_build(
@@ -56,6 +74,8 @@ def plan_cross_build(
     build_root: str = "build",
     coverage_kinds: tuple[str, ...] = (),
     planner: IncrementalPlanner | None = None,
+    compiler_version_text: str | None = None,
+    mcdc_probe: ConditionLimitProbe | None = None,
 ) -> CrossBuildPlan:
     """Plan the cross-compile commands for the requested artifacts.
 
@@ -64,17 +84,35 @@ def plan_cross_build(
     configuration does not declare them), compile-only and output flags, and
     the source path. Artifacts that the WP-BLD-01 planner marks up to date are
     not re-planned.
+
+    ``compiler_version_text`` is the captured compiler-version output and
+    ``mcdc_probe`` the recorded condition-limit probe; both are required
+    evidence for an MC/DC request and are passed to ``plan_mcdc`` unchanged.
     """
     from ectt.tch.gating import gate_metrics
 
     gate = gate_metrics(config, coverage_kinds) if coverage_kinds else None
-    coverage_flags: tuple[str, ...] = ()
-    if gate is not None:
-        coverage_flags = tuple(
-            flag
-            for kind in gate.granted
-            for flag in config.coverage_flags.get(kind, ())
-        )
+    mcdc: McdcPlan | None = None
+    if gate is not None and "mcdc" in gate.granted:
+        if compiler_version_text is None:
+            raise McdcVersionRequiredError(
+                f"coverage kind 'mcdc' was requested for configuration "
+                f"'{config.name}' without compiler-version evidence; "
+                "availability is never guessed — pass the captured version "
+                "output (an empty string records it as unknown)"
+            )
+        mcdc = plan_mcdc(config, compiler_version_text, mcdc_probe)
+
+    def flags_for(kind: str) -> tuple[str, ...]:
+        if kind == "mcdc":
+            # Available: the plan's own flags; unavailable: the other coverage
+            # still runs and the reason rides on the result.
+            return mcdc.compile_flags if (mcdc is not None and mcdc.available) else ()
+        return config.coverage_flags.get(kind, ())
+
+    coverage_flags = tuple(
+        flag for kind in (gate.granted if gate is not None else ()) for flag in flags_for(kind)
+    )
 
     if planner is not None:
         specs = tuple(
@@ -97,4 +135,4 @@ def plan_cross_build(
                 command_line=" ".join(tokens),
             )
         )
-    return CrossBuildPlan(toolchain=config.name, commands=tuple(commands))
+    return CrossBuildPlan(toolchain=config.name, commands=tuple(commands), mcdc=mcdc)

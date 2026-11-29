@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from ectt.tch.config import CompilerConfigRegistry
 from ectt.tch.errors import TchError
+from ectt.tch.mcdc import ConditionLimitProbe
 
 if TYPE_CHECKING:
     from ectt.bld.crossbuild import CrossBuildPlan
@@ -66,11 +67,16 @@ def plan_multi_toolchain_builds(
     *,
     build_root: str = "build",
     coverage_kinds: tuple[str, ...] = (),
+    compiler_version_text: str | None = None,
+    mcdc_probe: ConditionLimitProbe | None = None,
 ) -> MultiBuildPlan:
     """Plan the same suite for every toolchain, in isolated directories.
 
     Each toolchain gets its own ``<root>/<toolchain>/`` build directory and
-    per-toolchain commands; the whole thing is one plan (one invocation).
+    per-toolchain commands; the whole thing is one plan (one invocation). The
+    compiler-version evidence and the recorded condition-limit probe are
+    forwarded unchanged, so an MC/DC request is decided per toolchain by
+    ``plan_mcdc`` exactly as a single build would decide it.
     """
     from ectt.bld.crossbuild import plan_cross_build
 
@@ -89,6 +95,8 @@ def plan_multi_toolchain_builds(
             config,
             build_root=f"{build_root.rstrip('/')}/{name}",
             coverage_kinds=coverage_kinds,
+            compiler_version_text=compiler_version_text,
+            mcdc_probe=mcdc_probe,
         )
         plans.append(plan)
     return MultiBuildPlan(build_root=build_root, plans=tuple(plans))

@@ -45,6 +45,12 @@ from ectt.ing.model import (
     CompilerInvocation,
     TranslationUnit,
 )
+from ectt.ing.multitool import (
+    MultiToolchainIngestion,
+    ToolchainEntry,
+    UnknownToolchainError,
+    ingest_multi_toolchain,
+)
 from ectt.ing.staleness import (
     StalenessInputs,
     StalenessReport,

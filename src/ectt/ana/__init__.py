@@ -36,6 +36,7 @@ from ectt.ana.errors import (
     LibclangVersionError,
     MalformedSchemaVersionError,
     MissingSchemaVersionError,
+    SchemaVersionError,
     SourceFileNotFoundError,
     TypeClosureError,
     TypeDefinitionConflictError,
