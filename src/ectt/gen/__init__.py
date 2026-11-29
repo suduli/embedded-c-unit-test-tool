@@ -22,12 +22,14 @@ from ectt.gen.backends import (
 from ectt.gen.callwrap import (
     CALL_WRAP_MARKER,
     CallWrapPlan,
+    CallWrapSeam,
     NotInternalCalleeError,
     plan_call_wraps,
     render_call_wrap_seam,
 )
 from ectt.gen.errors import (
     AmbiguousUnitError,
+    CallWrapSourceError,
     GenError,
     NoUnitError,
     UnitNotParsedError,
@@ -130,6 +132,14 @@ from ectt.gen.testbody import (
 )
 
 __all__ = [
+    # Call wrapping (WP-GEN-11)
+    "CALL_WRAP_MARKER",
+    "CallWrapPlan",
+    "CallWrapSeam",
+    "CallWrapSourceError",
+    "NotInternalCalleeError",
+    "plan_call_wraps",
+    "render_call_wrap_seam",
     "JOURNAL_CAPACITY_MACRO",
     "ORDER_CAPACITY_MACRO",
     "STUB_MODES",

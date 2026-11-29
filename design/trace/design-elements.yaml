@@ -876,10 +876,13 @@ components:
         title: Intra-unit call interception
         statement: >
           Calls from the unit under test to functions defined within it are
-          interceptable via linker-level symbol wrapping (`--wrap` or
-          equivalent declared per toolchain configuration), leaving user source
-          untouched. Toolchains without the capability declare so and the
-          feature is refused rather than approximated.
+          interceptable by making each wrapped callee a weak symbol, which a
+          strong definition in another translation unit replaces at link time.
+          A static callee is compiled from a generated copy of the source with
+          its storage keywords blanked. User source is never modified.
+          Linker `--wrap` is not used: it does not reach calls within one
+          translation unit. Callees and toolchains for which interception
+          cannot be guaranteed are refused rather than approximated.
         satisfies: [TOOL-STB-090]
         verification: T
       - id: DSN-GEN-150

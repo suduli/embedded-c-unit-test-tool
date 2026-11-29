@@ -80,11 +80,12 @@ earlier text.
    `extern int g_limit;` and GCC refuses it
    (`conflicting type qualifiers for 'g_limit'`). Reproduced; the units above
    were then written without those qualifiers. The fix belongs in `ectt.ana`.
-2. **The call-wrap seam does not intercept (TOOL-STB-090).** `#define clamp
-   ectt_wrap_clamp` before the source include renames the definition as well
-   as the calls: `nm` shows `t ectt_wrap_clamp`, the original body. It
-   compiles and links, but a test cannot substitute its own function. This
-   needs a design change.
+2. **Fixed later: the call-wrap seam did not intercept (TOOL-STB-090).**
+   `#define clamp ectt_wrap_clamp` before the source include renamed the
+   definition as well as the calls: `nm` showed `t ectt_wrap_clamp`, the
+   original body. It compiled and linked, but a test could not substitute its
+   own function. The seam now uses weak symbols; see
+   `WP-GEN-11-analysis.md`.
 3. **Without `headers=`, some types still cannot be generated:** by-value
    struct/union/enum and anonymous types (shapes does not compile that way;
    scalars does). Nothing in `src/` calls the stub generators yet, so no
