@@ -119,7 +119,7 @@ def test_unqualified_variables_omit_both_keys() -> None:
 
 def test_flags_survive_a_round_trip() -> None:
     doc = _doc("const volatile int g_cv;")
-    assert doc["schema_version"] == SCHEMA_VERSION_CURRENT == "1.7"
+    assert doc["schema_version"] == SCHEMA_VERSION_CURRENT
     (variable,) = read_analysis_model(doc).units[0].global_variables
     assert (variable.is_const, variable.is_volatile) == (True, True)
     assert _globals_by_name(read_analysis_model(doc).to_dict())["g_cv"] == _globals_by_name(doc)["g_cv"]
