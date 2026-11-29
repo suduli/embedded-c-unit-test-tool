@@ -27,7 +27,7 @@ from ectt.ana.persist import assemble_analysis_model, write_analysis_model
 from ectt.core.determinism import FixedClock
 from ectt.core.fs import OutputRoot
 
-SCHEMA_RESOURCE = "analysis-model-1.6.schema.json"
+SCHEMA_RESOURCE = "analysis-model-1.7.schema.json"
 
 HEADER = """\
 typedef unsigned short u16;
@@ -133,6 +133,28 @@ def _first_fn(doc: dict[str, Any]) -> dict[str, Any]:
     return next(f for u in doc["units"] for f in u["functions"] if f["globals"])
 
 
+def test_emitted_model_validates_against_previous_1_6_schema(emitted_doc: dict[str, Any]) -> None:
+    """verifies: TOOL-PAR-110 -- the 1.7 bump is additive: a document stripped of
+    the 1.7 qualifier fields keeps validating against the published 1.6 schema."""
+    schema_1_6 = json.loads(
+        resources.files("ectt.ana.schema").joinpath("analysis-model-1.6.schema.json").read_text(encoding="utf-8")
+    )
+    doc = copy.deepcopy(emitted_doc)
+    for unit in doc["units"]:
+        for variable in unit.get("global_variables", ()):
+            variable.pop("is_const", None)
+            variable.pop("is_volatile", None)
+        for fn in unit["functions"]:
+            for parameter in fn.get("parameters", ()):
+                parameter.pop("is_const", None)
+                parameter.pop("is_volatile", None)
+    errors = sorted(
+        jsonschema.Draft202012Validator(schema_1_6).iter_errors(doc),
+        key=lambda e: list(e.absolute_path),
+    )
+    assert not errors, "\n".join(f"{list(e.absolute_path)}: {e.message}" for e in errors)
+
+
 def test_emitted_model_validates_against_previous_1_4_schema(emitted_doc: dict[str, Any]) -> None:
     """verifies: TOOL-PAR-110 -- the 1.5 bump is additive: a document stripped of
     the 1.5 fields keeps validating against the published 1.4 schema."""
@@ -147,6 +169,9 @@ def test_emitted_model_validates_against_previous_1_4_schema(emitted_doc: dict[s
         for fn in unit["functions"]:
             fn.pop("start_line", None)
             fn.pop("end_line", None)
+            for parameter in fn.get("parameters", ()):
+                parameter.pop("is_const", None)  # schema 1.7
+                parameter.pop("is_volatile", None)
         for construct in unit["unsupported_constructs"]:
             construct.pop("occurrences", None)
     errors = sorted(

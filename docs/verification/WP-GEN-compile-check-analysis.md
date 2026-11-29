@@ -101,3 +101,37 @@ earlier text.
 - The static-exposed harness has no result protocol; it was only built as a
   translation unit linked with plain stubs.
 - Only `-std=c99`, `-O0`, hosted x86-64; no cross compiler, no target run.
+
+## Addendum — 2026-11-29 overnight lane A run (open finding 1 fixed)
+
+Finding 1 is fixed behind analysis-model **schema 1.7**:
+
+- `GlobalVariableModel` and `ParameterModel` record the declaration's
+  *top-level* `is_const` / `is_volatile` (serialized only when True, so
+  pre-1.7 documents keep their exact shape; the reader refuses a non-boolean
+  qualifier field fail-closed with `invalid_qualifier_field`). The type
+  graph keeps shared, qualifier-free nodes: the builder now strips top-level
+  const AND volatile from builtin spellings (it stripped only const before,
+  which GCC caught as a duplicate `volatile` specifier once generation also
+  spelled qualifiers — `extern const volatile volatile int`).
+- A qualifier in an array declarator qualifies the elements and libclang
+  reports it on the element type, so an array-typed declaration records the
+  element's qualifiers (`const unsigned char g_buf[8]` → `is_const`).
+- Generation applies the qualifiers at spelling time
+  (`ectt.gen.globals.apply_top_level_qualifiers`): prefix for a base type,
+  after the star for a pointer (`int * const`); extern declarations and the
+  exposure records spell them; harness exposed signatures spell parameter
+  qualifiers. Pointer-typed parameters still render the unresolved marker
+  (pre-existing: pointer type-graph entries carry no spelling — recorded in
+  the ledger, out of this item's scope).
+
+Evidence: GCC 14.4.0 (`gcc:14` local image, `--pull never`, no network,
+fresh temp directory as the only mount) compiled the UUT, the plain harness
+and the static-exposure harness — the last holding both the qualified
+definitions and the generated extern declarations in ONE translation unit,
+the exact conflict site of the finding — with
+`gcc -std=c99 -Wall -Wextra -Werror -I/w -c /w/<name> -o /tmp/o.o`:
+all three translation units compile with no diagnostic. The units carry
+`const int`, `volatile u16`, `const volatile int`, `const int *`,
+`int * const`, `const unsigned char g_buf[8]` globals and a function with
+`const int`/`volatile u16`/pointer parameters.

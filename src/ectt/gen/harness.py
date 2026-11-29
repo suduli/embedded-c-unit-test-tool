@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from ectt.ana.model import AnalysisModel, AnalysisUnit, TypeModel
+from ectt.ana.model import AnalysisModel, AnalysisUnit, ParameterModel, TypeModel
 from ectt.gen.errors import (
     AmbiguousUnitError,
     NoUnitError,
@@ -37,6 +37,7 @@ from ectt.gen.errors import (
 )
 from ectt.gen.globals import (
     GlobalExposure,
+    apply_top_level_qualifiers,
     render_global_exposure_block,
     resolve_global_exposures,
 )
@@ -112,6 +113,22 @@ def _header_for(unit_path: str) -> str:
     if dot:
         return f"{stem}.h"
     return unit_path
+
+
+def _parameter_spelling(parameter: ParameterModel, types: dict[str, TypeModel]) -> tuple[str, str]:
+    """The spelled parameter type and name for an exposed signature.
+
+    Schema 1.7: the parameter's declared top-level qualifiers are applied to
+    the resolved spelling (``const int``, ``int * const``); an unresolvable
+    type keeps the unresolved marker — qualifiers are never guessed onto it.
+    """
+    spelling = _resolve_type(parameter.type, types)
+    if spelling is None:
+        return f"{UNRESOLVED_TYPE_MARKER}({parameter.type})", parameter.name
+    return (
+        apply_top_level_qualifiers(spelling, parameter.is_const, parameter.is_volatile),
+        parameter.name,
+    )
 
 
 def _resolve_type(ref: str, types: dict[str, TypeModel]) -> str | None:
@@ -213,11 +230,7 @@ class HarnessGenerator:
             if function.storage_class == "static" or function.linkage == "internal":
                 continue
             parameters = tuple(
-                (
-                    _resolve_type(parameter.type, self._model.types)
-                    or f"{UNRESOLVED_TYPE_MARKER}({parameter.type})",
-                    parameter.name,
-                )
+                _parameter_spelling(parameter, self._model.types)
                 for parameter in function.parameters
             )
             return_type = _resolve_type(
