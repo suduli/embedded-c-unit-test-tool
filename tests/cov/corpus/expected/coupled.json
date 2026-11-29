@@ -1,0 +1,45 @@
+{
+  "case": "coupled",
+  "c_file": "tests/cov/corpus/cases/coupled.c",
+  "capture": "pending",
+  "decisions": [
+    {
+      "function": "coupled",
+      "line": 1,
+      "expression": "(a && b) || (b && c)",
+      "covered": 7,
+      "total": 8,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,1,0) decides 1 vs (0,1,0) deciding 0; f: node-local credit in (0,1,1) - arm 1 (a && b) reads false only because a is false, so flipping a to true flips that arm's value (the decision outcome does not flip; arm 2 already decides 1). This node-local masking credit is the most model-dependent expectation in the corpus: if the capture disagrees, the disagreement is the finding"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,1,0) decides 1 vs (1,0,0) deciding 0; f: (1,0,1) decides 0 vs (1,1,1) deciding 1; both occurrences of b carry their own outcome pair"
+        },
+        {
+          "index": 2,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (0,1,1) decides 1 vs (0,0,1) deciding 0; f: (1,0,1) decides 0 vs (1,1,1) deciding 1"
+        },
+        {
+          "index": 3,
+          "expression": "c",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: (0,1,1) decides 1 vs (0,1,0) deciding 0; f: c=false never decides - in (1,1,0) it is masked (not evaluated), in (1,0,1) b already fixes arm 2 at 0, and in (0,1,1) flipping c does not flip the outcome"
+        }
+      ]
+    }
+  ],
+  "notes": "Coupled operands: b appears in both arms and each occurrence tracks its own outcome pair (GCC numbers the occurrences separately, as mcdc.c's repeated already shows in real output). Calls: coupled(1,1,0) -> 1, coupled(0,1,1) -> 1, coupled(1,0,1) -> 0. Capture pending: Docker was not running when this corpus was written (commands in README.md); a disagreement with these values on capture is a finding, never an edit."
+}

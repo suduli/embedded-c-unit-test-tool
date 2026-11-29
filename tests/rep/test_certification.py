@@ -16,6 +16,7 @@ import pytest
 
 from ectt.core.provenance import ProvenanceRecord
 from ectt.cov.justification import Justification
+from ectt.cov.mcdc import ConditionStatus, DecisionCoverage, McdcResult
 from ectt.cov.model import MetricTotals
 from ectt.cov.thresholds import MetricThreshold, ThresholdResult, enforce_thresholds
 from ectt.exh.results import finalize_result
@@ -370,7 +371,7 @@ def test_the_dictionary_is_a_fresh_copy() -> None:
 
 _UNSUPPORTED = [
     ("target_executed", {}, "no target-execution record exists"),
-    ("mcdc_measured", {}, "MC/DC is not measured"),
+    ("mcdc_measured", {}, "no MC/DC data is supplied"),
     ("all_tests_executed", {"model": _model(not_executed=("t.z",), partial=True)}, "1 test(s) were not executed"),
     ("all_tests_passed", {"model": _model(failing="t.f")}, "1 test(s) did not pass"),
     ("coverage_criteria_met", {"coverage_criteria": None}, "no coverage criteria are stated"),
@@ -423,7 +424,7 @@ def test_an_unknown_claim_is_refused(claim: Any) -> None:
 
 @pytest.mark.parametrize("metric", ["mcdc", "conditions"])
 def test_a_metric_the_report_cannot_carry_is_refused(metric: str) -> None:
-    """MC/DC cannot be smuggled in as a figure: no data class measures it."""
+    """MC/DC cannot be smuggled in as a figure: it travels as the mcdc input."""
     inputs = dataclasses.replace(_complete(), coverage_metrics={metric: MetricTotals(covered=1, total=2)})
     with pytest.raises(ReportModelError) as exc_info:
         build_certification_report(inputs)
@@ -453,6 +454,84 @@ def test_claims_not_requested_are_listed_as_not_claimed() -> None:
     assert set(report.not_claimed) == set(CERTIFICATION_CLAIMS)
     for claim in _SUPPORTABLE:
         assert report.not_claimed[claim] == "supported by the supplied data, but not requested for this report"
+
+
+# --- MC/DC (WP-REP-04) ---------------------------------------------------------------------------
+
+
+def _measured_mcdc() -> Any:
+    return McdcResult(
+        file=_UNIT,
+        status="measured",
+        reason=None,
+        compiler_version="14.4.0",
+        max_conditions=64,
+        decisions_known=True,
+        decisions=(
+            DecisionCoverage(
+                file=_UNIT,
+                function="and2",
+                line=2,
+                expression="a && b",
+                conditions=(
+                    ConditionStatus(index=0, expression="a", seen_true=True, seen_false=True),
+                    ConditionStatus(index=1, expression="b", seen_true=True, seen_false=False),
+                ),
+                covered=3,
+            ),
+        ),
+    )
+
+
+def test_mcdc_is_claimed_only_from_measured_data() -> None:
+    """verifies: TOOL-REP-140 — the claim needs a measured McdcResult; the block
+    states the form and the mechanism (TOOL-COV-060)."""
+    inputs = dataclasses.replace(_complete(), mcdc=_measured_mcdc())
+    report = build_certification_report(inputs, claims=("mcdc_measured",))
+    assert "mcdc_measured" in report.claims
+    document = report.to_dict()
+    block = document["coverage"]["mcdc"]
+    assert block["status"] == "measured"
+    assert block["form"] == "masking" and block["mechanism"] == "gcc -fcondition-coverage"
+    assert (block["covered"], block["total"]) == (3, 4)
+    assert "unique-cause" in block["unique_cause"] and "not claimed" in block["unique_cause"]
+    assert "mcdc" not in document["coverage"]["not_measured"]
+
+
+def test_an_unmeasured_mcdc_result_cannot_support_the_claim() -> None:
+    """A supplied but unmeasured result is named, never claimed."""
+    unmeasured = McdcResult(
+        file=_UNIT,
+        status="unmeasured",
+        reason="mcdc_not_available",
+        compiler_version=None,
+        max_conditions=None,
+        decisions_known=True,
+    )
+    inputs = dataclasses.replace(_complete(), mcdc=unmeasured)
+    with pytest.raises(ReportModelError) as exc_info:
+        build_certification_report(inputs, claims=("mcdc_measured",))
+    assert exc_info.value.reason == "claim_not_supported"
+    assert "mcdc_not_available" in str(exc_info.value)
+    report = build_certification_report(inputs)
+    assert "mcdc_not_available" in report.not_claimed["mcdc_measured"]
+    assert report.to_dict()["coverage"]["mcdc"]["status"] == "unmeasured"
+    assert "mcdc" in report.to_dict()["coverage"]["not_measured"]
+
+
+def test_mcdc_absent_is_not_claimed_and_stated_missing() -> None:
+    report = build_certification_report(_complete())
+    assert report.not_claimed["mcdc_measured"] == "no MC/DC data is supplied"
+    assert report.to_dict()["coverage"]["mcdc"] is None
+    assert "mcdc" in report.to_dict()["coverage"]["not_measured"]
+
+
+def test_unique_cause_is_never_claimed_even_with_measured_data() -> None:
+    """verifies: TOOL-REP-140 — nothing this tool measures establishes unique-cause MC/DC."""
+    inputs = dataclasses.replace(_complete(), mcdc=_measured_mcdc())
+    document = build_certification_report(inputs, claims=("mcdc_measured",)).to_dict()
+    assert document["coverage"]["mcdc"]["form"] == "masking"
+    assert "unique-cause" in document["coverage"]["mcdc"]["unique_cause"]
 
 
 # --- scope statement (TOOL-REP-140) -----------------------------------------------------------

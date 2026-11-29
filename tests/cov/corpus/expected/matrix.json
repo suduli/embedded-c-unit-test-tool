@@ -1,0 +1,31 @@
+{
+  "case": "matrix",
+  "c_file": "tests/cov/corpus/cases/matrix.c",
+  "capture": "pending",
+  "decisions": [
+    {
+      "function": "matrix",
+      "line": 1,
+      "expression": "a && b",
+      "covered": 4,
+      "total": 4,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "full independence matrix: t: (1,1) decides 1 vs (0,1) deciding 0; f: (0,1) decides 0 vs (1,1) deciding 1"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "full independence matrix: t: (1,1) decides 1 vs (1,0) deciding 0; f: (1,0) decides 0 vs (1,1) deciding 1"
+        }
+      ]
+    }
+  ],
+  "notes": "The complete a && b independence matrix in three calls: both conditions are shown deciding the outcome with each value, so all four outcomes are covered. mcdc.c's and2 is the partial matrix (its b is never false). Capture pending: Docker was not running when this corpus was written, so the gcc:14 capture could not be taken (commands in README.md). When the capture lands and disagrees with these values, the disagreement is a finding to explain, never an edit to this file."
+}

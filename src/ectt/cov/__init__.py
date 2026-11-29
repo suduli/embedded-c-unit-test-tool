@@ -53,6 +53,7 @@ from ectt.cov.mcdc import (
     DecisionCoverage,
     McdcResult,
     UnmeasuredDecision,
+    mcdc_totals,
     measure_mcdc,
 )
 from ectt.cov.merge import (
@@ -105,6 +106,7 @@ __all__ = [
     "DecisionCoverage",
     "McdcResult",
     "UnmeasuredDecision",
+    "mcdc_totals",
     "measure_mcdc",
     "COMPLETENESS_STATES",
     "CoverageError",

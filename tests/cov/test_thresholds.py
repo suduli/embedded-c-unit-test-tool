@@ -8,6 +8,7 @@ from fractions import Fraction
 import pytest
 
 from ectt.cov.errors import CoverageError
+from ectt.cov.mcdc import ConditionStatus, DecisionCoverage, McdcResult, mcdc_totals
 from ectt.cov.model import MetricTotals
 from ectt.cov.thresholds import MetricThreshold, ThresholdResult, enforce_thresholds
 
@@ -168,3 +169,91 @@ def test_evaluation_dict_is_canonical_and_ordered() -> None:
     assert [e["metric"] for e in dumped["evaluations"]] == ["statements", "branches"]
     assert dumped["evaluations"][0]["minimum"] == "3/4"
     assert dumped["passed"] is True
+
+
+# --- MC/DC thresholds (TOOL-COV-130 with TOOL-COV-050) -------------------------------------------
+
+
+def _measured_mcdc() -> McdcResult:
+    """A measured result equivalent to mcdc.c's and2: 3 of 4 outcomes."""
+    return McdcResult(
+        file="mcdc.c",
+        status="measured",
+        reason=None,
+        compiler_version="14.4.0",
+        max_conditions=64,
+        decisions_known=True,
+        decisions=(
+            DecisionCoverage(
+                file="mcdc.c",
+                function="and2",
+                line=2,
+                expression="a && b",
+                conditions=(
+                    ConditionStatus(index=0, expression="a", seen_true=True, seen_false=True),
+                    ConditionStatus(index=1, expression="b", seen_true=True, seen_false=False),
+                ),
+                covered=3,
+            ),
+        ),
+    )
+
+
+def _unmeasured_mcdc(reason: str) -> McdcResult:
+    return McdcResult(
+        file="mcdc.c",
+        status="unmeasured",
+        reason=reason,
+        compiler_version=None,
+        max_conditions=None,
+        decisions_known=True,
+    )
+
+
+def test_a_measured_mcdc_passes_and_fails_on_its_exact_fraction() -> None:
+    """verifies: TOOL-COV-130 — the mcdc metric evaluates like every other metric."""
+    totals = mcdc_totals(_measured_mcdc())
+    assert (totals.covered, totals.total) == (3, 4)
+    passing = enforce_thresholds({"mcdc": totals}, [MetricThreshold(metric="mcdc", minimum=Fraction(3, 4))])
+    assert passing.passed and passing.evaluations[0].state == "pass"
+    failing = enforce_thresholds({"mcdc": totals}, [MetricThreshold(metric="mcdc", minimum=Fraction(1, 1))])
+    assert not failing.passed and failing.evaluations[0].state == "fail"
+
+
+@pytest.mark.parametrize("reason", ["mcdc_not_available", "no_condition_data", "no_coverage_data"])
+def test_an_unavailable_or_unmeasured_mcdc_fails_a_configured_minimum(reason: str) -> None:
+    """verifies: TOOL-COV-130 — no measured MC/DC data never passes a required minimum."""
+    totals = mcdc_totals(_unmeasured_mcdc(reason))
+    assert totals.total is None
+    result = enforce_thresholds({"mcdc": totals}, [MetricThreshold(metric="mcdc", minimum=Fraction(1, 1))])
+    assert not result.passed
+    assert [(e.metric, e.state, e.covered, e.total) for e in result.evaluations] == [("mcdc", "no_data", 0, None)]
+
+
+def test_a_configured_mcdc_minimum_passes_when_the_project_allows_not_applicable() -> None:
+    """verifies: TOOL-COV-130 — the explicit not-applicable allowance is the only pass."""
+    totals = mcdc_totals(_unmeasured_mcdc("mcdc_not_available"))
+    result = enforce_thresholds(
+        {"mcdc": totals},
+        [MetricThreshold(metric="mcdc", minimum=Fraction(1, 1))],
+        allow_not_applicable=("mcdc",),
+    )
+    assert result.passed
+    assert [(e.metric, e.state) for e in result.evaluations] == [("mcdc", "not_applicable")]
+
+
+def test_thresholds_without_mcdc_keep_working_unchanged() -> None:
+    """verifies: TOOL-COV-130 — a metrics mapping without mcdc serves the old configs."""
+    result = enforce_thresholds(
+        {"statements": MetricTotals(covered=4, total=5)},
+        [MetricThreshold(metric="statements", minimum=Fraction(4, 5))],
+    )
+    assert result.passed
+    assert [e.metric for e in result.evaluations] == ["statements"]
+
+
+def test_a_configured_mcdc_without_totals_is_refused() -> None:
+    """Error case: an mcdc minimum with no totals supplied is a named error."""
+    with pytest.raises(CoverageError) as exc_info:
+        enforce_thresholds({}, [MetricThreshold(metric="mcdc", minimum=Fraction(1, 1))])
+    assert exc_info.value.reason == "missing_metric_totals"

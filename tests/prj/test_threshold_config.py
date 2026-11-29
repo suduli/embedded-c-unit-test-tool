@@ -112,3 +112,27 @@ def test_in_memory_round_trip_is_exact() -> None:
     assert config.thresholds == tuple(thresholds)
     assert config.allow_not_applicable == ("branches",)
     assert section["metrics"]["statements"] == "9/10"
+
+
+def test_mcdc_configures_like_the_other_metrics() -> None:
+    """verifies: TOOL-COV-130 — the mcdc metric round-trips through the project store."""
+    section = coverage_thresholds_to_data(
+        [MetricThreshold(metric="mcdc", minimum=Fraction(9, 10))],
+        ("mcdc",),
+    )
+    assert section["metrics"] == {"mcdc": "9/10"}
+    config = coverage_thresholds_from_data({"coverage_thresholds": section})
+    assert config == CoverageThresholdConfig(
+        thresholds=(MetricThreshold(metric="mcdc", minimum=Fraction(9, 10)),),
+        allow_not_applicable=("mcdc",),
+    )
+
+
+def test_a_threshold_section_without_mcdc_still_loads() -> None:
+    """verifies: TOOL-COV-130 — every section written before the mcdc metric loads unchanged."""
+    config = coverage_thresholds_from_data(
+        {"coverage_thresholds": {"metrics": {"statements": "4/5", "branches": "1/2"}}}
+    )
+    assert config is not None
+    assert [t.metric for t in config.thresholds] == ["branches", "statements"]
+    assert config.allow_not_applicable == ()
