@@ -24,6 +24,7 @@ from ectt.rep.errors import ReportModelError
 __all__ = [
     "describe",
     "refuse_characters",
+    "refuse_unencodable",
     "xml_attribute",
 ]
 
@@ -46,6 +47,21 @@ def describe(value: str, limit: int = _DESCRIBE_LIMIT) -> str:
     return text
 
 
+def refuse_unencodable(value: str, what: str) -> None:
+    """Refuse text that cannot be written as UTF-8: it holds a lone surrogate.
+
+    The report model refuses its identifiers here too, so a lone surrogate in
+    a test id or a digest is a named refusal (``unencodable_text``) instead of
+    the bare ``UnicodeEncodeError`` the digest computation would raise later.
+    """
+    match = _LONE_SURROGATE.search(value)
+    if match is not None:
+        raise ReportModelError(
+            f"{what} contains a lone surrogate (U+{ord(match.group()):04X}) and cannot be written as UTF-8",
+            reason="unencodable_text",
+        )
+
+
 def refuse_characters(
     value: str,
     what: str,
@@ -61,12 +77,7 @@ def refuse_characters(
     of character, and ``carrier`` names the output that cannot carry it. Text
     that cannot be written as UTF-8 is refused first, as ``unencodable_text``.
     """
-    match = _LONE_SURROGATE.search(value)
-    if match is not None:
-        raise ReportModelError(
-            f"{what} contains a lone surrogate (U+{ord(match.group()):04X}) and cannot be written as UTF-8",
-            reason="unencodable_text",
-        )
+    refuse_unencodable(value, what)
     match = forbidden.search(value)
     if match is not None:
         raise ReportModelError(

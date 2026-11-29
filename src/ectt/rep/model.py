@@ -37,6 +37,7 @@ from ectt.core.determinism import Clock, canonical_json, canonical_json_bytes, s
 from ectt.core.provenance import ProvenanceRecord, build_provenance
 from ectt.exh.results import ResultSet, dump_result_set
 from ectt.rep.errors import ReportModelError
+from ectt.rep.output_text import refuse_unencodable
 
 __all__ = [
     "FORMAT_CHANGELOG",
@@ -166,6 +167,9 @@ class ReportModel:
 def _id(value: Any, what: str) -> str:
     if not isinstance(value, str) or not value or any(char.isspace() for char in value):
         raise ReportModelError(f"{what} must be a non-empty string without whitespace", reason="invalid_id")
+    # A lone surrogate would surface later as a bare UnicodeEncodeError from
+    # the digest computation; refused here, by name, before anything digests.
+    refuse_unencodable(value, what)
     return value
 
 
@@ -185,6 +189,7 @@ def test_entry(test_id: str, status: str, digest: str = "") -> TestEntry:
         )
     if not isinstance(digest, str):
         raise ReportModelError(f"test '{test_id}' digest must be a string", reason="invalid_digest")
+    refuse_unencodable(digest, f"test '{test_id}' digest")
     if status != "not_run" and not digest:
         raise ReportModelError(
             f"executed test '{test_id}' requires the digest of the definition it ran (D-02)",
@@ -294,6 +299,10 @@ def build_report_model(
     for entry in coverage:
         if entry.unit in coverage_map:
             raise ReportModelError(f"duplicate coverage entry for unit '{entry.unit}'", reason="duplicate_coverage")
+        # A bare CoverageEntry skips coverage_entry's checks by design; a lone
+        # surrogate is still refused here, because the report id digests the
+        # unit and would otherwise raise a bare UnicodeEncodeError.
+        refuse_unencodable(entry.unit, "coverage unit id")
         coverage_map[entry.unit] = entry
 
     execution = _execution_facts(result_set)

@@ -10,7 +10,7 @@ import pytest
 
 from ectt.tch.builtin import built_in_host_configs
 from ectt.tch.config import CompilerConfig
-from ectt.tch.mcdc import plan_mcdc, probe_condition_limit
+from ectt.tch.mcdc import ConditionLimitProbe, plan_mcdc, probe_condition_limit
 
 EVIDENCE = Path(__file__).parent / "fixtures" / "gcc-14.4.0-condition-limit.json"
 
@@ -49,6 +49,22 @@ def test_recorded_real_probe_of_gcc_14() -> None:
     evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
     assert evidence["max_conditions"] == 64
     assert {"conditions": 65, "instrumented": False} in evidence["attempts"]
+
+
+def test_recorded_probe_evidence_round_trips_through_from_dict() -> None:
+    """verifies: TOOL-COV-190 — recorded evidence is consumed, never invented."""
+    evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
+    probe = ConditionLimitProbe.from_dict(evidence)
+    assert probe.max_conditions == 64
+    assert probe.to_dict() == evidence
+    unknown = ConditionLimitProbe.from_dict({"max_conditions": None, "attempts": [], "detail": "x"})
+    assert unknown.max_conditions is None and unknown.detail == "x"
+
+
+def test_malformed_probe_evidence_is_refused() -> None:
+    """verifies: TOOL-COV-190"""
+    with pytest.raises(ValueError):
+        ConditionLimitProbe.from_dict({"max_conditions": 64, "attempts": "not-an-array"})
 
 
 def test_gcc_14_gets_the_flags_and_the_stated_form() -> None:

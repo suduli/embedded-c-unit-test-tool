@@ -1,0 +1,160 @@
+# implements: TOOL-COV-050, TOOL-COV-190
+"""The coverage-run command: MC/DC flags applied on the run path, GCC 13 case, refusals.
+
+Runs entirely on committed evidence (the gcc14 fixtures and the recorded
+condition-limit probe) — no compiler, no Docker, no network.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from ectt.cli.coverage_run import run_coverage_commands
+from ectt.core.determinism import FixedClock
+
+GCC14 = Path(__file__).resolve().parents[1] / "cov" / "fixtures" / "gcc14"
+PROBE = Path(__file__).resolve().parents[1] / "tch" / "fixtures" / "gcc-14.4.0-condition-limit.json"
+GCC_14 = "gcc (GCC) 14.4.0"
+GCC_13 = "gcc (GCC) 13.3.0"
+
+
+def _analysis_model(source_root: Path, name: str, tmp_path: Path) -> Path:
+    """A real 1.6 analysis model for the copied unit, written next to it."""
+    from ectt.ana.frontend import parse
+    from ectt.ana.interface import extract
+    from ectt.ana.persist import assemble_analysis_model
+
+    unit = extract(parse(source_root / f"{name}.c", args=["-std=gnu11"]), working_directory=source_root)
+    model = assemble_analysis_model([replace(unit, path=f"{name}.c")], source_root=source_root, clock=FixedClock())
+    path = tmp_path / "analysis.json"
+    path.write_text(model.to_json(), encoding="utf-8")
+    return path
+
+
+@pytest.fixture()
+def unit_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """One unit (mcdc.c) with its captured gcov output, as the process cwd."""
+    shutil.copy(GCC14 / "mcdc.c", tmp_path / "mcdc.c")
+    shutil.copy(GCC14 / "mcdc.gcov.json", tmp_path / "mcdc.gcov.json")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _run(argv: list[str], cwd_analysis: Path | None = None) -> tuple[int, dict, str]:
+    out, err = io.StringIO(), io.StringIO()
+    code = run_coverage_commands(argv, stdout=out, stderr=err)
+    view = json.loads(out.getvalue()) if out.getvalue().strip() else {}
+    return code, view, err.getvalue()
+
+
+def _argv(unit_dir: Path, **extra: str) -> list[str]:
+    argv = [
+        "coverage-run",
+        "--config",
+        "gcc",
+        "--source",
+        "mcdc.c",
+        "--gcov",
+        extra.get("gcov", str(unit_dir / "mcdc.gcov.json")),
+    ]
+    if extra.get("analysis", "yes") == "yes":
+        argv += ["--analysis", str(unit_dir / "analysis.json")]
+    argv += ["--version-text", extra.get("version", GCC_14)]
+    if extra.get("probe", "yes") == "yes":
+        argv += ["--probe-evidence", str(PROBE)]
+    return argv
+
+
+def test_the_happy_path_plans_mc_dc_and_measures_from_the_fixture(unit_dir: Path) -> None:
+    """verifies: TOOL-COV-050, TOOL-COV-190"""
+    analysis = _analysis_model(unit_dir, "mcdc", unit_dir)
+    assert analysis.is_file()
+    code, view, err = _run(_argv(unit_dir))
+    assert code == 0, err
+    assert view["mcdc"]["available"] is True
+    assert (view["mcdc"]["compiler_version"], view["mcdc"]["max_conditions"]) == ("14.4", 64)
+    assert view["gcov_flags"] == ["--conditions"]
+    flags = view["compile"][0]["command_line"].split()
+    assert "-fcondition-coverage" in flags and "--coverage" in flags
+    assert view["coverage_kinds_planned"] == ["line", "branch", "mcdc"]
+    assert view["measurement"]["status"] == "measured"
+    assert view["measurement"]["file"] == "mcdc.c"
+
+
+def test_gcc_13_runs_the_other_coverage_and_carries_the_reason(unit_dir: Path) -> None:
+    """verifies: TOOL-COV-190 — a GCC older than 14 is "not available" (owner answer)."""
+    _analysis_model(unit_dir, "mcdc", unit_dir)
+    code, view, err = _run(_argv(unit_dir, version=GCC_13))
+    assert code == 0, err
+    assert view["mcdc"]["available"] is False
+    assert view["mcdc"]["reason"] == "mcdc_not_available"
+    assert view["gcov_flags"] == []
+    flags = view["compile"][0]["command_line"].split()
+    assert "-fcondition-coverage" not in flags and "--coverage" in flags
+    assert view["coverage_kinds_planned"] == ["line", "branch"]
+    assert view["measurement"]["status"] == "unmeasured"
+    assert view["measurement"]["reason"] == "mcdc_not_available"
+
+
+def test_omitted_version_evidence_is_unknown_never_a_verdict(unit_dir: Path) -> None:
+    """verifies: TOOL-COV-190"""
+    code, view, err = _run(_argv(unit_dir, version="", analysis="no"))
+    assert code == 0, err
+    assert view["mcdc"]["reason"] == "mcdc_version_unknown"
+    assert "-fcondition-coverage" not in view["compile"][0]["command_line"]
+
+
+def test_an_unknown_configuration_is_a_usage_error(unit_dir: Path) -> None:
+    code, _view, err = _run(["coverage-run", "--config", "ghost-cc", "--source", "mcdc.c"])
+    assert code == 1
+    assert "ghost-cc" in err
+
+
+def test_a_missing_source_file_is_a_usage_error(unit_dir: Path) -> None:
+    code, _, err = _run(["coverage-run", "--config", "gcc", "--source", "no-such.c"])
+    assert code == 1
+    assert "no-such.c" in err
+
+
+def test_a_unit_missing_from_the_analysis_model_is_refused(unit_dir: Path) -> None:
+    """The model describes shapes.c; the run asks for mcdc.c — no guessing."""
+    _analysis_model(GCC14, "shapes", unit_dir)
+    code, _, err = _run(_argv(unit_dir))
+    assert code == 1
+    assert "no unit 'mcdc.c'" in err
+
+
+def test_an_ambiguous_gcov_name_refuses_the_run(unit_dir: Path, tmp_path: Path) -> None:
+    """The same unit recorded twice cannot be told apart, so nothing is measured."""
+    (tmp_path / "ambiguous.gcov.json").write_text(
+        json.dumps(
+            {
+                "format_version": "2",
+                "gcc_version": "14.4.0",
+                "data_file": "run.gcda",
+                "current_working_directory": "/w",
+                "files": [
+                    {"file": "mcdc.c", "lines": []},
+                    {"file": "/w/mcdc.c", "lines": []},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    code, _, err = _run(_argv(unit_dir, analysis="no", gcov=str(tmp_path / "ambiguous.gcov.json")))
+    assert code == 1
+    assert "ambiguous" in err
+
+
+def test_the_output_is_deterministic(unit_dir: Path) -> None:
+    """verifies: TOOL-COV-050"""
+    _analysis_model(unit_dir, "mcdc", unit_dir)
+    first = _run(_argv(unit_dir))
+    second = _run(_argv(unit_dir))
+    assert first[1] == second[1]

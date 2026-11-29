@@ -1,0 +1,46 @@
+{
+  "case": "divergent",
+  "c_file": "tests/cov/corpus/cases/divergent.c",
+  "capture": "pending",
+  "decisions": [
+    {
+      "function": "divergent",
+      "line": 1,
+      "expression": "(a && b) || (a && !b)",
+      "covered": 3,
+      "total": 8,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,1) decides 1 vs (0,1) deciding 0; f: (0,1) decides 0 vs (1,1) deciding 1 - a is the only condition that can ever decide this decision"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": false,
+          "why": "t: masking credit in (1,1) - flipping b flips arm 1 (a && b) from true to false while the decision outcome stays 1 because arm 2 (a && !b) then reads true; f: b=false never decides and is never evaluated (arm 2 short-circuits)"
+        },
+        {
+          "index": 2,
+          "expression": "a",
+          "seen_true": false,
+          "seen_false": false,
+          "why": "never evaluated: arm 2 is short-circuited in every call made"
+        },
+        {
+          "index": 3,
+          "expression": "b",
+          "negated": true,
+          "seen_true": false,
+          "seen_false": false,
+          "why": "never evaluated: arm 2 is short-circuited in every call made; GCC reports this condition inverted, which ectt.cov undoes with the analyzer's negated flag"
+        }
+      ]
+    }
+  ],
+  "notes": "Masking versus unique-cause divergence, written down. The decision's outcome equals a: (a && b) || (a && !b) is true exactly when a is true. Unique-cause MC/DC asks for two calls per condition in which only that condition changes and the DECISION OUTCOME flips; b can never satisfy this (whatever b does the outcome stays with a), so unique-cause MC/DC has no test set for b or !b beyond a's witnesses - the outcome is structurally unreachable for them. Masking MC/DC instead asks whether the condition decides the value of its sub-expression while the other operands are held at masking values; GCC (masking, per-node attribution) credits b's true outcome in (1,1) even though the decision outcome does not flip. This is the recorded divergence: GCC's masking attribution claims an outcome unique-cause would reject. The committed fixture tests/cov/fixtures/gcc14/mcdc.gcov.json already shows the same credit for its repeated decision (index 1 missing from not_covered_true); this case pins it standalone. Capture pending: Docker was not running when this corpus was written (commands in README.md)."
+}

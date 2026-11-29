@@ -18,8 +18,9 @@ Observed before the fix, by running the same text through the same writers: a
 NUL or an ESC in a test id produced JUnit and Cobertura documents that did not
 parse; a newline in a Cobertura export file name read back as a space; a
 newline in an LCOV name produced a tracefile that could not be re-imported;
-and a lone surrogate in a source line rendered a page that could not be
-written as UTF-8.
+a lone surrogate in a source line rendered a page that could not be written
+as UTF-8; and the plain-text report wrote a control character in a test id
+verbatim, where it executes when the report is printed on a terminal.
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ from ectt.rep.html import render_html
 from ectt.rep.machine_formats import render_cobertura, render_junit
 from ectt.rep.model import CoverageEntry, ReportModel, build_report_model
 from ectt.rep.output_text import xml_attribute
+from ectt.rep.render import render_text
 from tests.rep.test_renderers import _result_set
 
 CLOCK = FixedClock("2026-11-19T00:00:00+00:00")
@@ -52,9 +54,10 @@ _UNIT = "src/adc.c"
 CARRIED = "carried"
 #: The report model rejects an identifier that contains whitespace (invalid_id).
 MODEL_WHITESPACE = "refused by the model: invalid_id"
-#: The report model cannot digest a lone surrogate (it raises UnicodeEncodeError
-#: while computing the report id).
-MODEL_SURROGATE = "refused by the model: UnicodeEncodeError"
+#: The report model refuses a lone surrogate before the digest computation
+#: (unencodable_text); before the fix it raised a bare UnicodeEncodeError
+#: while computing the report id.
+MODEL_SURROGATE = "refused by the model: unencodable_text"
 
 #: Hostile text by class. ``lone_surrogate`` is how non-UTF-8 bytes reach a
 #: renderer: a file decoded with ``surrogateescape`` carries each bad byte as one.
@@ -216,13 +219,9 @@ def _render(render: Callable[[], str], allowed: tuple[str, ...]) -> tuple[str | 
 
 def _model_refuses(build: Callable[[], Any], expected: str) -> None:
     """The model rejects the identifier before any renderer is reached."""
-    if expected == MODEL_SURROGATE:
-        with pytest.raises(UnicodeEncodeError):
-            build()
-    else:
-        with pytest.raises(ReportModelError) as exc_info:
-            build()
-        assert exc_info.value.reason == "invalid_id"
+    with pytest.raises(ReportModelError) as exc_info:
+        build()
+    assert exc_info.value.reason == expected.removeprefix("refused by the model: ")
 
 
 def _check(output: str | None, reason: str | None, expected: str) -> None:
@@ -415,6 +414,39 @@ def test_a_refusal_names_a_long_identifier_in_bounds() -> None:
     assert "function '" in message and "...' of source file 'a.c'" in message
     assert "contains a line break or NUL (U+000A)" in message
     assert len(message) < 300 and message.count("x") <= 60
+
+
+# --- plain text ----------------------------------------------------------------------------------
+
+
+_TEXT_REFUSALS = ("text_illegal_character", "unencodable_text")
+
+#: A test id the plain-text report writes verbatim: whitespace classes never
+#: reach a renderer, the model refuses a lone surrogate by name, and the
+#: renderer refuses a control character a terminal would act on.
+_TEXT_IDENTIFIER = {
+    **_EVERY_CLASS,
+    "nul": "text_illegal_character",
+    "control": "text_illegal_character",
+    "newline": MODEL_WHITESPACE,
+    "carriage_return": MODEL_WHITESPACE,
+    "tab": MODEL_WHITESPACE,
+    "lone_surrogate": MODEL_SURROGATE,
+    "line_separator": MODEL_WHITESPACE,
+}
+
+
+@pytest.mark.parametrize("hostile", _CLASSES)
+def test_text_report_test_id_is_carried_or_refused(hostile: str) -> None:
+    """The text report has no escaping: what a terminal would act on is refused."""
+    text, expected = HOSTILE[hostile], _TEXT_IDENTIFIER[hostile]
+    if expected.startswith("refused by the model"):
+        _model_refuses(lambda: _model(test_id=text), expected)
+        return
+    output, reason = _render(lambda: render_text(_model(test_id=text)), _TEXT_REFUSALS)
+    _check(output, reason, expected)
+    if output is not None:
+        assert f"TEST {text} pass" in output
 
 
 # --- escaping, pinned on the attribute writer ----------------------------------------------------

@@ -25,12 +25,14 @@ Satisfies: TOOL-REP-070, TOOL-REP-090, TOOL-REP-100, TOOL-ATG-070.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.core.determinism import canonical_json, canonical_text
 from ectt.rep.model import ReportModel
+from ectt.rep.output_text import refuse_characters
 
 if TYPE_CHECKING:
     from ectt.tcm.datacases import DataDrivenTestCase
@@ -40,12 +42,36 @@ __all__ = [
     "render_text",
 ]
 
+#: Control characters a terminal acts on: C0 except the report's own
+#: separators (line feed, tab), DEL and the C1 set. Written verbatim, an ESC
+#: or NUL in an identifier executes when the report is printed on a terminal.
+#: The JSON renderer needs no equivalent: canonical JSON escapes every such
+#: character inside its strings.
+_TERMINAL_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x80-\x9f]")
+
+
+def _plain(value: str, what: str) -> str:
+    """Return ``value`` after refusing what a terminal would act on."""
+    refuse_characters(
+        value,
+        what,
+        forbidden=_TERMINAL_ILLEGAL,
+        reason="text_illegal_character",
+        problem="a control character",
+        carrier="the plain-text report",
+    )
+    return value
+
 
 def render_text(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ()) -> str:
     """Render the model as a deterministic plain-text summary.
 
     ``cases`` (optional) carries data-driven test cases whose marks are shown
     per test via :func:`format_mark` and summarised via :func:`report_marks`.
+
+    The text format has no escaping, so every identifier and fact it writes
+    verbatim is first refused when it carries a control character a terminal
+    would act on (``text_illegal_character``), before anything is written.
     """
     statuses = model.test_statuses()
     figures = model.coverage_figures()
@@ -59,17 +85,18 @@ def render_text(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ())
     summary = " ".join(f"{status}={counts[status]}" for status in sorted(counts))
 
     lines = [
-        f"ectt report {model.run_id}",
+        f"ectt report {_plain(model.run_id, 'run id')}",
         f"partial: {'yes' if model.partial else 'no'}",
         f"tests: {len(statuses)} {summary}".rstrip(),
     ]
-    lines.extend(f"{key}: {facts[key]}" for key in sorted(facts))
+    lines.extend(f"{key}: {_plain(facts[key], f'provenance fact {key!r}')}" for key in sorted(facts))
     for test_id in sorted(statuses):
+        written = _plain(test_id, "test id")
         case = cases_by_id.get(test_id)
         if case is None:
-            lines.append(f"TEST {test_id} {statuses[test_id]}")
+            lines.append(f"TEST {written} {statuses[test_id]}")
         else:
-            lines.append(f"TEST {test_id} {statuses[test_id]} [{format_mark(case)}]")
+            lines.append(f"TEST {written} {statuses[test_id]} [{format_mark(case)}]")
     if marks["cases"]:
         lines.append(
             f"marks: machine_generated={marks['machine_generated']}"
@@ -77,7 +104,8 @@ def render_text(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ())
         )
     lines.append(f"coverage: {len(figures)} units")
     lines.extend(
-        f"COVERAGE {unit} {figures[unit][0]}/{figures[unit][1]}" for unit in sorted(figures)
+        f"COVERAGE {_plain(unit, 'coverage unit id')} {figures[unit][0]}/{figures[unit][1]}"
+        for unit in sorted(figures)
     )
     return canonical_text("\n".join(lines))
 

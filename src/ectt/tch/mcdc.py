@@ -12,7 +12,7 @@ decide yields ``None`` ("unknown"), never a guessed number.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,6 +55,28 @@ class ConditionLimitProbe:
             "detail": self.detail,
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ConditionLimitProbe:
+        """Rebuild a recorded probe from its canonical ``to_dict`` form.
+
+        Recorded evidence is consumed, never invented: a probe without a
+        decided limit reads ``max_conditions=None`` exactly as recorded.
+        """
+        attempts = data.get("attempts", [])
+        if not isinstance(attempts, list):
+            raise ValueError("probe evidence field 'attempts' must be an array")
+        return cls(
+            max_conditions=(
+                None if data.get("max_conditions") is None else int(data["max_conditions"])
+            ),
+            attempts=tuple(
+                (int(entry["conditions"]), bool(entry["instrumented"]))
+                for entry in attempts
+                if isinstance(entry, dict)
+            ),
+            detail=str(data.get("detail", "")),
+        )
+
 
 @dataclass(frozen=True)
 class McdcPlan:
@@ -69,6 +91,20 @@ class McdcPlan:
     max_conditions: int | None = None
     compile_flags: tuple[str, ...] = ()
     gcov_flags: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        """Canonical, JSON-safe mapping (deterministic key order)."""
+        return {
+            "available": self.available,
+            "reason": self.reason,
+            "detail": self.detail,
+            "form": self.form,
+            "mechanism": self.mechanism,
+            "compiler_version": self.compiler_version,
+            "max_conditions": self.max_conditions,
+            "compile_flags": list(self.compile_flags),
+            "gcov_flags": list(self.gcov_flags),
+        }
 
 
 def probe_source(conditions: int) -> str:

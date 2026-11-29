@@ -115,3 +115,26 @@ def test_container_spec_without_digest_is_named_error() -> None:
         container_spec(_toolchains(), base_image="", base_image_digest="sha256:x")
     with pytest.raises(ContainerSpecError):
         container_spec((), base_image="b", base_image_digest="sha256:x")
+
+
+def test_mcdc_evidence_is_forwarded_to_every_single_build() -> None:
+    """verifies: TOOL-TCH-080 — an MC/DC request is decided per toolchain by plan_mcdc."""
+    plan = plan_multi_toolchain_builds(
+        ("gcc",),
+        _specs(),
+        _registry(),
+        coverage_kinds=("mcdc",),
+        compiler_version_text="gcc (GCC) 14.4.0",
+    )
+    single = plan.plans[0]
+    assert single.mcdc is not None and single.mcdc.available
+    assert "-fcondition-coverage" in single.commands[0].command_line
+    unavailable = plan_multi_toolchain_builds(
+        ("gcc",),
+        _specs(),
+        _registry(),
+        coverage_kinds=("mcdc",),
+        compiler_version_text="gcc (GCC) 13.3.0",
+    )
+    assert unavailable.plans[0].mcdc.reason == "mcdc_not_available"
+    assert "-fcondition-coverage" not in unavailable.plans[0].commands[0].command_line

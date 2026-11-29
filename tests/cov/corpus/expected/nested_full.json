@@ -1,0 +1,38 @@
+{
+  "case": "nested_full",
+  "c_file": "tests/cov/corpus/cases/nested_full.c",
+  "capture": "pending",
+  "decisions": [
+    {
+      "function": "nested",
+      "line": 1,
+      "expression": "a && (b || c)",
+      "covered": 6,
+      "total": 6,
+      "conditions": [
+        {
+          "index": 0,
+          "expression": "a",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,0,1) decides 1 vs (0,0,1) deciding 0; f: (0,0,0) decides 0 vs (1,0,0) deciding 1"
+        },
+        {
+          "index": 1,
+          "expression": "b",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,1,0) decides 1 vs (1,0,0) deciding 0; f: (1,0,0) decides 0 vs (1,1,0) deciding 1"
+        },
+        {
+          "index": 2,
+          "expression": "c",
+          "seen_true": true,
+          "seen_false": true,
+          "why": "t: (1,0,1) decides 1 vs (1,0,0) deciding 0; f: (1,0,0) decides 0 vs (1,0,1) deciding 1"
+        }
+      ]
+    }
+  ],
+  "notes": "Full independence for a nested decision in four calls: every condition of a && (b || c) is shown deciding the outcome with each value (masking MC/DC minimum for a 3-condition decision with nesting). mcdc.c's nested is the partial matrix (only 3 of 6 outcomes). Capture pending: Docker was not running when this corpus was written (commands in README.md); a disagreement with these values on capture is a finding, never an edit."
+}

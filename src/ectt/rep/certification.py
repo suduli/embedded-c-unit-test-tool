@@ -23,8 +23,12 @@ Three rules shape every section:
   execution metadata exactly as recorded. It never derives a target execution
   from it: no data this tool records evidences a run on a target (``ectt.ext``
   holds target run plans, and the metadata records where the runner was
-  invoked and the build target, not where the tests ran), and no data class
-  carries MC/DC. Both are therefore always under ``not_claimed``.
+  invoked and the build target, not where the tests ran). ``target_executed``
+  is therefore always under ``not_claimed``. MC/DC is claimed only from a
+  supplied, measured :class:`ectt.cov.mcdc.McdcResult`, and only as its
+  recorded form — masking MC/DC from GCC's ``-fcondition-coverage``. The
+  report never claims unique-cause MC/DC: nothing this tool measures
+  establishes it.
 
 The report is a pure function of its inputs: identical inputs give
 byte-identical output (TOOL-REP-100). The report-creation timestamp is not
@@ -45,6 +49,7 @@ from typing import Any
 
 from ectt.core.determinism import canonical_json_bytes
 from ectt.cov.justification import Justification
+from ectt.cov.mcdc import McdcResult
 from ectt.cov.model import MetricTotals
 from ectt.cov.thresholds import ThresholdResult
 from ectt.ext.profile import ABI_DIMENSIONS, UNKNOWN_ABI, HostProfile
@@ -64,12 +69,13 @@ __all__ = [
 
 CERTIFICATION_REPORT_SCHEMA_VERSION = "1.0"
 
-#: Coverage metrics the tool's data classes carry today.
+#: Coverage metrics the report carries as plain totals.
 KNOWN_COVERAGE_METRICS: tuple[str, ...] = ("statements", "branches", "functions", "calls")
 
-#: Certification metrics no data class in the tool produces (MC/DC,
-#: TOOL-COV-050). They are named here so the report always lists them as not
-#: measured and can never list them as achieved.
+#: Metrics whose totals never travel in ``coverage_metrics``. MC/DC is not a
+#: totals metric here: it is carried as its own input (a
+#: :class:`ectt.cov.mcdc.McdcResult`) and claimed or not claimed from that,
+#: with its form and mechanism stated (TOOL-COV-060).
 UNMEASURED_METRICS: tuple[str, ...] = ("mcdc",)
 
 _EVERY_METRIC: tuple[str, ...] = (*KNOWN_COVERAGE_METRICS, *UNMEASURED_METRICS)
@@ -90,10 +96,10 @@ _NO_DATA = "no_data"
 _NOT_APPLICABLE = "not_applicable"
 _MEASURED = "measured"
 
-_MCDC_REASON = (
-    "MC/DC is not measured by this tool (TOOL-COV-050 is not implemented), so "
-    "no MC/DC data exists to report"
-)
+#: The fixed scope wording for the MC/DC form the tool does NOT claim. The
+#: tool measures masking MC/DC only; nothing it produces establishes
+#: unique-cause MC/DC, so no report may claim it.
+_UNIQUE_CAUSE_NOT_CLAIMED = "not claimed: the tool measures masking MC/DC only, never unique-cause"
 
 
 @dataclass(frozen=True)
@@ -113,6 +119,7 @@ class CertificationInputs:
     justifications: Sequence[Justification] | None = None
     source_digests: Mapping[str, str] | None = None
     host_profile: HostProfile | None = None
+    mcdc: McdcResult | None = None
 
 
 @dataclass(frozen=True)
@@ -170,7 +177,7 @@ def build_certification_report(
 
     tool, tool_missing = _tool_section(inputs.model)
     run, run_missing = _run_section(inputs.model, inputs.host_profile)
-    coverage, coverage_missing = _coverage_section(metrics, inputs.coverage_criteria)
+    coverage, coverage_missing = _coverage_section(metrics, inputs.coverage_criteria, inputs.mcdc)
     exclusions, exclusions_missing = _exclusions_section(
         inputs.justifications, inputs.source_digests
     )
@@ -238,7 +245,8 @@ def _checked_metrics(metrics: Mapping[str, MetricTotals] | None) -> dict[str, Me
     if unknown:
         raise ReportModelError(
             f"a certification report cannot carry coverage metric(s) {', '.join(unknown)} "
-            f"(known: {', '.join(KNOWN_COVERAGE_METRICS)}; MC/DC is not measured by this tool)",
+            f"(known: {', '.join(KNOWN_COVERAGE_METRICS)}; MC/DC travels as the mcdc input, "
+            f"not as a totals metric)",
             reason="unknown_metric",
         )
     return dict(metrics)
@@ -355,6 +363,7 @@ def _host_profile_section(profile: HostProfile | None) -> dict[str, Any] | None:
 def _coverage_section(
     metrics: Mapping[str, MetricTotals] | None,
     criteria: ThresholdResult | None,
+    mcdc: McdcResult | None,
 ) -> tuple[dict[str, Any], set[str]]:
     missing: set[str] = set()
     achieved: dict[str, dict[str, Any]] | None
@@ -373,7 +382,14 @@ def _coverage_section(
         standing = {name: _standing(name, totals, criteria) for name, totals in metrics.items()}
         unmeasured = sorted(name for name, state in standing.items() if state == _NO_DATA)
         not_applicable = sorted(name for name, state in standing.items() if state == _NOT_APPLICABLE)
-    not_measured = [name for name in _EVERY_METRIC if metrics is None or name not in metrics]
+    # MC/DC is measured data only when a supplied result says so; otherwise it
+    # stays in the not-measured list, whether absent or unmeasured.
+    mcdc_measured = mcdc is not None and mcdc.status == _MEASURED
+    not_measured = [
+        name
+        for name in _EVERY_METRIC
+        if (metrics is None or name not in metrics) and not (name == "mcdc" and mcdc_measured)
+    ]
 
     criteria_section: dict[str, Any]
     if criteria is None:
@@ -398,11 +414,32 @@ def _coverage_section(
         "status": "recorded" if metrics is not None else "missing",
         "achieved": achieved,
         "criteria": criteria_section,
+        "mcdc": None if mcdc is None else _mcdc_block(mcdc),
         "unmeasured": unmeasured,
         "not_applicable": not_applicable,
         "not_measured": not_measured,
     }
     return section, missing
+
+
+def _mcdc_block(result: McdcResult) -> dict[str, Any]:
+    """The MC/DC summary the report carries: data, form, mechanism (TOOL-COV-060).
+
+    The form and the mechanism are stated on every report that carries MC/DC
+    data, and unique-cause MC/DC is named as never claimed: nothing this tool
+    measures establishes it (WP-REP-04).
+    """
+    return {
+        "status": result.status,
+        "reason": result.reason,
+        "form": result.form,
+        "mechanism": result.mechanism,
+        "compiler_version": result.compiler_version,
+        "covered": result.covered,
+        "total": result.total,
+        "complete": result.complete,
+        "unique_cause": _UNIQUE_CAUSE_NOT_CLAIMED,
+    }
 
 
 def _standing(metric: str, totals: MetricTotals, criteria: ThresholdResult | None) -> str:
@@ -583,7 +620,12 @@ def _unsupported_reason(claim: str, inputs: CertificationInputs) -> str | None:
     if claim == "target_executed":
         return _target_execution_reason(inputs.host_profile)
     if claim == "mcdc_measured":
-        return _MCDC_REASON
+        if inputs.mcdc is None:
+            return "no MC/DC data is supplied"
+        if inputs.mcdc.status != _MEASURED:
+            reason = inputs.mcdc.reason or "the result states no reason"
+            return f"the supplied MC/DC result is unmeasured: {reason}"
+        return None
     raise AssertionError(f"unknown claim {claim!r}")  # unreachable: claims are checked first
 
 
