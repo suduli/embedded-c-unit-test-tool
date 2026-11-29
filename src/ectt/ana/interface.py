@@ -214,6 +214,24 @@ def _extract_globals(func_cursor: Any) -> tuple[GlobalAccessModel, ...]:
     )
 
 
+def _declared_qualifiers(type_obj: Any) -> tuple[bool, bool]:
+    """The ``const`` / ``volatile`` written on a declaration (schema 1.7).
+
+    libclang reports only the local qualifiers, so a typedef's own stay with
+    the typedef name. In C an array's qualifiers sit on its elements, so the
+    array levels are walked down to them.
+    """
+    array_kinds = (TypeKind.CONSTANTARRAY, TypeKind.INCOMPLETEARRAY)
+    is_const = is_volatile = False
+    current = type_obj
+    while True:
+        is_const = is_const or bool(current.is_const_qualified())
+        is_volatile = is_volatile or bool(current.is_volatile_qualified())
+        if current.kind not in array_kinds:
+            return is_const, is_volatile
+        current = current.element_type
+
+
 def _extract_global_variables(
     tu_handle: Any,
     norm_source_path: str,
@@ -262,6 +280,7 @@ def _extract_global_variables(
         has_initializer = child.is_definition() and any(
             k.kind != CursorKind.TYPE_REF for k in children
         )
+        is_const, is_volatile = _declared_qualifiers(child.type)
         recorded.append(
             GlobalVariableModel(
                 name=name,
@@ -269,6 +288,8 @@ def _extract_global_variables(
                 has_initializer=has_initializer,
                 storage_class=storage,
                 location=location,
+                is_const=is_const,
+                is_volatile=is_volatile,
             )
         )
     recorded.sort(key=lambda g: (g.name, g.location.line if g.location else 0))

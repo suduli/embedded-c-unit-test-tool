@@ -63,7 +63,7 @@ READER_MIN_MINOR: int = 0
 # and moves only this line; tests must assert this constant, never a literal,
 # so a bump cannot silently strand them (root cause of the 1.0 -> 1.1 -> 1.2
 # test drift fixed in TASK-001).
-SCHEMA_VERSION_CURRENT: str = "1.6"
+SCHEMA_VERSION_CURRENT: str = "1.7"
 DECISION_KINDS: tuple[str, ...] = ("if", "while", "do", "for", "ternary", "expression")
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)$")
 
@@ -636,6 +636,14 @@ def read_analysis_model(
                             or not isinstance(gv_doc.get("type"), str)
                             or not isinstance(gv_doc.get("has_initializer"), bool)
                             or gv_doc.get("storage_class") not in ("none", "static", "extern")
+                            # Schema 1.7 qualifiers: optional, boolean when present.
+                            or (
+                                doc_minor >= 7
+                                and not all(
+                                    isinstance(gv_doc.get(key, False), bool)
+                                    for key in ("is_const", "is_volatile")
+                                )
+                            )
                         ):
                             raise AnalysisModelError(
                                 f"Unit at index {u_idx} carries an invalid global_variables record (schema >= 1.5)",

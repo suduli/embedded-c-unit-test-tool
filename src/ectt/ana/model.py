@@ -667,6 +667,10 @@ class GlobalVariableModel:
     type graph; ``has_initializer`` says whether the recorded declaration
     carries an initial value (a tentative definition does not);
     ``storage_class`` is ``"none" | "static" | "extern"``.
+
+    Schema 1.7: ``is_const`` / ``is_volatile`` are the qualifiers written on
+    this declaration (on the elements, for an array). A typedef's qualifiers
+    stay with the typedef name, and a pointee's belong to the pointer type.
     """
 
     name: str
@@ -674,6 +678,8 @@ class GlobalVariableModel:
     has_initializer: bool
     storage_class: str = "none"
     location: SourceLocation | None = None
+    is_const: bool = False
+    is_volatile: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return dictionary representation."""
@@ -685,6 +691,10 @@ class GlobalVariableModel:
         }
         if self.location is not None:
             res["location"] = self.location.to_dict()
+        if self.is_const:
+            res["is_const"] = True
+        if self.is_volatile:
+            res["is_volatile"] = True
         return res
 
     @classmethod
@@ -697,6 +707,8 @@ class GlobalVariableModel:
             has_initializer=bool(data.get("has_initializer", False)),
             storage_class=data.get("storage_class", "none"),
             location=SourceLocation.from_dict(loc) if isinstance(loc, dict) else None,
+            is_const=bool(data.get("is_const", False)),
+            is_volatile=bool(data.get("is_volatile", False)),
         )
 
 

@@ -1,11 +1,11 @@
 # implements: TOOL-HAR-040
 """Type-resolved global and file-static exposure for the generated harness (A2).
 
-The analysis model (schema 1.5) records the unit's global and file-static
-variables with their type reference, initial-value presence and storage class
-(``ectt.ana.model.GlobalVariableModel``). This module turns that inventory into
-what the generated harness needs to read and set the variables
-(TOOL-HAR-040):
+The analysis model (schema 1.5; qualifiers from 1.7) records the unit's global
+and file-static variables with their type reference, initial-value presence,
+storage class and ``const``/``volatile`` (``ectt.ana.model.GlobalVariableModel``).
+This module turns that inventory into what the generated harness needs to read
+and set the variables (TOOL-HAR-040):
 
 * **visible variables** (storage class ``none`` or ``extern``) get a
   type-resolved ``extern`` declaration in the harness — the declaration is
@@ -161,6 +161,19 @@ def spell_type(type_ref: str, types: Mapping[str, TypeModel]) -> str | None:
     return None if parts is None else parts[0] + parts[1]
 
 
+def _qualify(base: str, *, is_const: bool, is_volatile: bool) -> str:
+    """``base`` with the variable's own qualifiers (schema 1.7).
+
+    A pointer takes them after its ``*``; anything else before the base. A
+    builtin spelling may already carry ``volatile``, which is not repeated.
+    """
+    wanted = [word for word, present in (("const", is_const), ("volatile", is_volatile)) if present]
+    if base.endswith("*"):
+        return " ".join([base, *wanted])
+    spelled = base.split()
+    return " ".join([*(word for word in wanted if word not in spelled), base])
+
+
 def resolve_global_exposures(
     unit: AnalysisUnit,
     types: Mapping[str, TypeModel],
@@ -187,6 +200,7 @@ def resolve_global_exposures(
             )
             continue
         base, suffix = parts
+        base = _qualify(base, is_const=variable.is_const, is_volatile=variable.is_volatile)
         if variable.storage_class == "static":
             exposures.append(
                 GlobalExposure(

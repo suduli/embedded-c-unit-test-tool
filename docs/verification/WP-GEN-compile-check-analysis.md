@@ -75,11 +75,31 @@ earlier text.
 
 ## Open findings (not fixed here)
 
-1. **Top-level `const`/`volatile` is not in the analysis model.** For
-   `const int g_limit;` or `volatile u16 g_status;` the harness declares
-   `extern int g_limit;` and GCC refuses it
-   (`conflicting type qualifiers for 'g_limit'`). Reproduced; the units above
-   were then written without those qualifiers. The fix belongs in `ectt.ana`.
+1. **Fixed (model schema 1.7): top-level `const`/`volatile` globals.** The
+   analysis model had no field for them, so for `const int g_limit;` the harness
+   declared `extern int g_limit;`. Global records now carry `is_const` and
+   `is_volatile`, and the `extern` declaration spells them. Pinned by
+   `tests/ana/test_schema_1_7.py` and `tests/gen/test_qualified_globals.py`.
+
+   Checked with the same image and flags. One unit whose `uut.h` declares 22
+   `const`/`volatile`/plain globals (scalars, arrays, struct, enum, typedefs,
+   qualified and pointee-volatile pointers) and which has two qualified file
+   statics: the harness from the earlier code failed with 16 errors; the new
+   harness compiles with `-std=c99 -Wall -Wextra -Werror`, links with the unit
+   and exits 0, and the static-exposed harness compiles.
+
+   Still refused by GCC, the same before and after (each in its own unit,
+   `-std=c11`):
+
+   | Declaration | Compiler said |
+   |---|---|
+   | `volatile u16 *g_reg;` (qualified pointee reached through a typedef) | `conflicting types for 'g_reg'; have 'u16 *'` |
+   | `int * volatile *g_pp;` (qualifier on an inner pointer level other than `const`) | `conflicting types for 'g_pp'; have 'int **'` |
+   | `int * restrict g_r;` | `conflicting type qualifiers for 'g_r'` |
+   | `int (*g_pa)[3];` (spelled `int *g_pa[3]`) | `conflicting types for 'g_pa'; have 'int *[3]'` |
+
+   Only pointee `const` is a field of a pointer type; a pointee `volatile`
+   survives only when it is part of a builtin spelling (`volatile int *`).
 2. **The call-wrap seam does not intercept (TOOL-STB-090).** `#define clamp
    ectt_wrap_clamp` before the source include renames the definition as well
    as the calls: `nm` shows `t ectt_wrap_clamp`, the original body. It
