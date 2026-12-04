@@ -17,6 +17,7 @@ __all__ = [
     "UnknownUnitError",
     "UnitNotParsedError",
     "UnsupportedByValueTypeError",
+    "CallWrapSourceError",
 ]
 
 
@@ -72,6 +73,13 @@ class UnknownUnitError(GenError):
         path: Path | str | None = None,
     ) -> None:
         super().__init__(message, reason=reason, path=path)
+
+
+class CallWrapSourceError(GenError):
+    """Raised when the UUT source cannot be wrapped with certainty."""
+
+    def __init__(self, message: str, *, reason: str = "call_wrap_source") -> None:
+        super().__init__(message, reason=reason)
 
 
 class UnitNotParsedError(GenError):
