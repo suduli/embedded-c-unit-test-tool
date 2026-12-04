@@ -37,12 +37,15 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
+from ectt.api.catalogue import default_catalogue
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.bld.crossbuild import plan_cross_build
 from ectt.bld.plan import ArtifactSpec
 from ectt.cli.exit_codes import exit_code_for_category
+from ectt.cli.generator import add_operation_arguments
 from ectt.core.errors import EcttError
 from ectt.cov import measure_mcdc, read_gcov_document
+from ectt.cov.mcdc import McdcResult
 from ectt.tch.builtin import register_host_builtins
 from ectt.tch.config import CompilerConfigRegistry
 from ectt.tch.mcdc import ConditionLimitProbe
@@ -154,8 +157,66 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         "gcov_flags": list(mcdc_plan.gcov_flags) if mcdc_plan.available else [],
         "measurement": measurement.to_dict(),
     }
+    if args.html:
+        view["html_report"] = str(
+            _write_html_report(
+                Path(args.html),
+                measurement=measurement,
+                document=document,
+                source_path=source_path,
+                file_name=file_name,
+            )
+        )
     _print_json(view, stdout)
     return 0
+
+
+def _write_html_report(
+    path: Path,
+    *,
+    measurement: McdcResult,
+    document: Any,
+    source_path: Path,
+    file_name: str,
+) -> Path:
+    """Write the HTML report with the per-decision MC/DC detail (TOOL-REP-050).
+
+    The report is the HTML one only: the PDF and text renderers are an
+    owner decision (2026-11-29) and are not touched here. The report model
+    carries the coverage figure of the unit and the MC/DC result the
+    measurement produced — measured with its per-decision tables, unmeasured
+    with its reason — so a command-line run can publish the detail that
+    ``render_html`` already renders.
+    """
+    from ectt.cov.justification import AnnotatedCoverage, annotate_coverage
+    from ectt.rep.html import render_html
+    from ectt.rep.model import CoverageEntry, make_report_model
+
+    annotated = (
+        annotate_coverage(document, (), {}) if document is not None else AnnotatedCoverage(files=())
+    )
+    covered = measurement.covered
+    total = measurement.total
+    coverage: tuple[CoverageEntry, ...] = ()
+    if covered is not None and total is not None:
+        coverage = (CoverageEntry(unit=file_name, covered=covered, total=total),)
+    model = make_report_model(
+        run_id=f"coverage-run:{file_name}",
+        tests=(),
+        coverage=coverage,
+        partial=False,
+        # A fixed stamp: the report must not carry a wall clock.
+        generated_at="1970-01-01T00:00:00Z",
+        execution=None,
+        provenance=None,
+    )
+    sources: dict[str, str] = {}
+    if source_path.is_file():
+        sources[file_name] = source_path.read_text(encoding="utf-8", errors="replace")
+    html = render_html(model, annotated, sources, mcdc=measurement)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(html, encoding="utf-8", newline="")
+    return path
 
 
 def build_coverage_parser() -> argparse.ArgumentParser:
@@ -174,41 +235,27 @@ def build_coverage_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="operation", metavar="OPERATION")
 
-    run = subparsers.add_parser(
-        COVERAGE_RUN_COMMAND,
-        help="plan and measure MC/DC-aware coverage for one unit",
-    )
-    run.add_argument("--config", required=True, help="built-in toolchain configuration name (gcc, clang)")
-    run.add_argument("--source", required=True, help="the unit's path as the analysis model records it")
-    run.add_argument("--gcov", help="path to a captured gcov JSON document (default: none)")
-    run.add_argument("--analysis", help="path to the analysis model JSON with the unit's decisions")
-    run.add_argument("--version-text", help="captured '<compiler> --version' output (default: unknown)")
-    run.add_argument("--probe-evidence", help="path to a recorded ConditionLimitProbe JSON")
+    # The arguments come from the catalogue, so this parser and the generated
+    # one read the same spec: the names, the arguments and the defaults are
+    # the ones the command has always accepted.
+    operation = default_catalogue().get(COVERAGE_RUN_COMMAND)
+    run = subparsers.add_parser(COVERAGE_RUN_COMMAND, help=operation.summary)
+    add_operation_arguments(run, operation)
     return parser
 
 
 def coverage_catalogue_extensions(catalogue=None):
-    """The catalogue with coverage-run's ``Operation`` metadata added.
+    """The catalogue with coverage-run's ``Operation`` metadata.
 
-    A fresh catalogue carrying ``default_catalogue``'s operations plus the
-    coverage-run command, so front-ends see one capability list. Folding the
-    operation into ``default_catalogue`` itself is an API-surface change
-    (recorded in the lane's second-pass file), not this command module's.
+    Since the 2026-11-29 overnight run the command is registered in
+    ``default_catalogue`` itself, with its arguments as data, so this
+    function returns that one catalogue (or the caller's) unchanged — it
+    stays for the callers that ask for "the catalogue with this command",
+    and it no longer assembles a second list.
     """
-    from ectt.api.catalogue import Catalogue, Operation, default_catalogue
+    from ectt.api.catalogue import default_catalogue
 
-    merged = Catalogue()
-    source = catalogue or default_catalogue()
-    for name in source.names():
-        merged.register(source.get(name))
-    merged.register(
-        Operation(
-            name=COVERAGE_RUN_COMMAND,
-            summary="plan and measure MC/DC-aware coverage for one unit",
-            cli_equivalent=f"ectt {COVERAGE_RUN_COMMAND}",
-        )
-    )
-    return merged
+    return catalogue if catalogue is not None else default_catalogue()
 
 
 def run_coverage_commands(
