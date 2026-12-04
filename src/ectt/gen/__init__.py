@@ -123,11 +123,13 @@ from ectt.gen.testbody import (
     CaseSections,
     StubbedCase,
     TestCaseRender,
+    UutCall,
     case_render,
     render_back_end_sections,
     render_case_functions,
     render_harness_interface_header,
     render_state_reset_registration,
+    render_uut_call_lines,
 )
 
 __all__ = [
@@ -155,11 +157,13 @@ __all__ = [
     "CaseSections",
     "StubbedCase",
     "TestCaseRender",
+    "UutCall",
     "case_render",
     "render_back_end_sections",
     "render_case_functions",
     "render_harness_interface_header",
     "render_state_reset_registration",
+    "render_uut_call_lines",
     # Errors
     "GenError",
     "NoUnitError",

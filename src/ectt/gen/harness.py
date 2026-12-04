@@ -31,6 +31,7 @@ from typing import Final
 from ectt.ana.model import AnalysisModel, AnalysisUnit, ParameterModel, TypeModel
 from ectt.gen.errors import (
     AmbiguousUnitError,
+    GenError,
     NoUnitError,
     UnitNotParsedError,
     UnknownUnitError,
@@ -48,6 +49,7 @@ from ectt.gen.testbody import (
     case_render,
     render_case_functions,
     render_case_runner,
+    render_uut_call_lines,
 )
 
 __all__ = [
@@ -262,7 +264,7 @@ class HarnessGenerator:
         variables = self._exposed_variables(unit)
         header = _header_for(unit.path)
         fingerprint = _interface_fingerprint(functions, variables)
-        case_section = self._case_section()
+        case_section = self._case_section(functions)
         exposures = resolve_global_exposures(unit, self._model.types)
         source = self._render(header, functions, variables, fingerprint, case_section, exposures)
         return GeneratedHarness(
@@ -277,28 +279,49 @@ class HarnessGenerator:
             global_exposures=exposures,
         )
 
-    def _case_section(self) -> str:
-        """The per-case C section, wired from the case stubs (empty without cases).
+    def _case_section(self, functions: tuple[ExposedFunction, ...]) -> str:
+        """The per-case C section, wired from the case stubs and UUT calls.
 
         Every case's stub specs are rendered through ``ectt.gen.testbody`` —
         ``render_stub_setup`` programs the stubs, ``render_stub_expectations``
-        become checks reported through ``ectt_fail``. The stub set must be the
-        one the stub unit was generated for, and it is also what decides
-        whether ``ectt_stub_reset_all`` exists to register as a state reset.
+        become checks reported through ``ectt_fail``. A case that declares a
+        UUT call (``StubbedCase.call``) gets the call rendered against the
+        exposed function's spelled signature, with the result comparison
+        where an expectation is given. The stub set must be the one the stub
+        unit was generated for, and it is also what decides whether
+        ``ectt_stub_reset_all`` exists to register as a state reset.
         """
         if not self._cases:
             return ""
-        renders = tuple(
-            case_render(
-                case,
-                self._stub_signatures,
-                types=self._stub_types or None,
+        exposed = {fn.name: fn for fn in functions}
+        renders = []
+        for case in self._cases:
+            call_lines: tuple[str, ...] = ()
+            if case.call is not None:
+                fn = exposed.get(case.call.function)
+                if fn is None:
+                    raise GenError(
+                        f"case '{case.case_id}' calls '{case.call.function}', "
+                        "which is not an exposed function of the UUT",
+                        reason="unknown_uut_function",
+                    )
+                signature = FunctionSignature(
+                    name=fn.name,
+                    return_type=fn.return_type,
+                    parameters=fn.parameters,
+                )
+                call_lines = render_uut_call_lines(case.call, signature, case_id=case.case_id)
+            renders.append(
+                case_render(
+                    case,
+                    self._stub_signatures,
+                    types=self._stub_types or None,
+                    call_lines=call_lines,
+                )
             )
-            for case in self._cases
-        )
         stubbed = bool(self._stub_signatures)
-        functions = render_case_functions(renders, stubbed=stubbed)
-        return functions + "\n" + render_case_runner(renders, stubbed=stubbed)
+        functions_text = render_case_functions(tuple(renders), stubbed=stubbed)
+        return functions_text + "\n" + render_case_runner(tuple(renders), stubbed=stubbed)
 
     def _render(
         self,

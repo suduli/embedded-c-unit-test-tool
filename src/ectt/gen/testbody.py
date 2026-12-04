@@ -46,12 +46,14 @@ __all__ = [
     "CaseSections",
     "StubbedCase",
     "TestCaseRender",
+    "UutCall",
     "case_render",
     "render_back_end_sections",
     "render_case_functions",
     "render_case_runner",
     "render_harness_interface_header",
     "render_state_reset_registration",
+    "render_uut_call_lines",
 ]
 
 #: The file token reported for generated expectation failures: the check is
@@ -71,11 +73,27 @@ _SAFE_CASE_ID = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 
 
 @dataclass(frozen=True)
+class UutCall:
+    """The UUT call one case makes, with the result comparison to expect.
+
+    ``argument_expressions`` are integer C expressions bound to the UUT's
+    parameters in order; ``expected_result`` is the integer expression the
+    result must equal (omitted = the call is made and its result is not
+    compared — honest about checking nothing).
+    """
+
+    function: str
+    argument_expressions: tuple[str, ...] = ()
+    expected_result: str | None = None
+
+
+@dataclass(frozen=True)
 class StubbedCase:
-    """One test case and the stub behaviour attached to it."""
+    """One test case, the stub behaviour attached to it and its UUT call."""
 
     case_id: str
     stubs: tuple[StubSpec, ...] = ()
+    call: UutCall | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +118,67 @@ class CaseSections:
 
     case_section: str
     test_invocations: str
+
+
+#: Return types whose result can ride the protocol's number token. The token
+#: is unsigned, so a negative result renders wrapped — the general value
+#: renderer belongs to the data-case compare model, not here.
+_INT_RESULT_TYPES = ("int", "long", "long int", "unsigned", "unsigned int", "unsigned long")
+
+
+def render_uut_call_lines(
+    call: UutCall,
+    signature: FunctionSignature,
+    *,
+    case_id: str = "",
+) -> tuple[str, ...]:
+    """The C lines that call the unit under test and compare its result.
+
+    ``signature`` is the spelled UUT signature (the harness resolves it from
+    the model). Scalar scope: the result rides ``ectt_number_token``, so the
+    return must be an integer scalar and the arguments integer expressions;
+    anything else is refused by name. A failed comparison is reported through
+    ``ectt_fail`` with the expected and the actual value, so it reaches the
+    host runner as a FAILURE record.
+    """
+    for argument in call.argument_expressions:
+        if not isinstance(argument, str) or not argument.strip():
+            raise GenError(
+                f"case '{case_id}': UUT call argument for '{call.function}' is empty",
+                reason="invalid_uut_argument",
+            )
+    if len(call.argument_expressions) != len(signature.parameters):
+        raise GenError(
+            f"case '{case_id}': the UUT call for '{call.function}' supplies "
+            f"{len(call.argument_expressions)} argument(s) for "
+            f"{len(signature.parameters)} parameter(s)",
+            reason="uut_argument_count",
+        )
+    if call.expected_result is not None and (
+        not isinstance(call.expected_result, str) or not call.expected_result.strip()
+    ):
+        raise GenError(
+            f"case '{case_id}': the expected result for '{call.function}' is empty",
+            reason="invalid_uut_expected",
+        )
+    if call.expected_result is not None and signature.return_type.strip() not in _INT_RESULT_TYPES:
+        raise GenError(
+            f"case '{case_id}': the UUT call for '{call.function}' returns "
+            f"'{signature.return_type}'; only integer scalars can be compared here",
+            reason="unsupported_uut_result_type",
+        )
+    arguments = ", ".join(call.argument_expressions)
+    call_line = f"{signature.return_type} ectt_uut_result = {call.function}({arguments or 'void'});"
+    if call.expected_result is None:
+        return (call_line,)
+    return (
+        call_line,
+        f"if (!((long)ectt_uut_result == (long)({call.expected_result}))) {{",
+        f'    ectt_fail("result", "{call.expected_result}", '
+        f"ectt_number_token((unsigned long)ectt_uut_result), "
+        f'"{GENERATED_FILE_TOKEN}", 1u);',
+        "}",
+    )
 
 
 def _c_string_literal(text: str, what: str) -> str:

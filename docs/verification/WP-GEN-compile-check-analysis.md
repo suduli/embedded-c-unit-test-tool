@@ -168,3 +168,47 @@ caller and a main, and the program runs — GCC 14.4.0 (`gcc:14`, `--pull
 never`, no network, fresh temp directory as the only mount), all
 translation units at `-std=c99 -Wall -Wextra -Werror`, link and run
 `EXIT=0`.
+
+## Addendum — 2026-12-04 overnight lane A run (cases call the UUT)
+
+**What was already working before this change:** the generated case
+functions opened a test (`ectt_begin_test`), programmed their stubs
+(`render_stub_setup`), evaluated the stub call-count expectations
+(`render_stub_expectations`, reported through `ectt_fail` with the expected
+and the actual count) and closed the test (`ectt_end_test`). The case body
+itself was empty — the "caller slot" was documented as belonging to
+CMP-GEN — so a generated case never called the unit under test and never
+compared a result. That is the gap this addendum closes.
+
+**What changed:** a case may now declare a `UutCall`
+(`ectt.gen.testbody.UutCall`): the UUT's name, the argument expressions and
+the expected result. The harness resolves the call against the exposed
+function's *spelled* signature (the same spelling the harness declares), so
+the call and the declaration cannot drift apart. The rendered case calls the
+UUT into `ectt_uut_result` and compares it; a mismatch is reported through
+`ectt_fail("result", expected, actual, "ectt-generated", 1)`, so it reaches
+the host runner as a FAILURE record. Scope is deliberately scalar: the
+result rides the protocol's unsigned number token, so the return type must
+be an integer scalar and the arguments integer expressions — anything else is
+refused by name (`unsupported_uut_result_type`), never guessed. Other
+refusals: `uut_argument_count` (arguments do not match the parameters),
+`invalid_uut_argument` / `invalid_uut_expected` (empty text) and
+`unknown_uut_function` (the unit does not expose that function). Cases
+without a call render byte-identically to before.
+
+**Evidence (GCC 14.4.0, `gcc:14`, `--pull never`, no network, a fresh temp
+directory as the only mount):** a harness generated from the real analysis
+model of `int hal_add(int a, int b) { return a + b; }` with two cases —
+`uut.pass` calling `hal_add(2, 3)` expecting `5`, and `uut.fail` calling
+the same with expecting `99` — compiles with the unit and a main at
+`-std=c99 -Wall -Wextra -Werror`, links, and runs:
+
+    RESULT uut.pass pass
+    FAILURE uut.fail result 99 5 ectt-generated 1
+    RESULT uut.fail fail
+
+The captured stream is committed as a fixture
+(`tests/gen/fixtures/gcc14/uut-cases-run.txt`, with the commands in that
+directory's README); the test suite reads it with the real host reader
+(`ectt.exh.runner._parse_result_stream`) and asserts the pass, the fail and
+the failure record — the suite needs no Docker.
