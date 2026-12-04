@@ -5,7 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 # DRAFT: MC/DC — what ectt measures and what it does not
 
 > **Status: DRAFT** - authored by the lane B run of 2026-11-27/28 (WP-REP-04,
-> WP-COV-10). This page describes only what exists in the code today; anything
+> WP-COV-10); refreshed 2026-11-29 against the captured corpus and the -O2
+> study. This page describes only what exists in the code today; anything
 > planned is marked **not yet available**. The final wording is the owner's
 > decision. This page makes **no** claim about any certification standard or
 > authority accepting masking MC/DC; whether they do was not checked and is
@@ -84,6 +85,22 @@ establish and nothing more.
   (`-Wcoverage-too-many-conditions`) and the decision reads unmeasured.
 - A build without `-fcondition-coverage`, or a compiler that cannot do it,
   measures nothing: the result is unmeasured with the reason.
+- A `switch` produces no condition record; an `if` inside a case does. A
+  ternary nested inside a condition is flattened by GCC into ONE record with
+  the enclosing decision's conditions, which then matches no source decision
+  and reads with unknown directions (pinned in `tests/cov/test_gcc14_shapes2.py`).
+
+## How a credit is decided (settled 2026-11-29)
+
+The captured corpus settled how GCC attributes credit. A node's value
+**propagates** toward the decision outcome unless it is masked: in `X || Y`
+with Y evaluated and true, X is masked; in `X && Y` with Y evaluated and
+false, X is masked. Within a propagating node, every **evaluated** condition
+whose value equals the node's value is credited with that value; conditions
+whose value differs, and conditions that were not evaluated, are credited
+nothing. The step-by-step derivations, including the two corpus
+disagreements this settled, are in `tests/cov/corpus/README.md`
+("Settled disagreements").
 
 ## Thresholds
 
@@ -107,11 +124,14 @@ silently passes a required minimum.
 
 ## Not yet available
 
-- MC/DC of optimised builds. Measure at `-O0`. At `-O2` GCC 14.4.0 either
-  records no conditions or merges them (one record condition for `a && b`).
-  Merged records are listed without expression or direction and the result is
-  not `complete`, but their outcomes still count in the totals, so the figure
-  can be higher than the source-level one.
+- The owner decision on how incomplete -O2 MC/DC counts are treated. What is
+  pinned (2026-11-29, `tests/cov/test_gcc14_o2_polarity.py` and
+  `docs/proposals/mcdc-O2-DRAFT.md`): at `-O2` the value decisions
+  (`return !(a && b)` and friends) lose their records entirely; surviving
+  records merge into 1-2 condition records on the same line; merged records
+  match no source decision, so no direction is ever claimed for a source
+  decision at -O2 - the data is lost, never invented. Merged outcomes still
+  count in the totals, so the figure can be higher than the source-level one.
 - MC/DC detail in the PDF and plain-text reports (today: HTML report and the
   certification report's JSON).
 - Wiring the MC/DC section into the CLI's HTML invocation (the renderer

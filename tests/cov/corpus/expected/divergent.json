@@ -8,7 +8,7 @@
       "function": "divergent",
       "line": 1,
       "expression": "(a && b) || (a && !b)",
-      "covered": 3,
+      "covered": 4,
       "total": 8,
       "conditions": [
         {
@@ -23,14 +23,14 @@
           "expression": "b",
           "seen_true": true,
           "seen_false": false,
-          "why": "t: masking credit in (1,1) - flipping b flips arm 1 (a && b) from true to false while the decision outcome stays 1 because arm 2 (a && !b) then reads true; f: b=false never decides and is never evaluated (arm 2 short-circuits)"
+          "why": "t: masking credit in (1,1) - flipping b flips arm 1 (a && b) from true to false while the decision outcome stays 1 because arm 2 (a && !b) then reads true; f: b is evaluated only in (1,1), always true - in (0,1) arm 1 short-circuits at a before b is reached"
         },
         {
           "index": 2,
           "expression": "a",
           "seen_true": false,
-          "seen_false": false,
-          "why": "never evaluated: arm 2 is short-circuited in every call made"
+          "seen_false": true,
+          "why": "f: shown in (0,1) - arm 1 is false there, so the || evaluates arm 2, where a=0 short-circuits it and arm 2's false propagates to the outcome; t: arm 2 is evaluated only in (0,1), always with a=0 (corrected 2026-11-29; the old value said arm 2 is never evaluated)"
         },
         {
           "index": 3,
@@ -38,10 +38,10 @@
           "negated": true,
           "seen_true": false,
           "seen_false": false,
-          "why": "never evaluated: arm 2 is short-circuited in every call made; GCC reports this condition inverted, which ectt.cov undoes with the analyzer's negated flag"
+          "why": "never evaluated: arm 2 is reached only in (0,1), where its && short-circuits at a=0 before !b; GCC reports this condition inverted, which ectt.cov undoes with the analyzer's negated flag"
         }
       ]
     }
   ],
-  "notes": "Masking versus unique-cause divergence, written down. The decision's outcome equals a: (a && b) || (a && !b) is true exactly when a is true. Unique-cause MC/DC asks for two calls per condition in which only that condition changes and the DECISION OUTCOME flips; b can never satisfy this (whatever b does the outcome stays with a), so unique-cause MC/DC has no test set for b or !b beyond a's witnesses - the outcome is structurally unreachable for them. Masking MC/DC instead asks whether the condition decides the value of its sub-expression while the other operands are held at masking values; GCC (masking, per-node attribution) credits b's true outcome in (1,1) even though the decision outcome does not flip. This is the recorded divergence: GCC's masking attribution claims an outcome unique-cause would reject. The committed fixture tests/cov/fixtures/gcc14/mcdc.gcov.json already shows the same credit for its repeated decision (index 1 missing from not_covered_true); this case pins it standalone. Capture pending: Docker was not running when this corpus was written (commands in README.md)."
+  "notes": "Masking versus unique-cause divergence, written down. The decision's outcome equals a: (a && b) || (a && !b) is true exactly when a is true. Unique-cause MC/DC asks for two calls per condition in which only that condition changes and the DECISION OUTCOME flips; b can never satisfy this (whatever b does the outcome stays with a), so unique-cause MC/DC has no test set for b or !b beyond a's witnesses - the outcome is structurally unreachable for them. Masking MC/DC instead asks whether the condition decides the value of its sub-expression while the other operands are held at masking values; GCC (masking, per-node attribution) credits b's true outcome in (1,1) even though the decision outcome does not flip. This is the recorded divergence: GCC's masking attribution claims an outcome unique-cause would reject. The committed fixture tests/cov/fixtures/gcc14/mcdc.gcov.json already shows the same credit for its repeated decision (index 1 missing from not_covered_true); this case pins it standalone. Capture pending: Docker was not running when this corpus was written (commands in README.md). CORRECTION 2026-11-29: the hand value said 3 of 8 with arm 2 'never evaluated'; the capture disagreed (GCC: 4 of 8), and the step-by-step re-derivation in README.md 'Settled disagreements' shows the hand value was wrong about the execution - arm 1 is false in (0,1), so arm 2 IS evaluated, and its a=0 short-circuits it and its false propagates. The corrected value (4 of 8, a@2=(F,T)) matches the GCC 14.4.0 record exactly; the strict xfail was removed and the old value is kept here and in the README. The b@1=true credit is unchanged: it is the masking-versus-unique-cause divergence this case exists to document."
 }

@@ -39,13 +39,17 @@ def test_every_index_page_exists_and_is_marked_draft() -> None:
         assert "**not yet available**" in text or "not yet available" in text or entry.entry_id == "workflow.build_interception"
 
 
+def _all_user_pages() -> list[Path]:
+    """Every user page, indexed or not (mcdc.md and coverage.md are not indexed)."""
+    return sorted((REPO_ROOT / "docs" / "user").rglob("*.md"))
+
+
 def test_every_command_a_page_names_is_real() -> None:
     """verifies: B4 — pages name only commands the current CLI really has."""
     named: dict[str, str] = {}
-    for entry in documentation_index().entries:
-        text = (REPO_ROOT / entry.doc_anchor).read_text(encoding="utf-8")
-        for match in _COMMAND_RE.finditer(text):
-            named.setdefault(match.group(1), entry.doc_anchor)
+    for page in _all_user_pages():
+        for match in _COMMAND_RE.finditer(page.read_text(encoding="utf-8")):
+            named.setdefault(match.group(1), str(page.relative_to(REPO_ROOT)))
     for command, page in named.items():
         assert command in CLI_COMMANDS or command in CLI_FLAGS, (
             f"{page} names CLI command '{command}' which the current surface does not have "
@@ -55,8 +59,8 @@ def test_every_command_a_page_names_is_real() -> None:
 
 def test_every_python_api_a_page_names_is_real() -> None:
     """verifies: B4 — pages name only modules and attributes that exist."""
-    for entry in documentation_index().entries:
-        text = (REPO_ROOT / entry.doc_anchor).read_text(encoding="utf-8")
+    for page in _all_user_pages():
+        text = page.read_text(encoding="utf-8")
         for match in _MODULE_RE.finditer(text):
             reference = match.group(1)
             parts = reference.split(".")
@@ -65,10 +69,10 @@ def test_every_python_api_a_page_names_is_real() -> None:
             try:
                 module = importlib.import_module(module_path)
             except ImportError as exc:
-                raise AssertionError(f"{entry.doc_anchor} names {reference}: {exc}") from exc
+                raise AssertionError(f"{page.relative_to(REPO_ROOT)} names {reference}: {exc}") from exc
             if attribute is not None and attribute[0].isupper():
                 assert hasattr(module, attribute), (
-                    f"{entry.doc_anchor} names {reference} but {module_path} has no {attribute}"
+                    f"{page.relative_to(REPO_ROOT)} names {reference} but {module_path} has no {attribute}"
                 )
 
 

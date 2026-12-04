@@ -8,15 +8,15 @@
       "function": "coupled",
       "line": 1,
       "expression": "(a && b) || (b && c)",
-      "covered": 7,
+      "covered": 6,
       "total": 8,
       "conditions": [
         {
           "index": 0,
           "expression": "a",
           "seen_true": true,
-          "seen_false": true,
-          "why": "t: (1,1,0) decides 1 vs (0,1,0) deciding 0; f: node-local credit in (0,1,1) - arm 1 (a && b) reads false only because a is false, so flipping a to true flips that arm's value (the decision outcome does not flip; arm 2 already decides 1). This node-local masking credit is the most model-dependent expectation in the corpus: if the capture disagrees, the disagreement is the finding"
+          "seen_false": false,
+          "why": "t: (1,1,0) decides 1 vs (0,1,0) deciding 0; f: not shown - in (0,1,1) arm 1 (a && b) reads false only because a is false, but arm 2 (b && c) was evaluated TRUE, so the || masks arm 1's whole value: a's falsity decides nothing (corrected 2026-11-29; the old value credited this outcome at arm level)"
         },
         {
           "index": 1,
@@ -42,5 +42,5 @@
       ]
     }
   ],
-  "notes": "Coupled operands: b appears in both arms and each occurrence tracks its own outcome pair (GCC numbers the occurrences separately, as mcdc.c's repeated already shows in real output). Calls: coupled(1,1,0) -> 1, coupled(0,1,1) -> 1, coupled(1,0,1) -> 0. Capture pending: Docker was not running when this corpus was written (commands in README.md); a disagreement with these values on capture is a finding, never an edit."
+  "notes": "Coupled operands: b appears in both arms and each occurrence tracks its own outcome pair (GCC numbers the occurrences separately, as mcdc.c's repeated already shows in real output). Calls: coupled(1,1,0) -> 1, coupled(0,1,1) -> 1, coupled(1,0,1) -> 0. Capture pending: Docker was not running when this corpus was written (commands in README.md); a disagreement with these values on capture is a finding, never an edit. CORRECTION 2026-11-29: the hand value said 7 of 8 with a shown false via (0,1,1); the capture disagreed (GCC: 6 of 8, a not shown false), and the step-by-step re-derivation in README.md 'Settled disagreements' shows the hand value was wrong - arm 1 is masked at the || by arm 2's true there, so a's falsity decides nothing. The corrected value (6 of 8, a=(T,F)) matches the GCC 14.4.0 record exactly; the strict xfail was removed and the old value is kept here and in the README. 'Capture pending' above is history."
 }
