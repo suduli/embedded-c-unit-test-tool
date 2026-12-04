@@ -31,7 +31,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, TextIO
 
-from ectt.api.catalogue import Catalogue, Operation, default_catalogue
+from ectt.api.catalogue import Catalogue, default_catalogue
 from ectt.cbt.compare import compare_coverage, compare_runs
 from ectt.cbt.diffmap import (
     DiffImpact,
@@ -43,6 +43,7 @@ from ectt.cbt.minimize import minimize_suite
 from ectt.cbt.reexecute import load_suite_record, reexecute_subset
 from ectt.cbt.reexecute import load_suite_record as _load_suite_record
 from ectt.cli.exit_codes import EXIT_TEST_FAILURE, exit_code_for_category
+from ectt.cli.generator import add_operation_arguments
 from ectt.cli.hostprep import prepare_and_run_host_suite
 from ectt.core.errors import EcttError
 from ectt.cov.metrics import MetricTotals
@@ -200,7 +201,13 @@ def run_host_command(args: argparse.Namespace, stdout: TextIO) -> int:
 
 
 def build_cbt_parser() -> argparse.ArgumentParser:
-    """The parser for the four CBT commands, mirroring the generator's conventions."""
+    """The parser for the CBT commands, mirroring the generator's conventions.
+
+    The commands' arguments come from the catalogue (the same spec the
+    generated parser reads), so the two cannot drift; the names, the
+    arguments and the defaults are the ones the commands have always
+    accepted.
+    """
     parser = argparse.ArgumentParser(
         prog="ectt",
         description=(
@@ -214,62 +221,24 @@ def build_cbt_parser() -> argparse.ArgumentParser:
         help="print the catalogue operation names and exit",
     )
     subparsers = parser.add_subparsers(dest="operation", metavar="OPERATION")
-
-    impact = subparsers.add_parser("cbt-impact", help="map a source diff to the affected constructs")
-    impact.add_argument("--diff", required=True, help="JSON list of {path, old_digest, new_digest, ranges}")
-    impact.add_argument("--extents", required=True, help="JSON object of path -> {function: [first, last]}")
-
-    subset = subparsers.add_parser("cbt-subset-run", help="execute the selected tests of a recorded suite")
-    subset.add_argument("--record", required=True, help="path to the stored suite record JSON")
-    subset.add_argument("--root", required=True, help="project root the record was written against")
-    subset.add_argument("--current", required=True, help="JSON object of test id -> current content digest")
-    subset.add_argument("--select", required=True, help="comma-separated test ids to execute")
-    subset.add_argument("--run-label", required=True, help="single-token label naming this re-execution")
-    subset.add_argument("--timeout", type=float, default=30.0, help="per-test timeout in seconds")
-    subset.add_argument("--argv-prefix", help="JSON list prepended to the executable (interpreter stubs)")
-
-    compare = subparsers.add_parser("cbt-compare-runs", help="compare a run against a baseline")
-    compare.add_argument("--baseline", required=True, help="JSON object of test id -> outcome")
-    compare.add_argument("--current", required=True, help="JSON object of test id -> outcome")
-    compare.add_argument("--coverage-baseline", help="JSON metric -> {covered, total} for the baseline")
-    compare.add_argument("--coverage-current", help="JSON metric -> {covered, total} for the current run")
-
-    minimize = subparsers.add_parser("cbt-minimize-suite", help="the loss-free minimized suite")
-    minimize.add_argument("--coverage", required=True, help="JSON object of test id -> list of constructs")
-
-    host = subparsers.add_parser("host-run", help="parity-gated, profile-labelled execution of a recorded suite")
-    host.add_argument("--profile", required=True, help="path to the stored host profile JSON")
-    host.add_argument("--host-plan", required=True, help="JSON: {case_digests, generated_code_digest, config}")
-    host.add_argument("--target-plan", required=True, help="JSON: {case_digests, generated_code_digest, config}")
-    host.add_argument("--record", required=True, help="path to the stored suite record JSON")
-    host.add_argument("--root", required=True, help="project root the record was written against")
-    host.add_argument("--current", required=True, help="JSON object of test id -> current content digest")
-    host.add_argument("--run-label", required=True, help="single-token label naming this re-execution")
-    host.add_argument("--timeout", type=float, default=30.0, help="per-test timeout in seconds")
-    host.add_argument("--argv-prefix", help="JSON list prepended to the executable (interpreter stubs)")
+    catalogue = default_catalogue()
+    for name in COMMAND_NAMES:
+        operation = catalogue.get(name)
+        sub = subparsers.add_parser(name, help=operation.summary)
+        add_operation_arguments(sub, operation)
     return parser
 
 
 def cbt_catalogue_extensions(catalogue: Catalogue | None = None) -> Catalogue:
-    """The catalogue with the four commands' ``Operation`` metadata added.
+    """The catalogue with the CBT commands' ``Operation`` metadata.
 
-    A fresh catalogue carrying ``default_catalogue``'s operations plus the
-    four CBT commands, so front-ends see one capability list. Folding the
-    operations into ``default_catalogue`` itself is an API-surface change
-    (recorded in the lane's second-pass file), not this command module's.
+    Since the 2026-11-29 overnight run the commands are registered in
+    ``default_catalogue`` itself, with their arguments as data, so this
+    function returns that one catalogue (or the caller's) unchanged — it
+    stays for the callers that ask for "the catalogue with these commands",
+    and it no longer assembles a second list.
     """
-    merged = Catalogue()
-    for name in (catalogue or default_catalogue()).names():
-        merged.register((catalogue or default_catalogue()).get(name))
-    for name, summary in (
-        ("cbt-impact", "map a source diff to the affected constructs"),
-        ("cbt-minimize-suite", "the loss-free minimized suite"),
-        ("cbt-subset-run", "execute the selected tests of a recorded suite"),
-        ("cbt-compare-runs", "compare a run against a baseline"),
-        ("host-run", "parity-gated, profile-labelled execution of a recorded suite"),
-    ):
-        merged.register(Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}"))
-    return merged
+    return catalogue if catalogue is not None else default_catalogue()
 
 
 _HANDLERS = {

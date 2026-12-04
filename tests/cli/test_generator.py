@@ -18,12 +18,18 @@ def test_every_catalogue_operation_yields_a_subcommand() -> None:
     """verifies: TOOL-CIC-010
 
     The parser is generated from the catalogue (DSN-CLI-010): every published
-    operation must be invocable non-interactively.
+    operation must be invocable non-interactively. An operation that declares
+    required arguments is invoked with them — the catalogue says which.
     """
     catalogue = default_catalogue()
     parser = build_parser(catalogue)
     for name in catalogue.names():
-        namespace = parser.parse_args([name, "--target-id", "17"])
+        operation = catalogue.get(name)
+        argv = [name, "--target-id", "17"]
+        for argument in operation.arguments:
+            if argument.required:
+                argv += [argument.name, "value"]
+        namespace = parser.parse_args(argv)
         assert namespace.operation == name
         assert namespace.target_id == "17"
 

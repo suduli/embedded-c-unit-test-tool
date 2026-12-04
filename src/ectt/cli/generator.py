@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import argparse
 
-from ectt.api.catalogue import Catalogue
+from ectt.api.catalogue import Catalogue, Operation
 
 __all__ = [
+    "add_operation_arguments",
     "build_parser",
     "command_names",
 ]
@@ -27,11 +28,29 @@ def command_names(catalogue: Catalogue) -> list[str]:
     return catalogue.names()
 
 
+def add_operation_arguments(parser: argparse.ArgumentParser, operation: Operation) -> None:
+    """Add one operation's catalogue arguments to its subparser.
+
+    The arguments come from the catalogue, so the generated parser and the
+    operation's own parser read the same spec: a command cannot accept one
+    set of arguments in one place and another set in the other.
+    """
+    for argument in operation.arguments:
+        parser.add_argument(
+            argument.name,
+            required=argument.required,
+            type={"str": str, "int": int, "float": float}[argument.kind],
+            default=argument.default,
+            help=argument.help,
+        )
+
+
 def build_parser(catalogue: Catalogue) -> argparse.ArgumentParser:
     """Build the non-interactive CLI parser from ``catalogue``.
 
-    One subparser per catalogue operation. ``--list-commands`` prints the
-    catalogue names deterministically for automated verification.
+    One subparser per catalogue operation, with the operation's own
+    arguments from the catalogue. ``--list-commands`` prints the catalogue
+    names deterministically for automated verification.
     """
     parser = argparse.ArgumentParser(
         prog="ectt",
@@ -50,4 +69,5 @@ def build_parser(catalogue: Catalogue) -> argparse.ArgumentParser:
         operation = catalogue.get(name)
         sub = subparsers.add_parser(name, help=operation.summary)
         sub.add_argument("--target-id", help="session ID of the targeted operation")
+        add_operation_arguments(sub, operation)
     return parser
