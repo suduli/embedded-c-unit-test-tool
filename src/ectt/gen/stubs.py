@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ectt.ana.model import TypeModel
-from ectt.gen.errors import GenError
+from ectt.gen.errors import GenError, UnsupportedByValueTypeError
 from ectt.gen.globals import spell_type_parts
 
 __all__ = [
@@ -182,34 +182,150 @@ def _candidate_keys(ref: str) -> tuple[str, ...]:
     return (f"type.{ref.strip()}",)
 
 
+def _needs_definition(c_type: str) -> bool:
+    """True when a signature spelling uses its type by value.
+
+    A trailing ``*`` is a pointer and a ``[...]`` an array parameter (which
+    decays to a pointer) — both accept incomplete types. Everything else
+    binds the type by value and needs its full definition to compile.
+    """
+    stripped = c_type.strip()
+    return not stripped.endswith("*") and "[" not in stripped
+
+
+def _member_lines(
+    model: TypeModel,
+    types: dict[str, TypeModel],
+    declarations: dict[str, int],
+    visiting: frozenset[str],
+    refusals: list[str],
+) -> tuple[list[str], int] | None:
+    """The body lines of a struct/union definition, definitions declared first.
+
+    A by-value member of struct/union/enum kind has its own definition
+    emitted first; a pointer member needs only the forward tag. Returns
+    ``None`` (with the refusal named) when a member cannot be spelled from
+    the model — the caller refuses the whole type instead of emitting C that
+    cannot compile. The returned depth is what the emitted body sits at.
+    """
+    lines: list[str] = []
+    depth = -1
+    for member in model.members:
+        ref = member.type
+        if ref.startswith("ref:"):
+            target = types.get(ref.removeprefix("ref:"))
+            # Follow typedefs to the by-value aggregate the spelling binds to:
+            # its definition (and tag typedefs) must precede this one.
+            probe, seen = target, set()
+            while (
+                probe is not None
+                and probe.kind == "typedef"
+                and probe.underlying_type
+                and probe.underlying_type.startswith("ref:")
+            ):
+                chain_key = probe.underlying_type[len("ref:"):]
+                if chain_key in seen:
+                    break
+                seen.add(chain_key)
+                probe = types.get(chain_key)
+            if probe is not None and probe.kind in ("struct", "union", "enum"):
+                if not probe.name and target is not None and target.kind != "typedef":
+                    # A direct anonymous aggregate member cannot be spelled by name.
+                    return None
+                member_depth = _declare(
+                    ref.removeprefix("ref:"), types, declarations, visiting, True, refusals
+                )
+                if member_depth < 0:
+                    return None
+                depth = max(depth, member_depth)
+        parts = spell_type_parts(ref, types)
+        if parts is None:
+            return None
+        bit = f" : {member.bit_width}" if member.bit_width is not None else ""
+        lines.append(f"  {parts[0]} {member.name}{parts[1]}{bit};")
+    return lines, depth + 1
+
+
+def _definition_of(
+    key: str,
+    model: TypeModel,
+    types: dict[str, TypeModel],
+    declarations: dict[str, int],
+    visiting: frozenset[str],
+    refusals: list[str],
+) -> int:
+    """Emit the full definition of a named struct/union/enum; its depth.
+
+    Enumerators are emitted with their recorded values (libclang computes the
+    implicit ones, so the spelling is semantically identical to the source).
+    """
+    if model.kind == "enum":
+        if not model.enumerators:
+            refusals.append(f"enum {model.name} (used by value; no enumerators recorded)")
+            return -1
+        body = ",\n".join(f"  {e.name} = {e.value}" for e in model.enumerators)
+        declarations.setdefault(f"enum {model.name} {{\n{body}\n}};", 0)
+        return 0
+    if not model.members:
+        refusals.append(f"{model.kind} {model.name} (used by value; no definition in the analysis model)")
+        return -1
+    built = _member_lines(model, types, declarations, visiting, refusals)
+    if built is None:
+        refusals.append(f"{model.kind} {model.name} (used by value; members not spellable from the model)")
+        return -1
+    lines, depth = built
+    declarations.setdefault(f"{model.kind} {model.name} {{\n" + "\n".join(lines) + "\n};", depth)
+    return depth
+
+
 def _declare(
     key: str,
     types: dict[str, TypeModel],
     declarations: dict[str, int],
     visiting: frozenset[str] = frozenset(),
+    needs_definition: bool = False,
+    refusals: list[str] | None = None,
 ) -> int:
-    """Add the declaration of ``key`` and of the typedefs it needs.
+    """Add the declaration (or definition) of ``key`` and of the types it needs.
 
     Returns the dependency depth of what was reached (-1 when nothing needs
-    declaring), so a typedef is always written after the typedefs it names.
-    What the model cannot spell (an anonymous aggregate or enum) is left out:
-    it needs the user's own header.
+    declaring), so a declaration is always written after the ones it names.
+    ``needs_definition`` is set when a spelling uses the type by value: the
+    full definition is emitted from the recorded members/enumerators instead
+    of a forward tag, and an incomplete or anonymous type is refused by name
+    (``refusals``) rather than left as C that does not compile. What the
+    model cannot spell otherwise is left out: it needs the user's header.
     """
     model = types.get(key)
     if model is None or key in visiting:
         return -1
     visiting = visiting | {key}
     if model.kind in ("pointer", "array", "function_pointer"):
+        # Used through indirection: no definition is needed for the target.
         refs = [model.target, model.element_type, model.return_type, *(p.type for p in model.parameters)]
         return max(
-            (_declare(ref.removeprefix("ref:"), types, declarations, visiting) for ref in refs if ref),
+            (
+                _declare(ref.removeprefix("ref:"), types, declarations, visiting, False, refusals)
+                for ref in refs
+                if ref
+            ),
             default=-1,
         )
     if model.kind in ("struct", "union", "enum"):
-        if not model.name:
-            return -1
-        declarations.setdefault(f"typedef {model.kind} {model.name} {model.name};", 0)
-        return 0
+        if model.name:
+            if needs_definition and refusals is not None:
+                depth = _definition_of(key, model, types, declarations, visiting, refusals)
+                if depth < 0:
+                    return -1
+                declarations.setdefault(f"typedef {model.kind} {model.name} {model.name};", depth + 1)
+                return depth + 1
+            declarations.setdefault(f"typedef {model.kind} {model.name} {model.name};", 0)
+            return 0
+        if needs_definition and refusals is not None:
+            refusals.append(
+                f"anonymous {model.kind} (used by value; needs a typedef name or the user's header)"
+            )
+        return -1
     if model.kind != "typedef" or not model.name or not model.underlying_type:
         return -1
     underlying = model.underlying_type
@@ -221,9 +337,40 @@ def _declare(
     if target is None:
         return -1
     depth = 0
-    # A tag is spelled ``struct x`` and needs no earlier declaration.
+    # A tag is spelled ``struct x`` and needs no earlier declaration — unless
+    # the use is by value, which needs the full definition emitted first.
+    if target.kind in ("struct", "union", "enum"):
+        if target.name:
+            tag_depth = _declare(target_key, types, declarations, visiting, needs_definition, refusals)
+            if tag_depth < 0:
+                return -1
+            if needs_definition:
+                declarations.setdefault(f"typedef {target.kind} {target.name} {model.name};", tag_depth + 1)
+                return tag_depth + 1
+            declarations.setdefault(f"typedef {target.kind} {target.name} {model.name};", 0)
+            return 0
+        if needs_definition:
+            if not target.members:
+                if refusals is not None:
+                    refusals.append(
+                        f"typedef {model.name} (anonymous {target.kind}; no definition in the analysis model)"
+                    )
+                return -1
+            member_refusals = refusals if refusals is not None else []
+            built = _member_lines(target, types, declarations, visiting, member_refusals)
+            if built is None:
+                if refusals is not None:
+                    refusals.append(
+                        f"typedef {model.name} (anonymous {target.kind}; members not spellable from the model)"
+                    )
+                return -1
+            lines, body_depth = built
+            text = f"typedef {target.kind} {{\n" + "\n".join(lines) + f"\n}} {model.name};"
+            declarations.setdefault(text, body_depth)
+            return body_depth
+        return -1
     if target.kind not in ("struct", "union", "enum"):
-        depth = _declare(target_key, types, declarations, visiting) + 1
+        depth = _declare(target_key, types, declarations, visiting, needs_definition, refusals) + 1
     if target.kind == "function_pointer":
         result = spell_type_parts(target.return_type or "", types)
         arguments = [spell_type_parts(p.type, types) for p in target.parameters]
@@ -244,7 +391,14 @@ def _required_type_declarations(
     signatures: tuple[FunctionSignature, ...],
     types: dict[str, TypeModel] | None,
 ) -> tuple[str, ...]:
-    """Declarations for struct/typedef types used by the signatures (STB-030)."""
+    """Declarations and definitions for the types the signatures use (STB-030).
+
+    A type used by value gets its full definition from the recorded model
+    (members, enumerators, anonymous aggregates behind a typedef); a type
+    used only through a pointer or array parameter gets the forward tag.
+    Anything the model cannot define is refused by name before anything is
+    emitted — never C that does not compile.
+    """
     if types is None:
         return ()
     refs: set[str] = set()
@@ -253,12 +407,25 @@ def _required_type_declarations(
             refs.add(c_type)
         refs.add(signature.return_type)
     declarations: dict[str, int] = {}
+    refusals: list[str] = []
     for ref in sorted(refs):
         name = ref if ref.startswith("ref:") else _base_spelling(ref)
         for key in _candidate_keys(name):
             if key in types:
-                _declare(key, types, declarations)
+                _declare(
+                    key,
+                    types,
+                    declarations,
+                    needs_definition=_needs_definition(ref),
+                    refusals=refusals,
+                )
                 break
+    if refusals:
+        raise UnsupportedByValueTypeError(
+            "by-value use(s) of type(s) the model cannot define; pass headers= "
+            "or record the definitions in the analysis model: "
+            + "; ".join(sorted(set(refusals)))
+        )
     return tuple(sorted(declarations, key=lambda text: (declarations[text], text)))
 
 

@@ -20,18 +20,22 @@ from ectt.gen.backends import (
     render_framework_test,
 )
 from ectt.gen.callwrap import (
+    CALL_WRAP_COPY_MARKER,
     CALL_WRAP_MARKER,
     CallWrapPlan,
+    CallWrapSeam,
     NotInternalCalleeError,
     plan_call_wraps,
     render_call_wrap_seam,
 )
 from ectt.gen.errors import (
     AmbiguousUnitError,
+    CallWrapSourceError,
     GenError,
     NoUnitError,
     UnitNotParsedError,
     UnknownUnitError,
+    UnsupportedByValueTypeError,
 )
 from ectt.gen.exposure import (
     STATIC_EXPOSURE_MARKER,
@@ -122,14 +126,25 @@ from ectt.gen.testbody import (
     CaseSections,
     StubbedCase,
     TestCaseRender,
+    UutCall,
     case_render,
     render_back_end_sections,
     render_case_functions,
     render_harness_interface_header,
     render_state_reset_registration,
+    render_uut_call_lines,
 )
 
 __all__ = [
+    # Call wrapping (WP-GEN-11)
+    "CALL_WRAP_COPY_MARKER",
+    "CALL_WRAP_MARKER",
+    "CallWrapPlan",
+    "CallWrapSeam",
+    "CallWrapSourceError",
+    "NotInternalCalleeError",
+    "plan_call_wraps",
+    "render_call_wrap_seam",
     "JOURNAL_CAPACITY_MACRO",
     "ORDER_CAPACITY_MACRO",
     "STUB_MODES",
@@ -154,17 +169,20 @@ __all__ = [
     "CaseSections",
     "StubbedCase",
     "TestCaseRender",
+    "UutCall",
     "case_render",
     "render_back_end_sections",
     "render_case_functions",
     "render_harness_interface_header",
     "render_state_reset_registration",
+    "render_uut_call_lines",
     # Errors
     "GenError",
     "NoUnitError",
     "AmbiguousUnitError",
     "UnknownUnitError",
     "UnitNotParsedError",
+    "UnsupportedByValueTypeError",
     # Harness core
     "UNRESOLVED_TYPE_MARKER",
     "ExposedFunction",

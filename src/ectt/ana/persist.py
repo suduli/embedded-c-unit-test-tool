@@ -63,7 +63,7 @@ READER_MIN_MINOR: int = 0
 # and moves only this line; tests must assert this constant, never a literal,
 # so a bump cannot silently strand them (root cause of the 1.0 -> 1.1 -> 1.2
 # test drift fixed in TASK-001).
-SCHEMA_VERSION_CURRENT: str = "1.6"
+SCHEMA_VERSION_CURRENT: str = "1.7"
 DECISION_KINDS: tuple[str, ...] = ("if", "while", "do", "for", "ternary", "expression")
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)$")
 
@@ -654,6 +654,47 @@ def read_analysis_model(
                     f"Unit at index {u_idx} carries an invalid decision record (schema >= 1.6)",
                     reason="invalid_decision_record",
                 )
+
+    # 6g. Minor-version-gated declaration qualifiers (schema 1.7). Fail-closed:
+    # a present qualifier field must be a boolean; anything else is refused,
+    # never interpreted.
+    if doc_minor >= 7 and isinstance(doc.get("units"), list):
+        for u_idx, unit_doc in enumerate(doc["units"]):
+            if not isinstance(unit_doc, dict):
+                continue
+            variables = unit_doc.get("global_variables", [])
+            if isinstance(variables, list):
+                for v_idx, var_doc in enumerate(variables):
+                    if not isinstance(var_doc, dict):
+                        continue
+                    for field in ("is_const", "is_volatile"):
+                        value = var_doc.get(field)
+                        if value is not None and not isinstance(value, bool):
+                            raise AnalysisModelError(
+                                f"Unit at index {u_idx} global at index {v_idx} "
+                                f"carries a non-boolean '{field}' (schema >= 1.7)",
+                                reason="invalid_qualifier_field",
+                            )
+            functions = unit_doc.get("functions", [])
+            if isinstance(functions, list):
+                for f_idx, fn_doc in enumerate(functions):
+                    if not isinstance(fn_doc, dict):
+                        continue
+                    params = fn_doc.get("parameters", [])
+                    if not isinstance(params, list):
+                        continue
+                    for p_idx, param_doc in enumerate(params):
+                        if not isinstance(param_doc, dict):
+                            continue
+                        for field in ("is_const", "is_volatile"):
+                            value = param_doc.get(field)
+                            if value is not None and not isinstance(value, bool):
+                                raise AnalysisModelError(
+                                    f"Unit at index {u_idx} function at index {f_idx} "
+                                    f"parameter at index {p_idx} carries a non-boolean "
+                                    f"'{field}' (schema >= 1.7)",
+                                    reason="invalid_qualifier_field",
+                                )
 
     # 7. Type closure validation over merged map on read (SDD-002 §4.2)
     types_obj = doc["types"]

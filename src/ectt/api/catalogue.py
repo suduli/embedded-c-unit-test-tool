@@ -10,6 +10,12 @@ Only protocol-level operations that the recorded design already names are
 registered here; engine operations (environment build, run, report ...) are
 added by their owning packages as they land.
 
+Since the 2026-11-29 overnight run the engine operations are registered here
+too, with their command-line arguments as data (``Operation.arguments``), so
+that one catalogue is the single capability surface and the generated parser
+can give every operation its own arguments instead of a hand-written parser
+per command.
+
 Satisfies: TOOL-UIX-010, TOOL-UIX-020, TOOL-PLG-060.
 Design: SDD-002 §9.2/§9.3.
 """
@@ -17,6 +23,7 @@ Design: SDD-002 §9.2/§9.3.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from ectt.api.errors import ApiError
 
@@ -24,6 +31,7 @@ __all__ = [
     "BOOTSTRAP_VERSION",
     "INTERFACE_VERSION",
     "SUPPORTED_INTERFACE_VERSIONS",
+    "Argument",
     "Catalogue",
     "Operation",
     "default_catalogue",
@@ -42,11 +50,42 @@ BOOTSTRAP_VERSION = "1"
 
 
 @dataclass(frozen=True)
+class Argument:
+    """One command-line argument of a catalogue operation.
+
+    The catalogue carries the argument as data, so the generated parser and
+    the operation's own parser cannot drift: both read this spec. ``kind`` is
+    the value type (``"str"``, ``"int"``, ``"float"``); ``required`` marks an
+    argument the operation cannot run without; ``default`` is the value the
+    argument takes when it is not given (``None`` for the usual case).
+    """
+
+    name: str
+    required: bool = False
+    kind: str = "str"
+    help: str = ""
+    default: Any = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.startswith("--"):
+            raise ApiError(
+                f"argument name must start with '--': {self.name!r}", reason="invalid_argument"
+            )
+        if self.kind not in ("str", "int", "float"):
+            raise ApiError(
+                f"argument '{self.name}' has an unknown kind: {self.kind!r}",
+                reason="invalid_argument",
+            )
+
+
+@dataclass(frozen=True)
 class Operation:
     """One entry of the engine operation catalogue.
 
     ``cli_equivalent`` is the CLI invocation that performs the same operation;
     it is what makes a capability impossible to become GUI-only (TOOL-UIX-010).
+    ``arguments`` are the operation's command-line arguments (empty for the
+    protocol-level operations, whose invocation is a target id).
     """
 
     name: str
@@ -54,6 +93,7 @@ class Operation:
     cli_equivalent: str
     since_version: str = INTERFACE_VERSION
     cancellable: bool = False
+    arguments: tuple[Argument, ...] = ()
 
 
 class Catalogue:
@@ -98,8 +138,70 @@ class Catalogue:
         return self.get(name).cli_equivalent
 
 
+#: The engine operations the CLI reaches, with their arguments as data. The
+#: names, the arguments and the defaults are the ones the commands have always
+#: accepted; folding them here publishes them like every other operation.
+_CBT_IMPACT_ARGUMENTS = (
+    Argument("--diff", required=True, help="JSON list of {path, old_digest, new_digest, ranges}"),
+    Argument("--extents", required=True, help="JSON object of path -> {function: [first, last]}"),
+)
+
+_CBT_MINIMIZE_ARGUMENTS = (
+    Argument("--coverage", required=True, help="JSON object of test id -> list of constructs"),
+)
+
+_CBT_SUBSET_ARGUMENTS = (
+    Argument("--record", required=True, help="path to the stored suite record JSON"),
+    Argument("--root", required=True, help="project root the record was written against"),
+    Argument("--current", required=True, help="JSON object of test id -> current content digest"),
+    Argument("--select", required=True, help="comma-separated test ids to execute"),
+    Argument("--run-label", required=True, help="single-token label naming this re-execution"),
+    Argument("--timeout", kind="float", default=30.0, help="per-test timeout in seconds"),
+    Argument("--argv-prefix", help="JSON list prepended to the executable (interpreter stubs)"),
+)
+
+_CBT_COMPARE_ARGUMENTS = (
+    Argument("--baseline", required=True, help="JSON object of test id -> outcome"),
+    Argument("--current", required=True, help="JSON object of test id -> outcome"),
+    Argument("--coverage-baseline", help="JSON metric -> {covered, total} for the baseline"),
+    Argument("--coverage-current", help="JSON metric -> {covered, total} for the current run"),
+)
+
+_HOST_RUN_ARGUMENTS = (
+    Argument("--profile", required=True, help="path to the stored host profile JSON"),
+    Argument("--host-plan", required=True, help="JSON: {case_digests, generated_code_digest, config}"),
+    Argument("--target-plan", required=True, help="JSON: {case_digests, generated_code_digest, config}"),
+    Argument("--record", required=True, help="path to the stored suite record JSON"),
+    Argument("--root", required=True, help="project root the record was written against"),
+    Argument("--current", required=True, help="JSON object of test id -> current content digest"),
+    Argument("--run-label", required=True, help="single-token label naming this re-execution"),
+    Argument("--timeout", kind="float", default=30.0, help="per-test timeout in seconds"),
+    Argument("--argv-prefix", help="JSON list prepended to the executable (interpreter stubs)"),
+)
+
+_COVERAGE_RUN_ARGUMENTS = (
+    Argument("--config", required=True, help="built-in toolchain configuration name (gcc, clang)"),
+    Argument("--source", required=True, help="the unit's path as the analysis model records it"),
+    Argument("--gcov", help="path to a captured gcov JSON document (default: none)"),
+    Argument("--analysis", help="path to the analysis model JSON with the unit's decisions"),
+    Argument("--version-text", help="captured '<compiler> --version' output (default: unknown)"),
+    Argument("--probe-evidence", help="path to a recorded ConditionLimitProbe JSON"),
+    Argument(
+        "--html",
+        help="write the HTML report with the per-decision MC/DC detail to this path",
+    ),
+)
+
+
 def default_catalogue() -> Catalogue:
-    """Build the catalogue with the protocol-level operations of SDD-002 §9.2."""
+    """Build the catalogue with the protocol-level operations of SDD-002 §9.2.
+
+    The engine operations the CLI reaches are registered here as well, each
+    with its command-line arguments, so that one catalogue is the single
+    capability surface: a capability that is not here is unreachable from
+    every front-end (TOOL-UIX-010), and one that is here parses with its own
+    arguments (DSN-CLI-010).
+    """
     catalogue = Catalogue()
     catalogue.register(
         Operation(
@@ -107,6 +209,54 @@ def default_catalogue() -> Catalogue:
             summary="Request cancellation of a running operation by its session ID.",
             cli_equivalent="ectt operation cancel --target-id <id>",
             cancellable=False,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="cbt-impact",
+            summary="map a source diff to the affected constructs",
+            cli_equivalent="ectt cbt-impact",
+            arguments=_CBT_IMPACT_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="cbt-minimize-suite",
+            summary="the loss-free minimized suite",
+            cli_equivalent="ectt cbt-minimize-suite",
+            arguments=_CBT_MINIMIZE_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="cbt-subset-run",
+            summary="execute the selected tests of a recorded suite",
+            cli_equivalent="ectt cbt-subset-run",
+            arguments=_CBT_SUBSET_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="cbt-compare-runs",
+            summary="compare a run against a baseline",
+            cli_equivalent="ectt cbt-compare-runs",
+            arguments=_CBT_COMPARE_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="host-run",
+            summary="parity-gated, profile-labelled execution of a recorded suite",
+            cli_equivalent="ectt host-run",
+            arguments=_HOST_RUN_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="coverage-run",
+            summary="plan and measure MC/DC-aware coverage for one unit",
+            cli_equivalent="ectt coverage-run",
+            arguments=_COVERAGE_RUN_ARGUMENTS,
         )
     )
     return catalogue

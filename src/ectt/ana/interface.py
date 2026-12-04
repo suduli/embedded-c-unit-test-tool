@@ -42,6 +42,18 @@ __all__ = [
 #: array handling in :func:`_determine_global_access`.
 _VLA_TYPE_KINDS = (TypeKind.VARIABLEARRAY, TypeKind.DEPENDENTSIZEDARRAY)
 
+#: In C a qualifier in an array declarator qualifies the elements, and
+#: libclang reports it on the element type; the declaration record therefore
+#: reads the qualifiers off the element for array-typed declarations.
+_ARRAY_TYPE_KINDS = (TypeKind.CONSTANTARRAY, TypeKind.INCOMPLETEARRAY)
+
+
+def _declaration_qualifiers(declaration_type: Any) -> tuple[bool, bool]:
+    """The declared top-level (const, volatile) of a variable's type."""
+    if declaration_type.kind in _ARRAY_TYPE_KINDS:
+        declaration_type = declaration_type.element_type
+    return declaration_type.is_const_qualified(), declaration_type.is_volatile_qualified()
+
 
 def _record_unsupported(
     records: dict[str, UnsupportedConstructModel],
@@ -262,6 +274,7 @@ def _extract_global_variables(
         has_initializer = child.is_definition() and any(
             k.kind != CursorKind.TYPE_REF for k in children
         )
+        is_const, is_volatile = _declaration_qualifiers(child.type)
         recorded.append(
             GlobalVariableModel(
                 name=name,
@@ -269,6 +282,11 @@ def _extract_global_variables(
                 has_initializer=has_initializer,
                 storage_class=storage,
                 location=location,
+                # Top-level qualifiers of the declaration itself (element
+                # qualifiers for arrays); the pointee's qualifiers ride in the
+                # type graph (TypeModel.is_const).
+                is_const=is_const,
+                is_volatile=is_volatile,
             )
         )
     recorded.sort(key=lambda g: (g.name, g.location.line if g.location else 0))
@@ -373,6 +391,10 @@ def extract_interfaces(
                         name=p_name,
                         type=p_type_ref,
                         direction=direction,
+                        # Top-level qualifiers of the declared parameter type
+                        # (schema 1.7); the pointee's ride in the type graph.
+                        is_const=p.type.is_const_qualified(),
+                        is_volatile=p.type.is_volatile_qualified(),
                     )
                 )
                 if p.type.kind in _VLA_TYPE_KINDS:

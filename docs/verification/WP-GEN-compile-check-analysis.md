@@ -80,11 +80,12 @@ earlier text.
    `extern int g_limit;` and GCC refuses it
    (`conflicting type qualifiers for 'g_limit'`). Reproduced; the units above
    were then written without those qualifiers. The fix belongs in `ectt.ana`.
-2. **The call-wrap seam does not intercept (TOOL-STB-090).** `#define clamp
-   ectt_wrap_clamp` before the source include renames the definition as well
-   as the calls: `nm` shows `t ectt_wrap_clamp`, the original body. It
-   compiles and links, but a test cannot substitute its own function. This
-   needs a design change.
+2. **Fixed later: the call-wrap seam did not intercept (TOOL-STB-090).**
+   `#define clamp ectt_wrap_clamp` before the source include renamed the
+   definition as well as the calls: `nm` showed `t ectt_wrap_clamp`, the
+   original body. It compiled and linked, but a test could not substitute its
+   own function. The seam now uses weak symbols; see
+   `WP-GEN-11-analysis.md`.
 3. **Without `headers=`, some types still cannot be generated:** by-value
    struct/union/enum and anonymous types (shapes does not compile that way;
    scalars does). Nothing in `src/` calls the stub generators yet, so no
@@ -101,3 +102,114 @@ earlier text.
 - The static-exposed harness has no result protocol; it was only built as a
   translation unit linked with plain stubs.
 - Only `-std=c99`, `-O0`, hosted x86-64; no cross compiler, no target run.
+
+## Addendum — 2026-11-29 overnight lane A run (open finding 1 fixed)
+
+Finding 1 is fixed behind analysis-model **schema 1.7**:
+
+- `GlobalVariableModel` and `ParameterModel` record the declaration's
+  *top-level* `is_const` / `is_volatile` (serialized only when True, so
+  pre-1.7 documents keep their exact shape; the reader refuses a non-boolean
+  qualifier field fail-closed with `invalid_qualifier_field`). The type
+  graph keeps shared, qualifier-free nodes: the builder now strips top-level
+  const AND volatile from builtin spellings (it stripped only const before,
+  which GCC caught as a duplicate `volatile` specifier once generation also
+  spelled qualifiers — `extern const volatile volatile int`).
+- A qualifier in an array declarator qualifies the elements and libclang
+  reports it on the element type, so an array-typed declaration records the
+  element's qualifiers (`const unsigned char g_buf[8]` → `is_const`).
+- Generation applies the qualifiers at spelling time
+  (`ectt.gen.globals.apply_top_level_qualifiers`): prefix for a base type,
+  after the star for a pointer (`int * const`); extern declarations and the
+  exposure records spell them; harness exposed signatures spell parameter
+  qualifiers. Pointer-typed parameters still render the unresolved marker
+  (pre-existing: pointer type-graph entries carry no spelling — recorded in
+  the ledger, out of this item's scope).
+
+Evidence: GCC 14.4.0 (`gcc:14` local image, `--pull never`, no network,
+fresh temp directory as the only mount) compiled the UUT, the plain harness
+and the static-exposure harness — the last holding both the qualified
+definitions and the generated extern declarations in ONE translation unit,
+the exact conflict site of the finding — with
+`gcc -std=c99 -Wall -Wextra -Werror -I/w -c /w/<name> -o /tmp/o.o`:
+all three translation units compile with no diagnostic. The units carry
+`const int`, `volatile u16`, `const volatile int`, `const int *`,
+`int * const`, `const unsigned char g_buf[8]` globals and a function with
+`const int`/`volatile u16`/pointer parameters.
+
+## Addendum — 2026-11-29 overnight lane A run (open finding 3 fixed)
+
+Finding 3 is fixed: the stub generators (plain, programmable and reGEN) now
+emit the **full definitions** a by-value signature needs, from the analysis
+model, without `headers=`:
+
+- a by-value use of a named struct/union emits the definition from the
+  recorded members (pointer members keep the forward tag, by-value members
+  have their own definitions emitted first, including through typedef
+  chains); an enum emits its enumerators with their recorded values
+  (libclang computes the implicit ones, so the spelling is semantically
+  identical to the source); the tag typedef follows the definition;
+- an anonymous aggregate behind a typedef is emitted as
+  `typedef struct { … } name;` with its body spelled from the members;
+- everything the model cannot define is **refused by name** before anything
+  is emitted (`UnsupportedByValueTypeError`, reason
+  `unsupported_by_value_type`): an incomplete record, a direct anonymous
+  use (no typedef name — a C spelling cannot name it, so the realistic form
+  is the model reference arriving as the signature's type string), or a
+  member that cannot be spelled (which names the OUTER type). A type used
+  only through a pointer or array parameter keeps the forward tag and is
+  never refused.
+
+Evidence: a shapes unit (nested struct by value, union with an array
+member, enum with explicit values, two anonymous typedefs — one containing
+a by-value enum and one a by-value struct) was analysed with the host
+model; the signature was spelled from the real type graph; the
+programmable stubs generated WITHOUT `headers=` compile, link against a
+caller and a main, and the program runs — GCC 14.4.0 (`gcc:14`, `--pull
+never`, no network, fresh temp directory as the only mount), all
+translation units at `-std=c99 -Wall -Wextra -Werror`, link and run
+`EXIT=0`.
+
+## Addendum — 2026-12-04 overnight lane A run (cases call the UUT)
+
+**What was already working before this change:** the generated case
+functions opened a test (`ectt_begin_test`), programmed their stubs
+(`render_stub_setup`), evaluated the stub call-count expectations
+(`render_stub_expectations`, reported through `ectt_fail` with the expected
+and the actual count) and closed the test (`ectt_end_test`). The case body
+itself was empty — the "caller slot" was documented as belonging to
+CMP-GEN — so a generated case never called the unit under test and never
+compared a result. That is the gap this addendum closes.
+
+**What changed:** a case may now declare a `UutCall`
+(`ectt.gen.testbody.UutCall`): the UUT's name, the argument expressions and
+the expected result. The harness resolves the call against the exposed
+function's *spelled* signature (the same spelling the harness declares), so
+the call and the declaration cannot drift apart. The rendered case calls the
+UUT into `ectt_uut_result` and compares it; a mismatch is reported through
+`ectt_fail("result", expected, actual, "ectt-generated", 1)`, so it reaches
+the host runner as a FAILURE record. Scope is deliberately scalar: the
+result rides the protocol's unsigned number token, so the return type must
+be an integer scalar and the arguments integer expressions — anything else is
+refused by name (`unsupported_uut_result_type`), never guessed. Other
+refusals: `uut_argument_count` (arguments do not match the parameters),
+`invalid_uut_argument` / `invalid_uut_expected` (empty text) and
+`unknown_uut_function` (the unit does not expose that function). Cases
+without a call render byte-identically to before.
+
+**Evidence (GCC 14.4.0, `gcc:14`, `--pull never`, no network, a fresh temp
+directory as the only mount):** a harness generated from the real analysis
+model of `int hal_add(int a, int b) { return a + b; }` with two cases —
+`uut.pass` calling `hal_add(2, 3)` expecting `5`, and `uut.fail` calling
+the same with expecting `99` — compiles with the unit and a main at
+`-std=c99 -Wall -Wextra -Werror`, links, and runs:
+
+    RESULT uut.pass pass
+    FAILURE uut.fail result 99 5 ectt-generated 1
+    RESULT uut.fail fail
+
+The captured stream is committed as a fixture
+(`tests/gen/fixtures/gcc14/uut-cases-run.txt`, with the commands in that
+directory's README); the test suite reads it with the real host reader
+(`ectt.exh.runner._parse_result_stream`) and asserts the pass, the fail and
+the failure record — the suite needs no Docker.

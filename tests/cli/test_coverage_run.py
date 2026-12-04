@@ -184,3 +184,49 @@ def test_the_full_run_capture_of_a_nested_unit_measures_what_gcc_reported(tmp_pa
     measurement = view["measurement"]
     assert (measurement["file"], measurement["status"]) == (unit, "measured")
     assert (measurement["covered"], measurement["total"]) == (12, 30)
+
+
+# --- the HTML report with the per-decision MC/DC detail (TOOL-REP-050) --------
+
+
+def test_the_html_report_carries_the_per_decision_mcdc_detail(unit_dir: Path) -> None:
+    """verifies: TOOL-REP-050 — the command-line run writes the detail."""
+    _analysis_model(GCC14, "mcdc", unit_dir)
+    report = unit_dir / "report.html"
+    code, view, err = _run([*_argv(unit_dir), "--html", str(report)])
+    assert code == 0, err
+    assert view["html_report"] == str(report)
+    html = report.read_text(encoding="utf-8")
+    assert "<h2>MC/DC</h2>" in html
+    assert "form: masking" in html
+    assert "mechanism: gcc -fcondition-coverage" in html
+    # The per-decision detail of the measured unit.
+    assert "and2" in html and "nested" in html
+
+
+def test_the_html_report_states_the_unavailable_reason(unit_dir: Path) -> None:
+    """verifies: TOOL-REP-050, TOOL-COV-060 — the reason is shown, not hidden."""
+    _analysis_model(GCC14, "mcdc", unit_dir)
+    report = unit_dir / "report.html"
+    code, _view, err = _run([*_argv(unit_dir, version=GCC_13), "--html", str(report)])
+    assert code == 0, err
+    html = report.read_text(encoding="utf-8")
+    assert "MC/DC unmeasured: mcdc_not_available" in html
+
+
+def test_without_the_html_option_no_report_is_written(unit_dir: Path) -> None:
+    """verifies: TOOL-REP-050 — the option is what writes the report."""
+    _analysis_model(GCC14, "mcdc", unit_dir)
+    code, view, err = _run(_argv(unit_dir))
+    assert code == 0, err
+    assert "html_report" not in view
+    assert not list(unit_dir.glob("*.html"))
+
+
+def test_the_html_report_is_byte_stable(unit_dir: Path) -> None:
+    """verifies: TOOL-REP-050 — no wall clock in the report."""
+    _analysis_model(GCC14, "mcdc", unit_dir)
+    first, second = unit_dir / "one.html", unit_dir / "two.html"
+    assert _run([*_argv(unit_dir), "--html", str(first)])[0] == 0
+    assert _run([*_argv(unit_dir), "--html", str(second)])[0] == 0
+    assert first.read_text(encoding="utf-8") == second.read_text(encoding="utf-8")

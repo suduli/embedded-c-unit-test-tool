@@ -1,0 +1,3 @@
+RESULT uut.pass pass
+FAILURE uut.fail result 99 5 ectt-generated 1
+RESULT uut.fail fail

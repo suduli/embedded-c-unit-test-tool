@@ -16,6 +16,8 @@ __all__ = [
     "AmbiguousUnitError",
     "UnknownUnitError",
     "UnitNotParsedError",
+    "UnsupportedByValueTypeError",
+    "CallWrapSourceError",
 ]
 
 
@@ -73,6 +75,13 @@ class UnknownUnitError(GenError):
         super().__init__(message, reason=reason, path=path)
 
 
+class CallWrapSourceError(GenError):
+    """Raised when the UUT source cannot be wrapped with certainty."""
+
+    def __init__(self, message: str, *, reason: str = "call_wrap_source") -> None:
+        super().__init__(message, reason=reason)
+
+
 class UnitNotParsedError(GenError):
     """Raised when the designated unit did not parse successfully."""
 
@@ -81,6 +90,27 @@ class UnitNotParsedError(GenError):
         message: str,
         *,
         reason: str = "unit_not_parsed",
+        path: Path | str | None = None,
+    ) -> None:
+        super().__init__(message, reason=reason, path=path)
+
+
+class UnsupportedByValueTypeError(GenError):
+    """A signature uses a type by value that the model cannot define.
+
+    Never emit C that does not compile: every offending type is named (sorted,
+    each once) and nothing is emitted. The model can define a type when it
+    records the members or enumerators of a named struct/union/enum or an
+    anonymous aggregate behind a typedef; incomplete records and direct
+    anonymous uses are refused with this error instead (headers= is the
+    sanctioned escape hatch).
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str = "unsupported_by_value_type",
         path: Path | str | None = None,
     ) -> None:
         super().__init__(message, reason=reason, path=path)

@@ -40,6 +40,7 @@ __all__ = [
     "MECHANISM_SOURCE_INCLUSION",
     "REASON_TYPE_NOT_RECORDED",
     "GlobalExposure",
+    "apply_top_level_qualifiers",
     "render_global_exposure_block",
     "resolve_global_exposures",
     "spell_type",
@@ -155,6 +156,23 @@ def spell_type_parts(
     return None
 
 
+def apply_top_level_qualifiers(base: str, is_const: bool, is_volatile: bool) -> str:
+    """The base type spelled with its declaration's top-level qualifiers (schema 1.7).
+
+    A base ending in ``*`` is a pointer, so the qualifier binds to the pointer
+    itself (``int * const``); otherwise it prefixes the base (``const int``,
+    ``const volatile int``). Arrays take the qualifiers on their element type,
+    which is exactly what the prefix form means for the declarator suffix the
+    caller keeps separately.
+    """
+    if not is_const and not is_volatile:
+        return base
+    qualifiers = " ".join(
+        qualifier for qualifier, on in (("const", is_const), ("volatile", is_volatile)) if on
+    )
+    return f"{base} {qualifiers}" if base.endswith("*") else f"{qualifiers} {base}"
+
+
 def spell_type(type_ref: str, types: Mapping[str, TypeModel]) -> str | None:
     """The full C spelling of a ``ref:type.<id>`` (base type plus dimensions)."""
     parts = spell_type_parts(type_ref, types)
@@ -187,6 +205,12 @@ def resolve_global_exposures(
             )
             continue
         base, suffix = parts
+        # Schema 1.7: the declaration's own top-level qualifiers ride here, not
+        # in the shared type-graph nodes the type builder strips them from.
+        # The qualifiers qualify the BASE type; the declarator suffix stays
+        # separate, exactly as spell_type_parts delivered it.
+        qualified_base = apply_top_level_qualifiers(base, variable.is_const, variable.is_volatile)
+        c_type = qualified_base + suffix
         if variable.storage_class == "static":
             exposures.append(
                 GlobalExposure(
@@ -194,7 +218,7 @@ def resolve_global_exposures(
                     storage_class=variable.storage_class,
                     has_initializer=variable.has_initializer,
                     mechanism=MECHANISM_SOURCE_INCLUSION,
-                    c_type=base + suffix,
+                    c_type=c_type,
                     declarator_suffix=suffix,
                 )
             )
@@ -205,9 +229,9 @@ def resolve_global_exposures(
                 storage_class=variable.storage_class,
                 has_initializer=variable.has_initializer,
                 mechanism=MECHANISM_EXTERN_DECLARATION,
-                c_type=base + suffix,
+                c_type=c_type,
                 declarator_suffix=suffix,
-                declaration=f"extern {base} {variable.name}{suffix};",
+                declaration=f"extern {qualified_base} {variable.name}{suffix};",
             )
         )
     return tuple(exposures)

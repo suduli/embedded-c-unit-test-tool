@@ -278,12 +278,21 @@ class SourceLocation:
 
 @dataclass(frozen=True)
 class ParameterModel:
-    """Function or callback parameter description."""
+    """Function or callback parameter description.
+
+    Schema 1.7: ``is_const`` / ``is_volatile`` are the parameter type's
+    *top-level* qualifiers as declared — ``const int x`` and ``int * const p``
+    have ``is_const``, while ``const int *p`` has none (the pointee's const
+    rides in the type graph). Serialized only when True, so pre-1.7 documents
+    keep their exact shape.
+    """
 
     name: str
     type: str
     direction: str = "unknown"  # "in" | "unknown" (SDD-002 §4.1)
     value_range: RangeModel | None = None
+    is_const: bool = False
+    is_volatile: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return dictionary representation."""
@@ -294,6 +303,10 @@ class ParameterModel:
         }
         if self.value_range is not None:
             res["value_range"] = self.value_range.to_dict()
+        if self.is_const:
+            res["is_const"] = True
+        if self.is_volatile:
+            res["is_volatile"] = True
         return res
 
     @classmethod
@@ -306,6 +319,8 @@ class ParameterModel:
             value_range=RangeModel.from_dict(data["value_range"])
             if isinstance(data.get("value_range"), dict)
             else None,
+            is_const=bool(data.get("is_const", False)),
+            is_volatile=bool(data.get("is_volatile", False)),
         )
 
 
@@ -667,6 +682,14 @@ class GlobalVariableModel:
     type graph; ``has_initializer`` says whether the recorded declaration
     carries an initial value (a tentative definition does not);
     ``storage_class`` is ``"none" | "static" | "extern"``.
+
+    Schema 1.7: ``is_const`` / ``is_volatile`` are the declaration's
+    *top-level* type qualifiers — ``const int g_limit;`` and
+    ``int * const g;`` have ``is_const``, while ``const int *g;`` has none
+    (the pointee's const rides in the type graph, ``TypeModel.is_const``).
+    The type builder strips qualifiers from shared type-graph nodes, so the
+    declaration owns them. Serialized only when True, so pre-1.7 documents
+    keep their exact shape.
     """
 
     name: str
@@ -674,6 +697,8 @@ class GlobalVariableModel:
     has_initializer: bool
     storage_class: str = "none"
     location: SourceLocation | None = None
+    is_const: bool = False
+    is_volatile: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return dictionary representation."""
@@ -685,6 +710,10 @@ class GlobalVariableModel:
         }
         if self.location is not None:
             res["location"] = self.location.to_dict()
+        if self.is_const:
+            res["is_const"] = True
+        if self.is_volatile:
+            res["is_volatile"] = True
         return res
 
     @classmethod
@@ -697,6 +726,8 @@ class GlobalVariableModel:
             has_initializer=bool(data.get("has_initializer", False)),
             storage_class=data.get("storage_class", "none"),
             location=SourceLocation.from_dict(loc) if isinstance(loc, dict) else None,
+            is_const=bool(data.get("is_const", False)),
+            is_volatile=bool(data.get("is_volatile", False)),
         )
 
 
