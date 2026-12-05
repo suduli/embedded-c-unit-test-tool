@@ -1,0 +1,21 @@
+gcc (GCC) 14.4.0
+prog_exit=0
+File 'unit.c'
+Lines executed:88.89% of 9
+Branches executed:80.00% of 10
+Taken at least once:50.00% of 10
+Calls executed:100.00% of 1
+Condition outcomes covered:50.00% of 10
+
+Creating 'unit.gcov.json.gz'
+File 'dep.c'
+Lines executed:83.33% of 6
+Branches executed:100.00% of 4
+Taken at least once:75.00% of 4
+No calls
+Condition outcomes covered:75.00% of 4
+
+Creating 'dep.gcov.json.gz'
+Lines executed:86.67% of 15
+dep.gcov.json
+unit.gcov.json
