@@ -114,6 +114,55 @@ class CoverageEntry:
 
 
 @dataclass(frozen=True)
+class ModifiedCopy:
+    """A file tested as a modified copy, not as delivered (B2).
+
+    Recorded when a wrapped build compiled a copy of a source file in which the
+    keywords of static functions were removed so the wrap could replace them.
+    Plain data only: the producer is ectt.gen.callwrap, which the report model
+    does not import. ``functions`` is ordered (name, removed keywords).
+    """
+
+    copy_name: str
+    original_path: str
+    functions: tuple[tuple[str, tuple[str, ...]], ...]
+
+    def __post_init__(self) -> None:
+        _id(self.copy_name, "modified copy name")
+        _non_empty(self.original_path, "modified copy original path")
+        if not self.functions:
+            raise ReportModelError("a modified copy names no functions", reason="invalid_modified_copy")
+        names = [name for name, _ in self.functions]
+        if len(set(names)) != len(names):
+            raise ReportModelError("a modified copy repeats a function", reason="invalid_modified_copy")
+        for name, removed in self.functions:
+            _id(name, "modified copy function")
+            if not removed or any(not _id_ok(word) for word in removed):
+                raise ReportModelError(
+                    f"function '{name}' in a modified copy has no valid removed keyword",
+                    reason="invalid_modified_copy",
+                )
+        # Keyword order is not meaningful; store it sorted so equal copies compare equal.
+        object.__setattr__(
+            self,
+            "functions",
+            tuple((name, tuple(sorted(removed))) for name, removed in self.functions),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the canonical dictionary form."""
+        return {
+            "copy_name": self.copy_name,
+            "functions": [{"name": name, "removed": sorted(removed)} for name, removed in self.functions],
+            "original_path": self.original_path,
+        }
+
+
+def _id_ok(value: Any) -> bool:
+    return isinstance(value, str) and bool(value) and not any(char.isspace() for char in value)
+
+
+@dataclass(frozen=True)
 class ExecutionFacts:
     """Where and on what a run executed (TOOL-REP-070)."""
 
@@ -138,6 +187,7 @@ class ReportModel:
     generated_at: str
     execution: ExecutionFacts | None = None
     provenance: ProvenanceRecord | None = None
+    modified_copies: tuple[ModifiedCopy, ...] = ()
 
     def test_statuses(self) -> dict[str, str]:
         """Return the test statuses; the one source every renderer consumes."""
@@ -229,6 +279,7 @@ def make_report_model(
     generated_at: str,
     execution: ExecutionFacts | None,
     provenance: ProvenanceRecord | None,
+    modified_copies: tuple[ModifiedCopy, ...] = (),
 ) -> ReportModel:
     """Build a digest-bound model outside a ``ResultSet`` (e.g. a CI merge).
 
@@ -245,6 +296,8 @@ def make_report_model(
         body["execution"] = execution.to_dict()
     if provenance is not None:
         body["provenance"] = provenance.to_dict()
+    if modified_copies:
+        body["modified_copies"] = [copy.to_dict() for copy in modified_copies]
     report_id = stable_id(canonical_json_bytes(body))
     return ReportModel(
         report_id=report_id,
@@ -255,6 +308,7 @@ def make_report_model(
         generated_at=generated_at,
         execution=execution,
         provenance=provenance,
+        modified_copies=modified_copies,
     )
 
 
@@ -345,6 +399,8 @@ def report_model_to_dict(model: ReportModel) -> dict[str, Any]:
         doc["execution"] = model.execution.to_dict()
     if model.provenance is not None:
         doc["provenance"] = model.provenance.to_dict()
+    if model.modified_copies:
+        doc["modified_copies"] = [copy.to_dict() for copy in model.modified_copies]
     return doc
 
 
@@ -387,6 +443,38 @@ def _execution_from_dict(data: Mapping[str, Any]) -> ExecutionFacts:
     if target_id is not None:
         _id(target_id, "target id")
     return ExecutionFacts(where=where, toolchain=toolchain, target_id=target_id)
+
+
+def _modified_copies_from(doc: Mapping[str, Any]) -> tuple[ModifiedCopy, ...]:
+    """The optional 'modified_copies' list; absent means none (older reports)."""
+    if "modified_copies" not in doc:
+        return ()
+    raw_copies = doc["modified_copies"]
+    if not isinstance(raw_copies, list) or not raw_copies:
+        raise ReportModelError("'modified_copies' must be a non-empty array when present", reason="invalid_modified_copy")
+    copies: list[ModifiedCopy] = []
+    for raw in raw_copies:
+        if not isinstance(raw, Mapping):
+            raise ReportModelError("every modified copy must be an object", reason="invalid_modified_copy")
+        raw_functions = _field(raw, "functions", "modified copy")
+        if not isinstance(raw_functions, list):
+            raise ReportModelError("'functions' must be an array", reason="invalid_modified_copy")
+        functions: list[tuple[str, tuple[str, ...]]] = []
+        for item in raw_functions:
+            if not isinstance(item, Mapping):
+                raise ReportModelError("every modified copy function must be an object", reason="invalid_modified_copy")
+            removed = _field(item, "removed", "modified copy function")
+            if not isinstance(removed, list) or not all(isinstance(word, str) for word in removed):
+                raise ReportModelError("'removed' must be an array of keywords", reason="invalid_modified_copy")
+            functions.append((_field(item, "name", "modified copy function"), tuple(removed)))
+        copies.append(
+            ModifiedCopy(
+                copy_name=_field(raw, "copy_name", "modified copy"),
+                original_path=_field(raw, "original_path", "modified copy"),
+                functions=tuple(functions),
+            )
+        )
+    return tuple(copies)
 
 
 def load_report_model(source: str | bytes | Mapping[str, Any]) -> ReportModel:
@@ -467,6 +555,7 @@ def load_report_model(source: str | bytes | Mapping[str, Any]) -> ReportModel:
             execution = _execution_from_dict(doc["execution"])
         provenance = _provenance_from_dict(_field(doc, "provenance", "document"))
 
+    modified_copies = _modified_copies_from(doc)
     body: dict[str, Any] = {
         "coverage": [entry.to_dict() for entry in coverage_list],
         "generated_at": generated_at,
@@ -478,6 +567,8 @@ def load_report_model(source: str | bytes | Mapping[str, Any]) -> ReportModel:
         body["execution"] = execution.to_dict()
     if provenance is not None:
         body["provenance"] = provenance.to_dict()
+    if modified_copies:
+        body["modified_copies"] = [copy.to_dict() for copy in modified_copies]
     recomputed = stable_id(canonical_json_bytes(body))
     if recomputed != stored_report_id:
         raise ReportModelError(
@@ -494,4 +585,5 @@ def load_report_model(source: str | bytes | Mapping[str, Any]) -> ReportModel:
         generated_at=generated_at,
         execution=execution,
         provenance=provenance,
+        modified_copies=modified_copies,
     )
