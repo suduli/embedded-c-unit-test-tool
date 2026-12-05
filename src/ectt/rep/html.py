@@ -30,7 +30,7 @@ from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.core.determinism import canonical_text
 from ectt.cov.justification import AnnotatedCoverage
 from ectt.cov.mcdc import McdcResult
-from ectt.rep.model import ReportModel
+from ectt.rep.model import ModifiedCopy, ReportModel
 from ectt.rep.output_text import describe, refuse_characters
 
 if TYPE_CHECKING:
@@ -187,6 +187,8 @@ def render_html(
 
     if mcdc is not None:
         out.extend(_mcdc_section(mcdc))
+    if model.modified_copies:
+        out.extend(_modified_copy_section(model.modified_copies))
 
     annotated_by_path = {file.file: file for file in annotated.files}
     missing_sources = [path for path in sorted(annotated_by_path) if path not in sources]
@@ -234,6 +236,29 @@ def render_html(
     out.append("</body>")
     out.append("</html>")
     return canonical_text("\n".join(out))
+
+
+def _modified_copy_section(copies: Sequence[ModifiedCopy]) -> list[str]:
+    """States that a modified copy was tested, per copy: file, functions, removed keywords (B2)."""
+    out = [
+        "<h2>Modified copy tested</h2>",
+        "<p>A modified copy of a source file was tested, not the delivered file. The functions "
+        "below were tested from that copy, with the listed keywords removed so a wrap could replace "
+        "them. The results describe the copy.</p>",
+    ]
+    for copy in copies:
+        out.append(
+            f"<p>copy: {_e(copy.copy_name, 'copy name')}; original: "
+            f"{_e(copy.original_path, 'original path')}</p>"
+        )
+        out.append("<table><tr><th>function</th><th>keywords removed</th></tr>")
+        out.extend(
+            f"<tr><td>{_e(name, 'function name')}</td>"
+            f"<td>{_e(', '.join(sorted(removed)), 'removed keywords')}</td></tr>"
+            for name, removed in copy.functions
+        )
+        out.append("</table>")
+    return out
 
 
 def _mcdc_section(result: McdcResult) -> list[str]:

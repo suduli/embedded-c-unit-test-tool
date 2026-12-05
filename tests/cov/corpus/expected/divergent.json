@@ -23,14 +23,14 @@
           "expression": "b",
           "seen_true": true,
           "seen_false": false,
-          "why": "t: masking credit in (1,1) - flipping b flips arm 1 (a && b) from true to false while the decision outcome stays 1 because arm 2 (a && !b) then reads true; f: b is evaluated only in (1,1), always true - in (0,1) arm 1 short-circuits at a before b is reached"
+          "why": "t: GCC credits this at (1,1) per node, not as an outcome-deciding witness: flipping b there turns arm 1 (a && b) false, and in the hypothetical (1,0) arm 2 (a && !b) would read true, so the decision outcome stays 1 and no pair of calls changes only b and the outcome (the divergence this case documents; see notes); f: b is evaluated only in (1,1), always true - in (0,1) arm 1 short-circuits at a before b is reached"
         },
         {
           "index": 2,
           "expression": "a",
           "seen_true": false,
           "seen_false": true,
-          "why": "f: shown in (0,1) - arm 1 is false there, so the || evaluates arm 2, where a=0 short-circuits it and arm 2's false propagates to the outcome; t: arm 2 is evaluated only in (0,1), always with a=0 (corrected 2026-11-29; the old value said arm 2 is never evaluated)"
+          "why": "f: GCC credits this occurrence of a at (0,1) per node: arm 1 is false there, so the || evaluates arm 2 (a && !b), where a=0 makes arm 2 false. Flipping this occurrence alone does not change the decision outcome (arm 2 stays 0 while b=1), so this is per-node attribution, not an outcome-deciding witness (see SECOND_PASS_B); t: arm 2 is evaluated only in (0,1), always with a=0 (corrected 2026-11-29; the old value said arm 2 is never evaluated)"
         },
         {
           "index": 3,

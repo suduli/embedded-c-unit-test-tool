@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ectt report coverage-run:unit.c</title>
+<style>
+body{font-family:monospace;margin:1rem}
+table{border-collapse:collapse}td,th{border:1px solid #999;padding:0.2rem 0.6rem;text-align:left}
+.covered{background:#cfc}.partial{background:#ffc}.uncovered{background:#fcc}.justified{background:#ccf}
+.justified::after{content:' [justified]';font-size:0.8em}
+.pass{color:#060}.fail{color:#900}.error{color:#900}.skipped{color:#990}
+code.ln{display:inline-block;width:4rem;color:#666}
+</style>
+</head>
+<body>
+<h1>ectt report coverage-run:unit.c</h1>
+<p>partial: no</p>
+<h2>Summary</h2>
+<table><tr><th>status</th><th>count</th></tr>
+</table>
+<h2>Tests</h2>
+<table><tr><th>test</th><th>status</th></tr>
+</table>
+<h2>Coverage</h2>
+<table><tr><th>unit</th><th>covered</th><th>total</th></tr>
+<tr><td>unit.c</td><td>5</td><td>10</td></tr>
+</table>
+<h2>MC/DC</h2>
+<p>form: masking; mechanism: gcc -fcondition-coverage; compiler: 14.4.0</p>
+<p>measured outcomes: 5/10; complete</p>
+<table><tr><th>decision</th><th>condition</th><th>true</th><th>false</th></tr>
+<tr><td>classify:7 — (a &gt; 0 &amp;&amp; b &gt; 0) || a == limit</td><td>a &gt; 0</td><td>not shown</td><td>shown</td></tr>
+<tr><td>classify:7 — (a &gt; 0 &amp;&amp; b &gt; 0) || a == limit</td><td>b &gt; 0</td><td>not shown</td><td>not shown</td></tr>
+<tr><td>classify:7 — (a &gt; 0 &amp;&amp; b &gt; 0) || a == limit</td><td>a == limit</td><td>not shown</td><td>shown</td></tr>
+</table>
+<table><tr><th>decision</th><th>condition</th><th>true</th><th>false</th></tr>
+<tr><td>scale:16 — s &gt; limit &amp;&amp; x != 0</td><td>s &gt; limit</td><td>shown</td><td>shown</td></tr>
+<tr><td>scale:16 — s &gt; limit &amp;&amp; x != 0</td><td>x != 0</td><td>shown</td><td>not shown</td></tr>
+</table>
+<h2>Annotated source</h2>
+<h3>unit.c</h3>
+<pre>
+<code class="ln">1</code>int limit = 10;
+<code class="ln">2</code>
+<code class="ln">3</code>int clamp_step(int value);
+<code class="ln">4</code>
+<code class="ln">5</code><span class="covered" title="">int classify(int a, int b)</span>
+<code class="ln">6</code>{
+<code class="ln">7</code><span class="partial" title="">    if ((a &gt; 0 &amp;&amp; b &gt; 0) || a == limit) {</span>
+<code class="ln">8</code><span class="uncovered" title="">        return 1;</span>
+<code class="ln">9</code>    }
+<code class="ln">10</code><span class="covered" title="">    return 0;</span>
+<code class="ln">11</code>}
+<code class="ln">12</code>
+<code class="ln">13</code><span class="covered" title="">int scale(int x)</span>
+<code class="ln">14</code>{
+<code class="ln">15</code><span class="covered" title="">    int s = clamp_step(x);</span>
+<code class="ln">16</code><span class="covered" title="">    if (s &gt; limit &amp;&amp; x != 0) {</span>
+<code class="ln">17</code><span class="covered" title="">        return s - limit;</span>
+<code class="ln">18</code>    }
+<code class="ln">19</code><span class="covered" title="">    return s;</span>
+<code class="ln">20</code>}
+<code class="ln">21</code>
+</pre>
+</body>
+</html>

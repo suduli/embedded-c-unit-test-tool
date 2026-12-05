@@ -1,0 +1,283 @@
+{
+  "schema_version": "1.7",
+  "capabilities": {
+    "cfg": false
+  },
+  "decision_inventory": {
+    "status": "complete"
+  },
+  "provenance": {
+    "front_end": "libclang 18.1.1",
+    "generated_at": "2026-12-05T00:00:00+00:00",
+    "inputs": [
+      {
+        "digest": "afcf02bc19ab034086a477d92c6c3a191c7c0377b5e32b0e08e897a70894e597",
+        "path": "dep.c"
+      },
+      {
+        "digest": "feb62b0a5e7aa60d14e2e44b3ad986a4f2449f23b798c2a310ed8b44050b78f4",
+        "path": "driver.c"
+      },
+      {
+        "digest": "3edf57cac8fefc2c548f9b751a1a1f8f3d505cdcf4a966ebcb59e7241b747c0c",
+        "path": "unit.c"
+      }
+    ],
+    "tool_version": "0.1.0"
+  },
+  "types": {
+    "type.int": {
+      "kind": "builtin",
+      "name": "int"
+    }
+  },
+  "units": [
+    {
+      "cfg": null,
+      "decisions": [
+        {
+          "column": 9,
+          "conditions": [
+            {
+              "column": 10,
+              "expression": "a > 0",
+              "line": 7
+            },
+            {
+              "column": 19,
+              "expression": "b > 0",
+              "line": 7
+            },
+            {
+              "column": 29,
+              "expression": "a == limit",
+              "line": 7
+            }
+          ],
+          "end_line": 7,
+          "expression": "(a > 0 && b > 0) || a == limit",
+          "function": "classify",
+          "kind": "if",
+          "line": 7,
+          "start_line": 7
+        },
+        {
+          "column": 9,
+          "conditions": [
+            {
+              "column": 9,
+              "expression": "s > limit",
+              "line": 16
+            },
+            {
+              "column": 22,
+              "expression": "x != 0",
+              "line": 16
+            }
+          ],
+          "end_line": 16,
+          "expression": "s > limit && x != 0",
+          "function": "scale",
+          "kind": "if",
+          "line": 16,
+          "start_line": 16
+        }
+      ],
+      "diagnostics": [],
+      "functions": [
+        {
+          "calls": [],
+          "end_line": 11,
+          "globals": [
+            {
+              "access": "r",
+              "name": "limit"
+            }
+          ],
+          "linkage": "external",
+          "location": {
+            "file": "unit.c",
+            "line": 5,
+            "origin": "project"
+          },
+          "name": "classify",
+          "parameters": [
+            {
+              "direction": "in",
+              "name": "a",
+              "type": "ref:type.int"
+            },
+            {
+              "direction": "in",
+              "name": "b",
+              "type": "ref:type.int"
+            }
+          ],
+          "return_type": "ref:type.int",
+          "start_line": 5,
+          "storage_class": "none"
+        },
+        {
+          "calls": [
+            {
+              "callee": "clamp_step",
+              "classification": "external",
+              "line": 15,
+              "via": "direct"
+            }
+          ],
+          "end_line": 20,
+          "globals": [
+            {
+              "access": "r",
+              "name": "limit"
+            }
+          ],
+          "linkage": "external",
+          "location": {
+            "file": "unit.c",
+            "line": 13,
+            "origin": "project"
+          },
+          "name": "scale",
+          "parameters": [
+            {
+              "direction": "in",
+              "name": "x",
+              "type": "ref:type.int"
+            }
+          ],
+          "return_type": "ref:type.int",
+          "start_line": 13,
+          "storage_class": "none"
+        }
+      ],
+      "global_variables": [
+        {
+          "has_initializer": true,
+          "location": {
+            "file": "unit.c",
+            "line": 1,
+            "origin": "project"
+          },
+          "name": "limit",
+          "storage_class": "none",
+          "type": "ref:type.int"
+        }
+      ],
+      "path": "unit.c",
+      "status": "parsed",
+      "unsupported_constructs": []
+    },
+    {
+      "cfg": null,
+      "decisions": [
+        {
+          "column": 9,
+          "conditions": [
+            {
+              "column": 9,
+              "expression": "value > 100",
+              "line": 3
+            }
+          ],
+          "end_line": 3,
+          "expression": "value > 100",
+          "function": "clamp_step",
+          "kind": "if",
+          "line": 3,
+          "start_line": 3
+        },
+        {
+          "column": 9,
+          "conditions": [
+            {
+              "column": 9,
+              "expression": "value < 0",
+              "line": 6
+            }
+          ],
+          "end_line": 6,
+          "expression": "value < 0",
+          "function": "clamp_step",
+          "kind": "if",
+          "line": 6,
+          "start_line": 6
+        }
+      ],
+      "diagnostics": [],
+      "functions": [
+        {
+          "calls": [],
+          "end_line": 10,
+          "globals": [],
+          "linkage": "external",
+          "location": {
+            "file": "dep.c",
+            "line": 1,
+            "origin": "project"
+          },
+          "name": "clamp_step",
+          "parameters": [
+            {
+              "direction": "in",
+              "name": "value",
+              "type": "ref:type.int"
+            }
+          ],
+          "return_type": "ref:type.int",
+          "start_line": 1,
+          "storage_class": "none"
+        }
+      ],
+      "path": "dep.c",
+      "status": "parsed",
+      "unsupported_constructs": []
+    },
+    {
+      "cfg": null,
+      "decisions": [],
+      "diagnostics": [],
+      "functions": [
+        {
+          "calls": [
+            {
+              "callee": "classify",
+              "classification": "external",
+              "line": 11,
+              "via": "direct"
+            },
+            {
+              "callee": "scale",
+              "classification": "external",
+              "line": 12,
+              "via": "direct"
+            },
+            {
+              "callee": "scale",
+              "classification": "external",
+              "line": 13,
+              "via": "direct"
+            }
+          ],
+          "end_line": 16,
+          "globals": [],
+          "linkage": "external",
+          "location": {
+            "file": "driver.c",
+            "line": 4,
+            "origin": "project"
+          },
+          "name": "main",
+          "parameters": [],
+          "return_type": "ref:type.int",
+          "start_line": 4,
+          "storage_class": "none"
+        }
+      ],
+      "path": "driver.c",
+      "status": "parsed",
+      "unsupported_constructs": []
+    }
+  ]
+}

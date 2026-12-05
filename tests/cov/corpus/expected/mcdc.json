@@ -23,7 +23,7 @@
           "expression": "b",
           "seen_true": true,
           "seen_false": false,
-          "why": "t: (1,1) decides 1 vs (1,0) deciding 0; f: (1,0) is never called and (0,1) short-circuits before b, so a false witness does not exist in the calls made"
+          "why": "t: GCC credits this at (1,1); the flip witness (1,0) is not among the calls made, so the credit rests on GCC's attribution rather than on a call pair (see SECOND_PASS_B); f: (1,0) is never called and (0,1) short-circuits before b, so a false witness does not exist in the calls made"
         }
       ]
     },
@@ -39,7 +39,7 @@
           "expression": "a",
           "seen_true": true,
           "seen_false": true,
-          "why": "t: (1,0,1) decides 1 vs (0,0,1) deciding 0; f: (0,0,0) decides 0 vs (1,0,0) deciding 1"
+          "why": "t: (1,0,1) decides 1 vs (0,0,1) deciding 0 (full-matrix witness; (0,0,1) is not among the calls made); f: (0,1,0) decides 0 vs (1,1,0) deciding 1 (full-matrix witness; neither vector is among the calls made). The earlier f witness was wrong: (1,0,0) gives 0, not 1"
         },
         {
           "index": 1,
@@ -76,7 +76,7 @@
           "expression": "b",
           "seen_true": true,
           "seen_false": false,
-          "why": "t: masking credit in (1,1) - flipping b flips arm 1 (a && b) from true to false while the decision outcome stays 1 because arm 2 (a && !b) then reads true; f: b=false never decides and is never evaluated (arm 2 short-circuits). See divergent.c for why unique-cause MC/DC would reject this credit"
+          "why": "t: GCC credits this at (1,1) per node, not as an outcome-deciding witness: flipping b there turns arm 1 (a && b) false, and in the hypothetical (1,0) arm 2 (a && !b) would read true, so the decision outcome stays 1; f: no call has b=0, so b=false never decides, and arm 1 short-circuits the || in the only call so arm 2 is never reached. See divergent.c for why unique-cause MC/DC would reject this credit"
         },
         {
           "index": 2,
