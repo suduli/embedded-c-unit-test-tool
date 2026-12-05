@@ -190,6 +190,9 @@ def _resolve_type(ref: str, types: Mapping[str, TypeModel]) -> str | None:
     if type_model.kind in ("pointer", "array"):
         # Pointers and arrays have no name of their own: spell the chain.
         return spell_type(ref, types)
+    if type_model.kind in ("struct", "union", "enum") and type_model.name:
+        # A tag is only a valid C type with its keyword: ``enum color``.
+        return spell_type(ref, types)
     spelling = type_model.name or type_model.underlying_type
     if not spelling:
         return None

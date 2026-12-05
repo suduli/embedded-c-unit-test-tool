@@ -262,3 +262,56 @@ Not checked: the static-exposed harness comment still spells parameters with
 the old resolver (comment text only, never compiled); function-pointer
 parameters are not supported by the harness, so a unit with one gets no
 harness (the refusal names it).
+
+## Addendum — 2026-12-05 overnight lane A, item A4 (bool, enum and floating UUT results)
+
+`UutCall` now compares three more result types. Integer results keep their
+exact text (pinned by `tests/gen/test_uut_calls.py`).
+
+- `_Bool`: compared as `long` (0/1); the actual value prints through
+  `snprintf("%ld")`.
+- `enum <tag>`: compared as `long`; printed signed, so a negative enumerator is
+  faithful (the integer path's unsigned token would wrap it).
+- `float` / `double`: compared within an **explicit** `tolerance` (a numeric C
+  literal). `|result - expected| <= tolerance`; exact equality is never the
+  default; a NaN result fails. The actual value prints with `%.17g`.
+- A float result with no tolerance is refused (`float_tolerance_required`); a
+  tolerance on an integer, bool or enum result is refused
+  (`tolerance_not_applicable`); a tolerance without an expectation is refused.
+- `long double`, pointers, aggregates and unresolved typedefs stay refused by
+  name (`unsupported_uut_result_type`).
+- The harness spells a named enum, struct or union with its keyword (`enum
+  level`); before, the bare tag was emitted, which is not a C type.
+
+Protocol check: `FAILURE` tokens travel through `ectt_write_token`, which
+replaces whitespace with `_`, and the printed values contain no whitespace.
+The protocol is unchanged.
+
+Evidence (`gcc:14`, GCC 14.4.0, `--pull never`, `--network none`, a fresh
+scratch directory as the only mount). The UUT `_Bool uut_is_even(int)`,
+`enum level uut_level(int)` (`LEVEL_LOW = -1`), `double uut_half(double)`,
+`float uut_scale(float)` and the harness with one pass and one fail case each
+were compiled with `-std=c99 -Wall -Wextra -Werror -I/w`, linked with a `main`
+that calls `ectt_run_generated_cases`, and run:
+
+    RESULT bool.pass pass
+    FAILURE bool.fail result 1 0 ectt-generated 1
+    RESULT bool.fail fail
+    RESULT enum.pass pass
+    FAILURE enum.fail result -1 1 ectt-generated 1
+    RESULT enum.fail fail
+    RESULT double.pass pass
+    FAILURE double.fail result 2.0 1.5 ectt-generated 1
+    RESULT double.fail fail
+    RESULT float.pass pass
+    FAILURE float.fail result 9.0 1.5 ectt-generated 1
+    RESULT float.fail fail
+
+Tests: `tests/gen/test_uut_results.py` (17 tests: golden text per kind, tolerance
+refusals, non-applicable tolerance, unsupported types by name, the quote guard,
+the unchanged integer path, and the enum keyword in the harness).
+
+Not checked: `snprintf` needs `<stdio.h>`; the result protocol includes it unless
+the user defines `ECTT_STREAM_WRITE`, in which case the case section needs the
+include from the user. `long double` results remain refused (see
+`SECOND_PASS_A.md`).
