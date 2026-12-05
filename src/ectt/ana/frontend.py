@@ -390,8 +390,12 @@ class ClangFrontend:
         language_standard: str | None = None,
         unsaved_files: Sequence[tuple[str, str | bytes]] | None = None,
         options: int | None = None,
+        system_include_dirs: Sequence[str] | None = None,
     ) -> ParsedTranslationUnit:
         """Parse a translation unit with exact compiler flags using libclang.
+
+        system_include_dirs are passed as -isystem so compiler builtin headers
+        (<stdint.h>, <stdbool.h>, <stddef.h>) resolve; see ectt.ana.sysincludes.
 
         Accepts either a normalized TranslationUnit (from ectt.ing.model) or explicit
         source path and arguments.
@@ -452,6 +456,8 @@ class ClangFrontend:
             working_dir=working_dir,
             language_standard=lang_std,
         )
+        for sys_dir in system_include_dirs or ():
+            clean_args.extend(["-isystem", str(sys_dir)])
 
         # 4. Invoke libclang Index.parse()
         try:
@@ -637,6 +643,7 @@ def parse(
     unsaved_files: Sequence[tuple[str, str | bytes]] | None = None,
     options: int | None = None,
     frontend: ClangFrontend | None = None,
+    system_include_dirs: Sequence[str] | None = None,
 ) -> ParsedTranslationUnit:
     """Parse a translation unit with exact compiler flags using libclang.
 
@@ -650,4 +657,5 @@ def parse(
         language_standard=language_standard,
         unsaved_files=unsaved_files,
         options=options,
+        system_include_dirs=system_include_dirs,
     )

@@ -23,6 +23,7 @@ __all__ = [
     "FrontendParseError",
     "ExtractionError",
     "ExtractionRefusedError",
+    "SystemIncludeProbeError",
     "AnalysisModelError",
     "SchemaVersionError",
     "MissingSchemaVersionError",
@@ -204,6 +205,19 @@ class ExtractionRefusedError(ExtractionError):
         message: str,
         *,
         reason: str = "extraction_refused_failed_unit",
+        path: Path | str | None = None,
+    ) -> None:
+        super().__init__(message, reason=reason, path=path)
+
+
+class SystemIncludeProbeError(AnalysisError):
+    """Raised when the configured compiler's system include directories cannot be determined."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str = "system_include_probe_failed",
         path: Path | str | None = None,
     ) -> None:
         super().__init__(message, reason=reason, path=path)
