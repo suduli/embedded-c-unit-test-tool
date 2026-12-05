@@ -213,3 +213,52 @@ The captured stream is committed as a fixture
 directory's README); the test suite reads it with the real host reader
 (`ectt.exh.runner._parse_result_stream`) and asserts the pass, the fail and
 the failure record — the suite needs no Docker.
+
+## Addendum — 2026-12-05 overnight lane A, item A2 (pointer and function-pointer parameters)
+
+Before: a pointer-typed parameter (`int *v`, `char **argv`, `const char *s`) and
+an array parameter (`int a[]`) rendered `ectt:unresolved-type(ref:type.…)`.
+The harness's own spelling looked only at named entries, and a pointer or
+array entry has no name. The parameter type was therefore not expressible.
+
+After (`ectt.gen.harness`):
+
+- `_resolve_type` spells pointer and array entries through the type graph
+  (`spell_type`, the same function the global exposure uses). Pointer chains
+  and const pointees are spelled, e.g. `char * *`, `const char *`.
+- An array parameter decays to a pointer to its element (`int *a`), as C adjusts
+  the parameter type.
+- A raw function-pointer parameter (`int (*cb)(int)`, `int (**pp)(int)`, an array
+  of them) and a raw function-pointer return type are **refused by name**:
+  `GenError` with reason `unspellable_function_pointer`, naming the parameter
+  and the function. The `type name` form cannot express them. A typedef of a
+  function pointer is spelled by its name and is not refused.
+- An unrecorded element type still renders the unresolved marker. It is not
+  guessed.
+
+No schema change was needed: the 1.7 model already records pointer targets,
+array elements and function-pointer signatures.
+
+Evidence, real extraction and real compile:
+
+- A scratch unit with `int *`, `struct point *`, `const char *`, `char **`,
+  `int a[]`, `int *const`, `struct point *` return, and a typedef'd function
+  pointer was analysed by `ectt.ana` (host libclang). The generated harness
+  declares `int * v`, `struct point * pt`, `const char * s`, `char * * argv`,
+  `int * a`, `int * const q`, `cmp_fn f`, `struct point * r_ptr(void)`.
+- The UUT and the generated harness compiled in `gcc:14` (GCC 14.4.0, `--pull
+  never`, `--network none`, the scratch directory as the only mount) with
+  `gcc -std=c99 -Wall -Wextra -Werror -c`. Both translation units: no diagnostic.
+- The scratch unit with a raw function-pointer parameter is refused by name,
+  not emitted.
+
+Tests: `tests/gen/test_pointer_spelling.py` (10 tests: pointer to base and
+struct, const forms, pointer to pointer, array parameter, typedef'd function
+pointer, three refusal cases, unknown-element marker, and a real-extraction
+test). The compile check above is a manual check, not part of the test
+suite; the test suite needs no Docker.
+
+Not checked: the static-exposed harness comment still spells parameters with
+the old resolver (comment text only, never compiled); function-pointer
+parameters are not supported by the harness, so a unit with one gets no
+harness (the refusal names it).
