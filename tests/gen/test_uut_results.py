@@ -158,3 +158,31 @@ def test_the_harness_spells_an_enum_return_with_its_keyword() -> None:
     harness = HarnessGenerator(_model_with_enum_and_struct(), uut_path="uut.c", cases=cases).generate()
     assert "/* exposes: enum level uut_level(void) */" in harness.source
     assert "enum level ectt_uut_result = uut_level(void);" in harness.source
+
+
+def test_a_backslash_in_the_expected_value_is_refused() -> None:
+    """verifies: TOOL-HAR-010 - a backslash would escape the generated string literal."""
+    with pytest.raises(GenError) as refused:
+        render_uut_call_lines(UutCall("uut_f", (), "0\\1", tolerance="1"), _sig("double"))
+    assert refused.value.reason == "unsafe_uut_expected"
+
+
+def test_the_float_compare_takes_the_absolute_difference() -> None:
+    """verifies: TOOL-HAR-010 - a result below the expectation is compared by magnitude, not sign."""
+    lines = render_uut_call_lines(
+        UutCall("uut_f", (), "0.5", tolerance="1e-6"), _sig("double"), case_id="uut.float"
+    )
+    assert lines == (
+        "double ectt_uut_result = uut_f(void);",
+        "{",
+        "    double ectt_delta = (double)ectt_uut_result - (double)(0.5);",
+        "    if (ectt_delta < 0) {",
+        "        ectt_delta = -ectt_delta;",
+        "    }",
+        "    if (!(ectt_delta <= (double)(1e-6))) {",
+        "        char ectt_actual[40];",
+        '        snprintf(ectt_actual, sizeof ectt_actual, "%.17g", (double)ectt_uut_result);',
+        '        ectt_fail("result", "0.5", ectt_actual, "ectt-generated", 1u);',
+        "    }",
+        "}",
+    )

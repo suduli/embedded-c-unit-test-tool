@@ -123,3 +123,35 @@ def test_frontend_resolves_standard_header_only_with_system_dirs(tmp_path: Path)
         system_include_dirs=[str(inc)],
     )
     assert with_dirs.status == "parsed"
+
+
+def test_an_ignored_line_inside_the_list_is_skipped() -> None:
+    """verifies: TOOL-PAR-010 - a 'ignoring nonexistent directory' line is not a directory."""
+    text = (
+        "#include <...> search starts here:\n"
+        " /first\n"
+        'ignoring nonexistent directory "/missing"\n'
+        " /second\n"
+        "End of search list.\n"
+    )
+    assert parse_include_search_list(text) == ("/first", "/second")
+
+
+def test_system_dirs_are_system_headers_so_their_warnings_are_suppressed(tmp_path: Path) -> None:
+    """verifies: TOOL-PAR-010 - -isystem, not -I: a warning inside the header stays quiet."""
+    inc = tmp_path / "sysinc"
+    inc.mkdir()
+    (inc / "quiet.h").write_text(
+        "static int quiet_unused(void) { return 0; }\n#define QUIET_VAL 3\n", encoding="utf-8"
+    )
+    src = tmp_path / "unit.c"
+    src.write_text("#include <quiet.h>\nint f(void) { return QUIET_VAL; }\n", encoding="utf-8")
+    fe = ClangFrontend()
+    args = ["-std=c99", "-Wunused-function"]
+
+    as_system = fe.parse(src, args=args, working_directory=str(tmp_path), system_include_dirs=[str(inc)])
+    assert as_system.status == "parsed"
+    assert not any("unused function" in d.message for d in as_system.diagnostics)
+
+    as_user = fe.parse(src, args=[*args, "-I", str(inc)], working_directory=str(tmp_path))
+    assert any("unused function" in d.message for d in as_user.diagnostics)

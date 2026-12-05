@@ -193,3 +193,37 @@ def test_real_extraction_spells_pointer_parameters(tmp_path: Path) -> None:
     assert "char * * argv" in text["p_ptrptr"]
     assert "int * a" in text["p_array"]
     assert UNRESOLVED_TYPE_MARKER not in "".join(text.values())
+
+
+def test_a_two_dimensional_array_parameter_is_the_marker_not_a_guess() -> None:
+    """verifies: TOOL-HAR-040 - ``int a[][3]`` decays to ``int (*)[3]``, which is not spelled."""
+    types = dict(TYPES)
+    types["type.array.3.int"] = TypeModel(kind="array", element_type="ref:type.int", size=3)
+    types["type.array.incomplete.array.3.int"] = TypeModel(
+        kind="array", element_type="ref:type.array.3.int", size=None
+    )
+    unit = AnalysisUnit(
+        path="uut.c",
+        status="parsed",
+        functions=(
+            _function(
+                "p_2d", "ref:type.int", ParameterModel(name="a", type="ref:type.array.incomplete.array.3.int")
+            ),
+        ),
+    )
+    model = AnalysisModel(
+        provenance=ProvenanceModel("0.1.0", "fixture", "fixture"),
+        units=(unit,),
+        types=types,
+    )
+    text = _spelled_parameters(model)["p_2d"]
+    assert f"{UNRESOLVED_TYPE_MARKER}(ref:type.array.incomplete.array.3.int) a" in text
+
+
+def test_a_function_returning_a_raw_function_pointer_is_refused() -> None:
+    """verifies: TOOL-HAR-040 - a raw function-pointer return type is refused by name too."""
+    model = _model(_function("p_ret_fn", "ref:type.fn_raw"))
+    with pytest.raises(GenError) as info:
+        HarnessGenerator(model, uut_path="uut.c").generate()
+    assert info.value.reason == "unspellable_function_pointer"
+    assert "p_ret_fn" in str(info.value)

@@ -178,3 +178,49 @@ def test_missing_required_argument_is_a_usage_error(model_path: Path, tmp_path: 
     """verifies: TOOL-CIC-030 - a missing --output exits with the usage code."""
     code, _, _ = _run(["generate-harness", "--analysis", str(model_path), "--unit", "uut.c"])
     assert code == EXIT_USAGE
+
+
+def test_headers_are_included_by_the_stub_file(model_path: Path, tmp_path: Path) -> None:
+    """verifies: TOOL-STB-020 - --headers names the user header the stubbed types come from."""
+    out_root = tmp_path / "out"
+    code, _, _ = _run(_args(model_path, out_root, "--stubs", STUB_SPEC, "--headers", '["types.h"]'))
+    assert code == EXIT_SUCCESS
+    assert '#include "types.h"' in (out_root / "uut" / "stubs.c").read_text(encoding="utf-8")
+
+
+def test_a_stub_parameter_pair_must_have_exactly_two_strings(model_path: Path, tmp_path: Path) -> None:
+    """verifies: TOOL-CIC-030 - [type, name, extra] is malformed, not silently accepted."""
+    spec = json.dumps([{"name": "ext_fn", "return_type": "int", "parameters": [["int", "x", "extra"]]}])
+    code, _, stderr = _run(_args(model_path, tmp_path / "out", "--stubs", spec))
+    assert code == EXIT_TOOL_ERROR
+    assert "invalid_stub_spec" in stderr
+
+
+def test_the_summary_is_one_deterministic_json_document(model_path: Path, tmp_path: Path) -> None:
+    """verifies: TOOL-CIC-030 - the summary keys are sorted, so output is byte-stable."""
+    code, stdout, _ = _run(_args(model_path, tmp_path / "out", "--stubs", STUB_SPEC))
+    assert code == EXIT_SUCCESS
+    assert stdout == json.dumps(json.loads(stdout), sort_keys=True, indent=1) + "\n"
+
+
+def test_an_external_callee_without_a_signature_is_reported_unstubbed(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-010 - an external with no supplied signature is listed, never guessed."""
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
+    (src_dir / "uut.c").write_text(
+        "int ext_a(int x);\nint ext_b(int x);\nint uut_sum(int a) { return ext_a(a) + ext_b(a); }\n",
+        encoding="utf-8",
+    )
+    fe = ClangFrontend()
+    tu = fe.parse(src_dir / "uut.c", args=["-std=c99"], working_directory=src_dir)
+    unit = extract_interfaces(tu, working_directory=src_dir)
+    model = assemble_analysis_model([unit], clock=FixedClock("2026-12-05T00:00:00Z"), source_root=src_dir)
+    model_file = tmp_path / "analysis" / "model.json"
+    model_file.parent.mkdir()
+    model_file.write_text(json.dumps(model.to_dict()), encoding="utf-8")
+    spec = json.dumps([{"name": "ext_a", "return_type": "int", "parameters": [["int", "x"]]}])
+    code, stdout, _ = _run(_args(model_file, tmp_path / "out", "--stubs", spec))
+    assert code == EXIT_SUCCESS
+    summary = json.loads(stdout)
+    assert summary["stubbed"] == ["ext_a"]
+    assert summary["unstubbed"] == ["ext_b"]
