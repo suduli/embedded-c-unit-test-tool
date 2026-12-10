@@ -192,6 +192,18 @@ _COVERAGE_RUN_ARGUMENTS = (
     ),
 )
 
+_GENERATE_HARNESS_ARGUMENTS = (
+    Argument("--analysis", required=True, help="path to the analysis model JSON"),
+    Argument("--unit", required=True, help="the unit's path as the analysis model records it"),
+    Argument("--output", required=True, help="output root directory (confined, marked, regenerable)"),
+    Argument(
+        "--stubs",
+        help='JSON list of {"name", "return_type", "parameters": [[type, name], ...]} '
+        "for external direct callees of the unit",
+    ),
+    Argument("--headers", help="JSON list of user headers that declare the stubbed types"),
+)
+
 
 def default_catalogue() -> Catalogue:
     """Build the catalogue with the protocol-level operations of SDD-002 §9.2.
@@ -257,6 +269,14 @@ def default_catalogue() -> Catalogue:
             summary="plan and measure MC/DC-aware coverage for one unit",
             cli_equivalent="ectt coverage-run",
             arguments=_COVERAGE_RUN_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="generate-harness",
+            summary="write a unit's harness and external stubs into an output root",
+            cli_equivalent="ectt generate-harness",
+            arguments=_GENERATE_HARNESS_ARGUMENTS,
         )
     )
     return catalogue

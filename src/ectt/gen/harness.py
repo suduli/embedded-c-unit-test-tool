@@ -41,6 +41,8 @@ from ectt.gen.globals import (
     apply_top_level_qualifiers,
     render_global_exposure_block,
     resolve_global_exposures,
+    spell_type,
+    spell_type_parts,
 )
 from ectt.gen.protocol import RESULT_PROTOCOL_BLOCK, SETUP_TEARDOWN_BLOCK
 from ectt.gen.stubs import FunctionSignature
@@ -117,14 +119,47 @@ def _header_for(unit_path: str) -> str:
     return unit_path
 
 
-def _parameter_spelling(parameter: ParameterModel, types: dict[str, TypeModel]) -> tuple[str, str]:
+_UNSPELLABLE_FUNCTION_POINTER: Final[str] = "unspellable_function_pointer"
+
+
+def _refers_to_raw_function_pointer(ref: str, types: Mapping[str, TypeModel]) -> bool:
+    """Whether a reference is, or points or decays to, an unnamed function pointer.
+
+    The ``type name`` parameter form cannot spell ``int (*)(int)``; a typedef
+    of the same type spells by name and is not refused.
+    """
+    model = types.get(ref.removeprefix("ref:"))
+    if model is None:
+        return False
+    if model.kind == "function_pointer":
+        return True
+    if model.kind == "pointer" and model.target is not None:
+        return _refers_to_raw_function_pointer(model.target, types)
+    if model.kind == "array" and model.element_type is not None:
+        return _refers_to_raw_function_pointer(model.element_type, types)
+    return False
+
+
+def _parameter_spelling(
+    function_name: str,
+    parameter: ParameterModel,
+    types: Mapping[str, TypeModel],
+) -> tuple[str, str]:
     """The spelled parameter type and name for an exposed signature.
 
     Schema 1.7: the parameter's declared top-level qualifiers are applied to
     the resolved spelling (``const int``, ``int * const``); an unresolvable
     type keeps the unresolved marker — qualifiers are never guessed onto it.
+    A raw function-pointer parameter is refused by name, not spelled wrong.
     """
-    spelling = _resolve_type(parameter.type, types)
+    if _refers_to_raw_function_pointer(parameter.type, types):
+        raise GenError(
+            f"parameter '{parameter.name}' of '{function_name}' has a raw "
+            "function-pointer type that the 'type name' form cannot spell; "
+            "declare it through a typedef",
+            reason=_UNSPELLABLE_FUNCTION_POINTER,
+        )
+    spelling = _resolve_parameter_type(parameter.type, types)
     if spelling is None:
         return f"{UNRESOLVED_TYPE_MARKER}({parameter.type})", parameter.name
     return (
@@ -133,7 +168,18 @@ def _parameter_spelling(parameter: ParameterModel, types: dict[str, TypeModel]) 
     )
 
 
-def _resolve_type(ref: str, types: dict[str, TypeModel]) -> str | None:
+def _resolve_parameter_type(ref: str, types: Mapping[str, TypeModel]) -> str | None:
+    """Spell a parameter type. An array parameter decays to a pointer to its element."""
+    model = types.get(ref.removeprefix("ref:"))
+    if model is not None and model.kind == "array" and model.element_type is not None:
+        element = spell_type_parts(model.element_type, types)
+        if element is None or element[1]:
+            return None
+        return f"{element[0]} *"
+    return _resolve_type(ref, types)
+
+
+def _resolve_type(ref: str, types: Mapping[str, TypeModel]) -> str | None:
     """Resolve a ``ref:type.<id>`` model reference to a C spelling."""
     if not ref.startswith("ref:"):
         return None
@@ -141,6 +187,12 @@ def _resolve_type(ref: str, types: dict[str, TypeModel]) -> str | None:
     type_model = types.get(key)
     if type_model is None:
         return None
+    if type_model.kind in ("pointer", "array"):
+        # Pointers and arrays have no name of their own: spell the chain.
+        return spell_type(ref, types)
+    if type_model.kind in ("struct", "union", "enum") and type_model.name:
+        # A tag is only a valid C type with its keyword: ``enum color``.
+        return spell_type(ref, types)
     spelling = type_model.name or type_model.underlying_type
     if not spelling:
         return None
@@ -232,9 +284,15 @@ class HarnessGenerator:
             if function.storage_class == "static" or function.linkage == "internal":
                 continue
             parameters = tuple(
-                _parameter_spelling(parameter, self._model.types)
+                _parameter_spelling(function.name, parameter, self._model.types)
                 for parameter in function.parameters
             )
+            if _refers_to_raw_function_pointer(function.return_type, self._model.types):
+                raise GenError(
+                    f"function '{function.name}' returns a raw function-pointer type "
+                    "that the 'type name' form cannot spell; declare it through a typedef",
+                    reason=_UNSPELLABLE_FUNCTION_POINTER,
+                )
             return_type = _resolve_type(
                 function.return_type, self._model.types
             ) or f"{UNRESOLVED_TYPE_MARKER}({function.return_type})"
