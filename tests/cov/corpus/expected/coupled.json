@@ -16,7 +16,7 @@
           "expression": "a",
           "seen_true": true,
           "seen_false": false,
-          "why": "t: (1,1,0) decides 1 vs (0,1,0) deciding 0; f: not shown - in (0,1,1) arm 1 (a && b) reads false only because a is false, but arm 2 (b && c) was evaluated TRUE, so the || masks arm 1's whole value: a's falsity decides nothing (corrected 2026-11-29; the old value credited this outcome at arm level)"
+          "why": "t: (1,1,0) decides 1 vs (0,1,0) deciding 0; f: not shown by the calls made - in (0,1,1) arm 1 (a && b) reads false only because a is false, but arm 2 (b && c) is TRUE, so the || masks arm 1 there. The full-matrix pair (1,1,0) against (0,1,0) would show a=0 deciding, but (0,1,0) is not called (see SECOND_PASS_B) (corrected 2026-11-29; the old value credited this outcome at arm level)"
         },
         {
           "index": 1,
@@ -37,7 +37,7 @@
           "expression": "c",
           "seen_true": true,
           "seen_false": false,
-          "why": "t: (0,1,1) decides 1 vs (0,1,0) deciding 0; f: c=false never decides - in (1,1,0) it is masked (not evaluated), in (1,0,1) b already fixes arm 2 at 0, and in (0,1,1) flipping c does not flip the outcome"
+          "why": "t: (0,1,1) decides 1 vs (0,1,0) deciding 0; f: c=false is not shown by the calls made - in (1,1,0) it is masked (arm 1 is true, so arm 2 is not evaluated), in (1,0,1) b already fixes arm 2 at 0. The pair that would show it, (0,1,0) against (0,1,1), needs (0,1,0), which is not called (see SECOND_PASS_B). The earlier claim that flipping c in (0,1,1) leaves the outcome unchanged was wrong: (0,1,0) gives 0"
         }
       ]
     }

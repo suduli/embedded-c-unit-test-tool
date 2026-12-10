@@ -85,6 +85,9 @@ class UutCall:
     function: str
     argument_expressions: tuple[str, ...] = ()
     expected_result: str | None = None
+    #: Floating results only: the absolute tolerance, a numeric C literal.
+    #: Required for a float/double comparison; refused for any other type.
+    tolerance: str | None = None
 
 
 @dataclass(frozen=True)
@@ -125,6 +128,32 @@ class CaseSections:
 #: renderer belongs to the data-case compare model, not here.
 _INT_RESULT_TYPES = ("int", "long", "long int", "unsigned", "unsigned int", "unsigned long")
 
+_FLOAT_RESULT_TYPES = ("float", "double")
+
+_ENUM_RESULT = re.compile(r"^enum [A-Za-z_]\w*$")
+
+_NUMERIC_LITERAL = re.compile(r"^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
+
+
+def _result_kind(return_type: str) -> str | None:
+    """Classify a spelled return type for the comparison, or None when refused.
+
+    integer scalars ride the unsigned number token (unchanged); ``_Bool`` and
+    enum results compare as ``long`` and print signed; ``float``/``double``
+    compare within a tolerance. Anything else (``long double``, pointers,
+    aggregates, typedef names the harness could not resolve) is refused.
+    """
+    spelled = return_type.strip()
+    if spelled in _INT_RESULT_TYPES:
+        return "integer"
+    if spelled == "_Bool":
+        return "bool"
+    if _ENUM_RESULT.match(spelled):
+        return "enum"
+    if spelled in _FLOAT_RESULT_TYPES:
+        return "float"
+    return None
+
 
 def render_uut_call_lines(
     call: UutCall,
@@ -135,11 +164,16 @@ def render_uut_call_lines(
     """The C lines that call the unit under test and compare its result.
 
     ``signature`` is the spelled UUT signature (the harness resolves it from
-    the model). Scalar scope: the result rides ``ectt_number_token``, so the
-    return must be an integer scalar and the arguments integer expressions;
-    anything else is refused by name. A failed comparison is reported through
-    ``ectt_fail`` with the expected and the actual value, so it reaches the
-    host runner as a FAILURE record.
+    the model). The arguments are C expressions bound in order. The result
+    kinds and their comparison are ``_result_kind``'s: integer scalars ride the
+    unsigned number token (unchanged); ``_Bool`` and enum results compare as
+    ``long`` and print signed through ``snprintf``; ``float``/``double``
+    compare within ``tolerance`` (exact equality is never the default; NaN
+    fails). Anything else is refused by name. A failed comparison is reported
+    through ``ectt_fail`` with the expected and the actual value, so it
+    reaches the host runner as a FAILURE record. ``snprintf`` needs
+    ``<stdio.h>``, which the result protocol includes unless the
+    ``ECTT_STREAM_WRITE`` transport is user-defined.
     """
     for argument in call.argument_expressions:
         if not isinstance(argument, str) or not argument.strip():
@@ -161,22 +195,82 @@ def render_uut_call_lines(
             f"case '{case_id}': the expected result for '{call.function}' is empty",
             reason="invalid_uut_expected",
         )
-    if call.expected_result is not None and signature.return_type.strip() not in _INT_RESULT_TYPES:
-        raise GenError(
-            f"case '{case_id}': the UUT call for '{call.function}' returns "
-            f"'{signature.return_type}'; only integer scalars can be compared here",
-            reason="unsupported_uut_result_type",
-        )
     arguments = ", ".join(call.argument_expressions)
     call_line = f"{signature.return_type} ectt_uut_result = {call.function}({arguments or 'void'});"
     if call.expected_result is None:
+        if call.tolerance is not None:
+            raise GenError(
+                f"case '{case_id}': a tolerance is given for '{call.function}' without an expected result",
+                reason="tolerance_without_expected",
+            )
         return (call_line,)
+
+    kind = _result_kind(signature.return_type)
+    if kind is None:
+        raise GenError(
+            f"case '{case_id}': the UUT call for '{call.function}' returns "
+            f"'{signature.return_type}'; only integer, _Bool, enum and float/double "
+            "results can be compared here",
+            reason="unsupported_uut_result_type",
+        )
+    if kind != "float" and call.tolerance is not None:
+        raise GenError(
+            f"case '{case_id}': a tolerance applies only to float/double results, "
+            f"not to '{signature.return_type}'",
+            reason="tolerance_not_applicable",
+        )
+    expected = call.expected_result
+    if kind == "integer":
+        return (
+            call_line,
+            f"if (!((long)ectt_uut_result == (long)({expected}))) {{",
+            f'    ectt_fail("result", "{expected}", '
+            f"ectt_number_token((unsigned long)ectt_uut_result), "
+            f'"{GENERATED_FILE_TOKEN}", 1u);',
+            "}",
+        )
+    if '"' in expected or "\\" in expected:
+        raise GenError(
+            f"case '{case_id}': the expected result for '{call.function}' contains a quote or "
+            "backslash, which cannot travel into the generated string literal",
+            reason="unsafe_uut_expected",
+        )
+    if kind in ("bool", "enum"):
+        return (
+            call_line,
+            "{",
+            "    long ectt_actual_value = (long)ectt_uut_result;",
+            f"    if (!(ectt_actual_value == (long)({expected}))) {{",
+            "        char ectt_actual[24];",
+            '        snprintf(ectt_actual, sizeof ectt_actual, "%ld", ectt_actual_value);',
+            f'        ectt_fail("result", "{expected}", ectt_actual, "{GENERATED_FILE_TOKEN}", 1u);',
+            "    }",
+            "}",
+        )
+    # float / double: explicit tolerance, never exact equality by default.
+    if call.tolerance is None:
+        raise GenError(
+            f"case '{case_id}': a float/double result of '{call.function}' needs an explicit "
+            "tolerance (exact equality is never the default)",
+            reason="float_tolerance_required",
+        )
+    if not _NUMERIC_LITERAL.match(call.tolerance):
+        raise GenError(
+            f"case '{case_id}': tolerance {call.tolerance!r} is not a numeric literal",
+            reason="invalid_uut_tolerance",
+        )
     return (
         call_line,
-        f"if (!((long)ectt_uut_result == (long)({call.expected_result}))) {{",
-        f'    ectt_fail("result", "{call.expected_result}", '
-        f"ectt_number_token((unsigned long)ectt_uut_result), "
-        f'"{GENERATED_FILE_TOKEN}", 1u);',
+        "{",
+        f"    double ectt_delta = (double)ectt_uut_result - (double)({expected});",
+        "    if (ectt_delta < 0) {",
+        "        ectt_delta = -ectt_delta;",
+        "    }",
+        f"    if (!(ectt_delta <= (double)({call.tolerance}))) {{",
+        "        char ectt_actual[40];",
+        '        snprintf(ectt_actual, sizeof ectt_actual, "%.17g", (double)ectt_uut_result);',
+        f'        ectt_fail("result", "{expected}", ectt_actual, "{GENERATED_FILE_TOKEN}", 1u);',
+        "    }",
         "}",
     )
 
