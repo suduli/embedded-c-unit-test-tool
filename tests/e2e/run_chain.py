@@ -57,7 +57,7 @@ def build_analysis(out: Path) -> Path:
     with tempfile.TemporaryDirectory() as scratch:
         persist.write_analysis_model(OutputRoot(Path(scratch), source_roots=[SAMPLE]), "analysis.json", model)
         text = (Path(scratch) / "analysis.json").read_text(encoding="utf-8")
-    (out / "analysis.json").write_text(text, encoding="utf-8")
+    (out / "analysis.json").write_text(text, encoding="utf-8", newline="\n")
     return out / "analysis.json"
 
 
@@ -136,13 +136,13 @@ def main(argv: list[str] | None = None) -> int:
 
     merged = merge_run_coverage([documents["A"], documents["B"]])
     merged_path = out / "merged.gcov.json"
-    merged_path.write_text(json.dumps(merged.document.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    merged_path.write_text(json.dumps(merged.document.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     code, stdout, stderr = measure(analysis, merged_path, out / "merged_unit.html")
     if code != 0:
         raise SystemExit(f"coverage-run failed for the merged run: {stderr.strip()}")
     summary["merged"] = run_summary(stdout)
 
-    (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
 
