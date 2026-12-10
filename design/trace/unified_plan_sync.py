@@ -24,7 +24,7 @@ HTML = ROOT / "EXEC-PLAN-001-tracker.html"
 MD = ROOT / "EXEC-PLAN-001-unified-execution-plan.md"
 
 STATUSES = ["Implemented", "Landed", "In Progress", "Planned", "Blocked"]
-SOURCES = ["PLAN-001", "vcast-findings", "BACKLOG", "BACKLOG-RESERVE", "NIGHT-1127"]
+SOURCES = ["PLAN-001", "vcast-findings", "BACKLOG", "BACKLOG-RESERVE", "NIGHT-1127", "NEXT-1129"]
 DONE = {"Implemented", "Landed"}
 LANE = {"done": "Done", "queue": "Ready queue", "reserve": "Reserve queue", "scheduled": "Scheduled via TASK", "blocked": "Blocked", "backlog": "Backlog (planned WP)"}
 
@@ -229,6 +229,7 @@ def b_cards(m: Model) -> str:
         ("7.3 Blocked backlog task", lambda t: t["source"] == "BACKLOG" and t["lane"] == "blocked"),
         ("7.4 vcast-findings tasks not yet landed", lambda t: t["source"] == "vcast-findings" and t["status"] != "Landed"),
         ("7.4a Night queue 2026-11-27 (NIGHT-1127)", lambda t: t["source"] == "NIGHT-1127"),
+        ("7.4b Next tasks 2026-11-29 (NEXT-1129)", lambda t: t["source"] == "NEXT-1129"),
         ("7.5 Implemented work packages (PLAN-001)", lambda t: t["source"] == "PLAN-001" and t["status"] == "Implemented"),
     ]
     out = []

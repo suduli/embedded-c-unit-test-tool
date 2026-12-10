@@ -24,7 +24,7 @@
 ## 2. State of the project at the as-of date
 
 <!-- BEGIN GENERATED: snapshot -->
-**As of 2026-11-28** · HEAD `b175074` on `main` (0 commits ahead of `origin/main`, pushed).
+**As of 2026-11-29** · HEAD `be21374` on `main` (0 commits ahead of `origin/main`, pushed).
 
 | Source plan | Implemented | Landed | In Progress | Planned | Blocked | Total |
 |---|---|---|---|---|---|---|
@@ -32,25 +32,26 @@
 | vcast-findings | · | 20 | · | 2 | · | 22 |
 | BACKLOG | · | 16 | · | 9 | · | 25 |
 | BACKLOG-RESERVE | · | 5 | · | 3 | · | 8 |
-| NIGHT-1127 | · | 2 | · | 10 | · | 12 |
-| **Total** | 9 | 43 | · | 204 | 2 | 258 |
+| NIGHT-1127 | · | 6 | 3 | 3 | · | 12 |
+| NEXT-1129 | · | · | · | 10 | 10 | 20 |
+| **Total** | 9 | 47 | 3 | 207 | 12 | 278 |
 
 - **Requirements:** 347 in SRS-001; 345 allocated to a work package; 2 Future (not allocated); 259 design elements. Allocated requirements by owning-WP status: Implemented 21, Planned 319, Blocked 5.
 - **Work packages:** 191 · 642 person-weeks.
 - **Review track (vcast-findings):** 20 of 22 landed. Not landed: `T-02` (Planned), `T-14` (Planned).
 - **Gates at HEAD:** plan_check — exit 0 — 347 requirements; 345 unique primary allocations; 191 packages; 642 person-weeks; 52-week lower bound. trace_check — exit 0 — every in-scope requirement allocated and the design graph well formed.
-- **Tests at HEAD:** 4070 passed, 0 failed, 5 skipped.
+- **Tests at HEAD:** 4177 passed, 0 failed, 9 skipped.
 - **Overnight backlog budget:** core queue sums to 2,940k tokens (its header says 2,850k); reserve 1,250k.
-- **Startable right now:** `TASK-016`, `TASK-019`, `TASK-020`, `TASK-021`, `TASK-022`, `N27-A2`, `N27-A3`, `N27-A4`, `N27-A5`, `N27-B2`, `N27-B6`, `N27-B4`, `N27-B5`, `N27-B7` (dependencies met, not blocked).
+- **Startable right now:** `TASK-016`, `TASK-019`, `TASK-020`, `TASK-021`, `TASK-022` (dependencies met, not blocked).
 
 **Notes and discrepancies found while consolidating:**
 
-1. 103 work packages have code recorded DONE and 23 PARTIAL (night ledgers, plus the 2026-11-28 MC/DC merge), but are not marked Implemented: most have no PLAN-001 5.4 exit criterion, and acceptance is the owner's reconciliation (rule 5.3). Board 5 was last synced at f7e201e and does not show the changes since.
+1. 103 work packages have code recorded DONE and 25 PARTIAL (night ledgers, plus the MC/DC merges), but are not marked Implemented: most have no PLAN-001 5.4 exit criterion, and acceptance is the owner's reconciliation (rule 5.3). Board 5 was last synced at f7e201e and does not show the changes since.
 2. Review-task progress is 20 of 22 landed. D-01 to D-04, ADR-003, ADR-004, ADR-005 and SRS q2 are answered, so the tasks they held are unblocked. ADR-007 and SRS q9 remain open.
-3. Core masking MC/DC merged (3be82a9): N27-A1 and B1 are Landed; B3's code landed but its card is not fully met. The rewritten 11-27 queues hold nine other items; none had run when this was updated.
-4. PR #199 merged to main (b175074, 2026-11-28): fixed the Linux test job that hung for 6 hours, host-dependent drive-letter path handling, and stale trace artifacts. Tests and Traceability passed on main. Test counts here are a local Windows run at b175074.
+3. Core masking MC/DC merged (3be82a9) and the 11-27 night lanes merged (PR #201, be21374): N27-A1, A4, A5, B1, B4 and B7 are Landed; A2, A3 and B6 are In Progress; the code for B2, B3 and B5 landed but their cards are not fully met.
+4. Tests passed on main at be21374 (Ubuntu and Windows CI). Test counts here are a local Windows run at be21374. PR #199 (b175074) earlier fixed the hung Linux job, drive-letter path handling and stale trace artifacts.
 5. TASK-016 to TASK-024 have no deliverable on main; decide whether to run or drop them.
-6. Generated C (stubs and harnesses) has been parsed but never compiled; N27-A3 is the first real compile.
+6. The gcc:14 follow-up compiled the generated C for the first time and fixed generator bugs, on night27/gcc14-verification (local, not pushed or merged) (3294a34..8e4868d). Local Windows gates there: 4212 passed, 6 skipped, 2 xfailed; no Linux CI yet. Not part of main.
 7. The BACKLOG core-queue estimates sum to 2,940k tokens, not the 2,850k stated in its header; reserve sums to 1,250k.
 8. Possible product issue, not yet a task: where Linux saves core dumps, a crashing test run under a short timeout may be recorded as timeout instead of error. Inferred from a CI test failure; the test now allows 15 s.
 <!-- END GENERATED: snapshot -->
@@ -178,6 +179,7 @@
 | `N27-B2` | NIGHT-1127 | `WP-COV-05` | — | `TOOL-COV-210` |
 | `N27-B3` | NIGHT-1127 | `WP-COV-06` | — | `TOOL-COV-080`, `TOOL-COV-190` |
 | `N27-B5` | NIGHT-1127 | `WP-COV-10`, `WP-REP-04` | — | `TOOL-COV-060`, `TOOL-COV-090`, `TOOL-REP-050` |
+| `NX-E5` | NEXT-1129 | `WP-COV-05` | — | `TOOL-COV-210` |
 <!-- END GENERATED: overlap -->
 
 ---
@@ -219,15 +221,9 @@ A task is **startable** only when its status is Planned, it has no `blockedBy`, 
 | 57 | `TASK-101` | WP-ING-02 alternative ingestion paths | `WP-ING-02` | 150k tokens | `TASK-024` | Planned | after deps |
 | 63 | `TASK-104` | WP-PRJ-02 diff-stable sharded storage | `WP-PRJ-02` | 200k tokens | `TASK-024` | Planned | after deps |
 | 67 | `TASK-106` | WP-TCH-02 host compiler detection (GCC/Clang) — detection and version report only, no building | `WP-TCH-02` | 150k tokens | `TASK-024` | Planned | after deps |
-| 248 | `N27-A2` | Apply the MC/DC flags in the build and CLI, and map coverage file names | — | 170k | — | Planned | yes |
-| 249 | `N27-A3` | Compile the generated harnesses and stubs with a real compiler | — | 220k | — | Planned | yes |
-| 250 | `N27-A4` | Export bindings left over from earlier runs | — | 70k | — | Planned | yes |
-| 251 | `N27-A5` | Mutation and seeded tests for decision extraction and the MC/DC gate | — | 140k | — | Planned | yes |
-| 253 | `N27-B2` | WP-COV-05: finish the known-answer MC/DC corpus | `WP-COV-05` | 160k | — | Planned | yes |
-| 254 | `N27-B6` | End-to-end coverage check on real GCC output | — | 160k | — | Planned | yes |
-| 255 | `N27-B4` | MC/DC thresholds and project configuration | — | 120k | — | Planned | yes |
-| 257 | `N27-B5` | WP-REP-04 and WP-COV-10: MC/DC report detail and the documented gap | `WP-COV-10`, `WP-REP-04` | 220k | — | Planned | yes |
-| 258 | `N27-B7` | Mutation and seeded tests for the MC/DC code | — | 130k | — | Planned | yes |
+| 248 | `N27-A2` | Apply the MC/DC flags in the build and CLI, and map coverage file names | — | 170k | — | In Progress | after deps |
+| 249 | `N27-A3` | Compile the generated harnesses and stubs with a real compiler | — | 220k | — | In Progress | after deps |
+| 254 | `N27-B6` | End-to-end coverage check on real GCC output | — | 160k | — | In Progress | after deps |
 <!-- END GENERATED: queue -->
 
 ### 4.3 Blocked tasks — waiting on D-01…D-04 and open ADRs / SRS questions
@@ -239,6 +235,16 @@ Everything here needs an owner answer. "Downstream tasks held" counts tasks that
 |---|---|---|---|---|---|
 | 81 | `WP-PKG-01` | Offline, non-admin, runtime-free installation | `ADR-007` | 11 | distribution/installer choice is open (ADR-007); integration waits on it. |
 | 82 | `WP-EXH-04` | Debugger launch with entry breakpoint | `SRS-Q9` | 1 | debugger front-end is an open SRS question (§27 q9); P2 integration waits on it. |
+| 264 | `NX-E2` | Redesign the call-wrap seam so it intercepts | `NX-O2` | 0 | From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 269 | `NX-E7` | Add MC/DC form and mechanism to the text, JSON and PDF reports | `NX-O3` | 0 | From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 271 | `NX-O1` | Decide how incomplete MC/DC at -O2 is treated and whether it supports the mcdc_measured claim | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 272 | `NX-O2` | Decide the interception mechanism that replaces the call-wrap seam | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 273 | `NX-O3` | Decide whether PDF and plain-text reports get an MC/DC section | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 274 | `NX-O4` | Decide whether JUnit keeps the definition digest in the hostname attribute | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 275 | `NX-O5` | Decide whether to accept N27-B3 as delivered | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 276 | `NX-O6` | Decide whether to run or drop TASK-016 to TASK-024 | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 277 | `NX-O7` | Decide ADR-007 (installer) and SRS section 27 q9 (debugger front-end) | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
+| 278 | `NX-O8` | Decide which delivered work packages are accepted | — | 0 | Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code. |
 <!-- END GENERATED: blocked -->
 
 ### 4.4 Open pull requests — what they gate
@@ -332,7 +338,11 @@ Of these, **16** already have every hard dependency satisfied (candidates for `T
 | 76 | `T-06` | DR-06 NFR calibration plan + fixtures; provisional NFRs marked | Landed | `d6be3ba` | n/a — decision first | pass |
 | 77 | `TASK-007` | WP-CORE-03 platform baseline and offline guarantee | Landed | `e7d6994` | glm-night/20261117 (worktree ../wt-unit-glm-night, off docs/pending-decisions tip) | pass |
 | 247 | `N27-A1` | Decision and condition extraction in the analysis model (schema 1.6) | Landed | `8151f53` | claude/mcdc-core (merged 3be82a9) | pass |
+| 250 | `N27-A4` | Export bindings left over from earlier runs | Landed | `4d703ad` | glm-night/20261127-a (merged be21374) | pass |
+| 251 | `N27-A5` | Mutation and seeded tests for decision extraction and the MC/DC gate | Landed | `7b5b195` | glm-night/20261127-a (merged be21374) | pass |
 | 252 | `N27-B1` | WP-COV-05: MC/DC measurement and form declaration | Landed | `85201bf` | claude/mcdc-core (merged 3be82a9) | pass |
+| 255 | `N27-B4` | MC/DC thresholds and project configuration | Landed | `f2df390` | glm-night/20261127-b (merged be21374) | pass |
+| 258 | `N27-B7` | Mutation and seeded tests for the MC/DC code | Landed | `1706c7c` | glm-night/20261127-b (merged be21374) | pass |
 <!-- END GENERATED: done -->
 
 ---
@@ -943,30 +953,30 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 
 ### N27-A2 — Apply the MC/DC flags in the build and CLI, and map coverage file names
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 248 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 170k
+- **Status:** In Progress · **Lane:** Ready queue · **Seq:** 248 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 170k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** `TOOL-COV-190`
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-a`
+- **Branch:** `glm-night/20261127-a (merged be21374)` · **Commit:** `84dbabf`
 - **Files likely touched:** `src/ectt/tch/`, `src/ectt/bld/`, `tests/tch/`, `tests/bld/`
 - **Acceptance criteria:**
   1. The core is done but nothing applies it. When MC/DC is requested, the harness build and the CLI run path must use `plan_mcdc`: add its compile flags and gcov flags, pass the probed limit on, and when it is not available run the other coverage and carry the reason into the result. Add a function that maps an analysis-model unit path to the gcov `file` name (absolute, relative and basename-collision cases; ambiguous is refused, never guessed). Check one full run with Docker. Tests: flags present and absent, GCC 13, mapping cases.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Version gate and 64-condition probe landed (cb2d37a). Left: apply the flags in build and CLI, and map coverage file names. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** Code merged by PR #201. The card's full Docker run is not on main: it ran on night27/gcc14-verification (local, not pushed or merged), commit e21bc2e (12 of 30, matches gcov).
 
 ### N27-A3 — Compile the generated harnesses and stubs with a real compiler
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 249 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 220k
+- **Status:** In Progress · **Lane:** Ready queue · **Seq:** 249 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 220k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-a`
+- **Branch:** `night27/gcc14-verification (local, not pushed or merged)`
 - **Files likely touched:** `src/ectt/gen/`, `tests/gen/`
 - **AI assist (Claude/Codex, high model):** First real compile of the generated C. Expect hard cross-file debugging between the Python generator and compiler/linker errors.
 - **Acceptance criteria:**
@@ -974,41 +984,41 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued; first real compile of the generated C. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** Did not run in the night queue (Docker down). Done afterwards on night27/gcc14-verification (local, not pushed or merged), commit 3294a34: 28 generated translation units compile with -Wall -Wextra -Werror (Unity and cmocka were stand-in headers). Open: const or volatile globals break the harness; by-value structs need a headers= argument nothing in src/ passes; call wrapping does not intercept.
 
 ### N27-A4 — Export bindings left over from earlier runs
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 250 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 70k
+- **Status:** Landed · **Lane:** Done · **Seq:** 250 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 70k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-a`
+- **Branch:** `glm-night/20261127-a (merged be21374)` · **Commit:** `4d703ad`
 - **Files likely touched:** `src/ectt/ing/`, `src/ectt/tcm/`, `src/ectt/ana/`, `tests/ing/`, `tests/tcm/`, `tests/ana/`
 - **Acceptance criteria:**
   1. docs/glm-night/overnight-20261123/SECOND_PASS_B.md lists missing public exports in ectt.ana, ectt.ing and ectt.tcm. Add them and a public-surface guard test per package. No behaviour change.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
-- **Verification** (pending):
+- **Verification** (pass):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** Delivered by the 11-27 night queue; merged by PR #201. Ledger: docs/glm-night/overnight-20261127/LANE_A_LEDGER.md.
 
 ### N27-A5 — Mutation and seeded tests for decision extraction and the MC/DC gate
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 251 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 140k
+- **Status:** Landed · **Lane:** Done · **Seq:** 251 · **Source:** NIGHT-1127 · **Area:** ANA · **Est.:** 140k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-a`
+- **Branch:** `glm-night/20261127-a (merged be21374)` · **Commit:** `7b5b195`
 - **Files likely touched:** `tests/ana/`, `tests/tch/`, `tests/bld/`
 - **Acceptance criteria:**
   1. Tests only. Hand-written mutants in a temp copy of the new ana, tch and bld code; add tests for survivors; seeded random boolean expressions: extracted condition count and order match the generator. Report to docs/glm-night/overnight-20261127/mutation-ana-tch-bld.md. No src/ edits.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
-- **Verification** (pending):
+- **Verification** (pass):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** Delivered by the 11-27 night queue; merged by PR #201. Ledger: docs/glm-night/overnight-20261127/LANE_A_LEDGER.md.
 
 ### N27-B1 — WP-COV-05: MC/DC measurement and form declaration
 
@@ -1029,54 +1039,54 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 
 ### N27-B2 — WP-COV-05: finish the known-answer MC/DC corpus
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 253 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 160k
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 253 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 160k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** `TOOL-COV-210`
 - **Work packages:** `WP-COV-05` · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `glm-night/20261127-b (merged be21374)` · **Commit:** `bf47528`
 - **Files likely touched:** `tests/cov/`
 - **Acceptance criteria:**
   1. TOOL-COV-210: a corpus of small C cases with HAND-COMPUTED expected results (a&&b independence matrix, nested, repeated and coupled operands, side-effecting operand not evaluated, macro condition, constant decision, a masking versus unique-cause divergent case with the difference written down). Write the expected values before running; then capture real gcov output with Docker and compare through `measure_mcdc`. A disagreement is a finding: explain it, never edit the expectation just to match. Also run the cases at -O2 and report any difference in condition direction or record placement (only -O0 has been checked). Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition; 64 conditions are measured, 65 give no records. `seen_true` / `seen_false` mean the condition was SHOWN TO DECIDE the outcome with that value; False never means it never had that value; None means the direction is unknown. GCC reports conditions under `!` inverted (already undone in ectt.cov).
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Partly covered by 85201bf (hand-computed cases from mcdc.c). Left: nested witness pairs and the masking versus unique-cause case. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** partial: Corpus merged by PR #201 with four cases uncaptured. Captures are on night27/gcc14-verification (local, not pushed or merged), commit 5a83d30: coupled and divergent disagree with the hand values (strict xfail, values unchanged; owner call).
 
 ### N27-B6 — End-to-end coverage check on real GCC output
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 254 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 160k
+- **Status:** In Progress · **Lane:** Ready queue · **Seq:** 254 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 160k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `glm-night/20261127-b (merged be21374)` · **Commit:** `3383779`
 - **Files likely touched:** `src/ectt/cov/`, `src/ectt/rep/`, `tests/cov/`, `tests/rep/`
 - **Acceptance criteria:**
   1. With Docker, build several small programs with coverage, run them one or more times, and check the reader, merge, metrics and thresholds against hand-counted statement and branch results (headers included from two files, templates not needed, a crashed run excluded). Commit the captured output as fixtures; fix bugs in ectt.cov. Also fix the three report observations in the 11-23 SECOND_PASS_B only if they are in ectt.rep.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** End-to-end checks on committed fixtures merged by PR #201. The two-file program and -O2 runs are on night27/gcc14-verification (local, not pushed or merged), commit 91e8c2f.
 
 ### N27-B4 — MC/DC thresholds and project configuration
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 255 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 120k
+- **Status:** Landed · **Lane:** Done · **Seq:** 255 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 120k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `glm-night/20261127-b (merged be21374)` · **Commit:** `f2df390`
 - **Files likely touched:** `src/ectt/cov/`, `src/ectt/prj/`, `tests/cov/`, `tests/prj/`
 - **Acceptance criteria:**
   1. Add an 'mcdc' metric to coverage thresholds and the project thresholds section. A configured MC/DC minimum FAILS when MC/DC is unavailable or unmeasured, unless the project explicitly allows not-applicable. Existing files without it keep working.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
-- **Verification** (pending):
+- **Verification** (pass):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** Delivered by the 11-27 night queue; merged by PR #201. Ledger: docs/glm-night/overnight-20261127/LANE_B_LEDGER.md.
 
 ### N27-B3 — WP-COV-06: uninstrumentable decisions and the condition limit
 
@@ -1097,37 +1107,364 @@ Full per-task detail for everything an agent may pick up, escalate, or has compl
 
 ### N27-B5 — WP-REP-04 and WP-COV-10: MC/DC report detail and the documented gap
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 257 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 220k
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 257 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 220k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** `TOOL-COV-060`, `TOOL-COV-090`, `TOOL-REP-050`
 - **Work packages:** `WP-COV-10`, `WP-REP-04` · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `glm-night/20261127-b (merged be21374)` · **Commit:** `a687c1c`
 - **Files likely touched:** `src/ectt/rep/`, `tests/rep/`
 - **Acceptance criteria:**
   1. In ectt.rep render per-decision condition detail from `McdcResult` in the HTML report (TOOL-REP-050); never word a False as 'was never true' (say 'not shown'), show None as 'unknown'; state form and mechanism in every report that carries coverage (TOOL-COV-060). Write docs/user/mcdc.md (DRAFT) stating precisely how masking MC/DC differs from unique-cause, with the corpus case that shows it (TOOL-COV-090). Do not claim any certification authority accepts masking MC/DC: that is unchecked. Update the certification report's not-claimed list so MC/DC is claimed only when measured data is present, and never unique-cause. Real output samples are in tests/cov/fixtures/gcc14/ (see its README): in a condition record `count` is two outcomes per condition; 64 conditions are measured, 65 give no records. `seen_true` / `seen_false` mean the condition was SHOWN TO DECIDE the outcome with that value; False never means it never had that value; None means the direction is unknown. GCC reports conditions under `!` inverted (already undone in ectt.cov). Write the analysis note to docs/verification/WP-REP-04-analysis.md in the same style as the existing notes there.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** partial: HTML detail, certification field and draft user page merged by PR #201. Not met: 'state form and mechanism in every report that carries coverage' - the text, JSON and PDF reports print coverage without it. No caller passes an MC/DC result into render_html.
 
 ### N27-B7 — Mutation and seeded tests for the MC/DC code
 
-- **Status:** Planned · **Lane:** Ready queue · **Seq:** 258 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 130k
+- **Status:** Landed · **Lane:** Done · **Seq:** 258 · **Source:** NIGHT-1127 · **Area:** COV · **Est.:** 130k
 - **Dependencies:** —
 - **Blocking decision / gate:** —
 - **SRS requirements:** —
 - **Work packages:** — · **Related:** —
 - **ADRs:** — · **PRs:** —
-- **Branch:** `glm-night/20261127-b`
+- **Branch:** `glm-night/20261127-b (merged be21374)` · **Commit:** `1706c7c`
 - **Files likely touched:** `tests/cov/`, `tests/rep/`
 - **Acceptance criteria:**
   1. Tests only. Hand-written mutants in a temp copy of the new cov and rep code; add tests for survivors; seeded random condition records: merge is order independent and never raises covered above count. Report to docs/glm-night/overnight-20261127/mutation-mcdc.md. No src/ edits.
   2. Tests pass (happy path plus at least two error cases), full gate green, one commit, one ledger row.
+- **Verification** (pass):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** Delivered by the 11-27 night queue; merged by PR #201. Ledger: docs/glm-night/overnight-20261127/LANE_B_LEDGER.md.
+
+## 7.4b Next tasks 2026-11-29 (NEXT-1129)
+
+### NX-H1 — Commit the pending tracker edits and merge with origin/main
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 259 · **Source:** NEXT-1129 · **Area:** planning
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Branch committed; sync check and both design gates pass
 - **Verification** (pending):
   - full gate **G-FULL** (see §5.4)
-- **Notes:** Queued. Queue rewritten 2026-11-28 (6703c82); no 11-27 ledger or worktree when checked.
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-H2 — Re-assess N27-A2, A3, B2 and B6 now that PR #202 is merged
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 260 · **Source:** NEXT-1129 · **Area:** planning
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Each status backed by a test or capture named in the tracker notes
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-H3 — Sync board 5 with the tracker (needs owner approval)
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 261 · **Source:** NEXT-1129 · **Area:** planning
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Board matches the tracker; the importer preview shows no pending updates
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-H4 — Remove merged worktrees and branches (needs owner approval)
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 262 · **Source:** NEXT-1129 · **Area:** planning
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. git worktree list shows only active work
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E1 — Add top-level const/volatile to the analysis model and use it in generation
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 263 · **Source:** NEXT-1129 · **Area:** ANA
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **AI assist (Claude/Codex, high model):** Analysis schema, readers and generator change together.
+- **Acceptance criteria:**
+  1. Schema bumped; generated C for qualified globals and parameters compiles with -Wall -Wextra -Werror
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E2 — Redesign the call-wrap seam so it intercepts
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 264 · **Source:** NEXT-1129 · **Area:** GEN
+- **Dependencies:** —
+- **Blocking decision / gate:** `NX-O2`
+- **SRS requirements:** `TOOL-STB-090`
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **AI assist (Claude/Codex, high model):** Interception mechanism design with compiler and linker constraints.
+- **Acceptance criteria:**
+  1. A test substitutes its own function and the substitution is observed at run time
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E3 — Generate by-value struct, union, enum and anonymous types without headers=
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 265 · **Source:** NEXT-1129 · **Area:** GEN
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **AI assist (Claude/Codex, high model):** Many C type cases with subtle compile failures.
+- **Acceptance criteria:**
+  1. The shapes case compiles, or each unsupported type is refused by name
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E4 — Make generated cases call the unit under test
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 266 · **Source:** NEXT-1129 · **Area:** GEN
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **AI assist (Claude/Codex, high model):** Crosses generator, build and execution components.
+- **Acceptance criteria:**
+  1. A generated harness runs the unit under test and reports a real pass and fail
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E5 — Finish the known-answer MC/DC corpus: coupled and divergent expectations
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 267 · **Source:** NEXT-1129 · **Area:** COV
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** `TOOL-COV-210`
+- **Work packages:** `WP-COV-05` · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **AI assist (Claude/Codex, high model):** Hand-computed MC/DC answers are safety evidence.
+- **Acceptance criteria:**
+  1. No case left pending; differences from unique-cause written down
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E6 — Pass the MC/DC result from the CLI/archive layer into render_html
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 268 · **Source:** NEXT-1129 · **Area:** REP
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. An HTML report produced by the CLI shows per-decision detail
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E7 — Add MC/DC form and mechanism to the text, JSON and PDF reports
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 269 · **Source:** NEXT-1129 · **Area:** REP
+- **Dependencies:** —
+- **Blocking decision / gate:** `NX-O3`
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Every format states masking and the GCC mechanism
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-E8 — Fold coverage-run and the cbt-* commands into default_catalogue
+
+- **Status:** Planned · **Lane:** Backlog (planned WP) · **Seq:** 270 · **Source:** NEXT-1129 · **Area:** API
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. One catalogue; public-surface tests pass
+- **Verification** (pending):
+  - full gate **G-FULL** (see §5.4)
+- **Notes:** From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O1 — Decide how incomplete MC/DC at -O2 is treated and whether it supports the mcdc_measured claim
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 271 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O2 — Decide the interception mechanism that replaces the call-wrap seam
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 272 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O3 — Decide whether PDF and plain-text reports get an MC/DC section
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 273 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O4 — Decide whether JUnit keeps the definition digest in the hostname attribute
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 274 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O5 — Decide whether to accept N27-B3 as delivered
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 275 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O6 — Decide whether to run or drop TASK-016 to TASK-024
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 276 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O7 — Decide ADR-007 (installer) and SRS section 27 q9 (debugger front-end)
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 277 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** `ADR-007`, `SRS-Q9` · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
+
+### NX-O8 — Decide which delivered work packages are accepted
+
+- **Status:** Blocked · **Lane:** Blocked · **Seq:** 278 · **Source:** NEXT-1129 · **Area:** review
+- **Dependencies:** —
+- **Blocking decision / gate:** —
+- **SRS requirements:** —
+- **Work packages:** — · **Related:** —
+- **ADRs:** — · **PRs:** —
+- **Branch:** `n/a — not scheduled`
+- **Files likely touched:** —
+- **Acceptance criteria:**
+  1. Owner answer recorded
+- **Verification** (pending):
+  - `owner answer`
+- **Notes:** Owner decision. From docs/proposals/next-tasks-20261129.md; items taken from night-run notes, not re-tested against the code.
 
 ## 7.5 Implemented work packages (PLAN-001)
 
@@ -1546,7 +1883,7 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/cov/`; G-FULL
 - Delivery: PARTIAL · `85201bf` · docs/verification/WP-COV-05-analysis.md
 - AI assist (Claude/Codex, high model): MC/DC correctness is safety evidence: masking semantics, GCC condition records and hand-computed answers need careful reasoning.
-- Notes: Core masking MC/DC landed (85201bf). NOT complete: COV-210 corpus unfinished, flags not applied by any build step, no thresholds, report or CLI. See docs/verification/WP-COV-05-analysis.md.
+- Notes: Core masking MC/DC (85201bf), build and CLI flags (84dbabf), mcdc threshold (f2df390) merged. NOT complete: COV-210 corpus captures unmerged (night27/gcc14-verification (local, not pushed or merged)) with two hand values disagreeing. At -O2 GCC merges conditions and an unmatched record still counts, so MC/DC can read measured 2 of 2 and meet a 100% minimum (complete=false); owner call.
 
 #### WP-API-01 — Engine API protocol, operation catalogue and versioning
 
@@ -1618,6 +1955,7 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/gen/`; G-FULL
 - Delivery: PARTIAL · `5068522` · docs/glm-night/CHAT1_LEDGER.md
 - AI assist (Claude/Codex, high model): Harness generation core is partial; generated C has only been parse-checked and the generator spans many type cases.
+- Notes: Found 2026-11-29 on night27/gcc14-verification (local, not pushed or merged): globals declared const or volatile break the generated harness (the analyzer drops the qualifiers).
 
 #### WP-BLD-01 — Host build orchestration and incremental rebuild
 
@@ -2522,6 +2860,7 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Files: `src/ectt/gen/`, `tests/gen/` · Branch: `feat/wp-gen-11 (new branch; base origin/main once docs/pending-decisions is merged — not scheduled yet)`
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/gen/`; G-FULL
 - Delivery: DONE · `111f825` · docs/glm-night/CHAT1_LEDGER.md
+- Notes: Found 2026-11-29 on night27/gcc14-verification (local, not pushed or merged): call wrapping does not intercept, because the macro also renames the function definition (TOOL-STB-090). Needs a design change.
 
 #### WP-EXT-01 — Simulator execution: QEMU and Renode
 
@@ -2820,6 +3159,8 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Accept: Every owned requirement is verified by its Appendix A method (T×1; techniques: BOUNDARY VALUE ANALYSIS) and the exit evidence is recorded; full gate green.
 - Files: `src/ectt/rep/`, `tests/rep/` · Branch: `feat/wp-rep-04 (new branch; base origin/main once docs/pending-decisions is merged — not scheduled yet)`
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/rep/`; G-FULL
+- Delivery: PARTIAL · `a687c1c` · docs/glm-night/overnight-20261127/LANE_B_LEDGER.md
+- Notes: partial: HTML and certification only (docs/verification/WP-REP-04-analysis.md). PDF and text have no MC/DC section; no caller passes the result into render_html.
 
 #### WP-AIF-15 — Local/enterprise substitution and all-role extension conformance
 
@@ -3064,7 +3405,9 @@ Every PLAN-001 work package that is not Implemented, in execution order, with al
 - Accept: Every owned requirement is verified by its Appendix A method (T×1; techniques: DECISION TABLE) and the exit evidence is recorded; full gate green.
 - Files: `src/ectt/cov/`, `tests/cov/` · Branch: `feat/wp-cov-10 (new branch; base origin/main once docs/pending-decisions is merged — not scheduled yet)`
 - Verify: `.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/cov/`; G-FULL
+- Delivery: PARTIAL · `a687c1c` · docs/glm-night/overnight-20261127/LANE_B_LEDGER.md
 - AI assist (Claude/Codex, high model): Unique-cause versus masking MC/DC is a semantic argument that a reviewer must be able to defend.
+- Notes: partial: the gap is documented in docs/user/mcdc.md, which is still DRAFT.
 
 #### WP-REP-09 — Report generation from archived result data
 
