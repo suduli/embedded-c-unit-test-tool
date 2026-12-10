@@ -1,0 +1,2 @@
+# Byte-exact comparisons under tests/e2e: keep LF in the working tree on every platform
+tests/e2e/** text eol=lf
