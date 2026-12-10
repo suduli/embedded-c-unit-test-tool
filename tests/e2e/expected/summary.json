@@ -1,0 +1,50 @@
+{
+  "merged": {
+    "complete": true,
+    "covered": 7,
+    "decisions": [
+      {
+        "conditions_shown": 4,
+        "expression": "(a > 0 && b > 0) || a == limit",
+        "function": "classify"
+      },
+      {
+        "conditions_shown": 3,
+        "expression": "s > limit && x != 0",
+        "function": "scale"
+      }
+    ]
+  },
+  "run_A": {
+    "complete": true,
+    "covered": 5,
+    "decisions": [
+      {
+        "conditions_shown": 4,
+        "expression": "(a > 0 && b > 0) || a == limit",
+        "function": "classify"
+      },
+      {
+        "conditions_shown": 1,
+        "expression": "s > limit && x != 0",
+        "function": "scale"
+      }
+    ]
+  },
+  "run_B": {
+    "complete": true,
+    "covered": 5,
+    "decisions": [
+      {
+        "conditions_shown": 2,
+        "expression": "(a > 0 && b > 0) || a == limit",
+        "function": "classify"
+      },
+      {
+        "conditions_shown": 3,
+        "expression": "s > limit && x != 0",
+        "function": "scale"
+      }
+    ]
+  }
+}
