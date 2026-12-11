@@ -62,3 +62,15 @@ TOOL-HAR-050 are covered with test evidence; TOOL-HAR-040 is covered for the
 model-derivable access record and header-based exposure, with file-static variable
 access and type-resolved `extern` emission explicitly remaining (blocked on the
 analysis model carrying global types, or on a static-access design decision).
+
+## Update 2026-12-11 — TOOL-HAR-040 block lifted
+
+Supersedes the PARTIAL standing above. Analysis-model schema 1.5 records each unit's globals with
+their types, and `ectt.gen.globals` resolves them: type-resolved `extern` declarations for
+external ones, and source inclusion for file statics (`tests/gen/test_globals_exposure.py`,
+18 passed together with `tests/gen/test_exposure.py`). A type the model cannot resolve is
+reported with a reason, not guessed.
+
+Limit: file statics are reached only through the source-including harness, which the
+`generate-harness` command has no option for (#29, deferred by the owner).
+
