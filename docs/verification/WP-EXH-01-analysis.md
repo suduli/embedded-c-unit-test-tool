@@ -58,3 +58,41 @@ enforcement, crash isolation, and the exit-code contract are WP-EXH-02 scope
 - PLAN-001 §5.4 has no package-specific acceptance criterion for WP-EXH-01; the derived criteria above should be reviewed and reconciled into the plan (owner edit).
 - T-14's document side: run-integrity acceptance wording into PLAN-001 §5.4 (WP-EXH-01/02, WP-CBT-01 exit criteria) and NR-17..19 wording into SRS-001 — owner edits, out of lane scope.
 - The generated harness (WP-GEN) must emit the RESULT/FAILURE protocol defined above; coordinate when WP-GEN harness emission lands.
+
+## Build and run from the command line (`build-run`, issue #432)
+
+Added 2026-12-11. `ectt.bld.hostbuild` (DSN-BLD-010, first host path) and the
+`build-run` command take a generated harness and its unit through GCC and
+`run_isolated`.
+
+Evidence, all with a real GCC and skipped where none is on `PATH`:
+
+| Claim | Test |
+|---|---|
+| analyze, generate-harness, build and run on a real project; the result set from compiled C reaches the parser (the follow-up recorded above and in `ectt.gen.protocol`) | `tests/cli/test_build_run.py::test_passing_tests_exit_zero_and_write_the_result_set` |
+| a failing check carries assertion, expected, actual and location; a crash is `error`; the other tests still report | `::test_failure_and_crash_are_reported_per_test` |
+| a hang is `timeout` | `::test_a_hanging_test_times_out` |
+| a build failure is a run outcome and no earlier report survives it | `::test_a_build_failure_replaces_the_previous_results`, `::test_a_compile_error_leaves_no_results_file` |
+| test selection and test discovery | `tests/bld/test_hostbuild.py` |
+| a test that prints `FAILURE` and then dies, or prints undecodable bytes, costs only its own result | `tests/exh/test_supervisor.py` |
+
+Changed behaviour: in `run_isolated` a process that reports no `RESULT` line is
+an `error` result even when it printed `FAILURE` lines (it raised before).
+`run_harness` is unchanged.
+
+Limits:
+
+- `TOOL-ING-200` is **not** met on this path: no authored link plan is read, and
+  the link is the files named on the command line. A plan's inputs carry a
+  recorded sha256, which does not fit objects rebuilt on every edit.
+- Every run rebuilds everything (no DSN-BLD-020) and one set of `--cflags`
+  applies to every source; flags are not read from the compilation database.
+- A test is bound to the digest of `harness.c` only, not of the unit or its
+  headers. A list of tests that cannot be preprocessed gives `build_failed` with
+  no run attempt, because there are no test ids to allocate (NR-17).
+- Exit status is ignored (NR-18), so a process that crashes after reporting
+  `pass` is still a pass.
+- `ectt_register_setup` and `ectt_register_teardown` have no call site before
+  the first test; a test calls its own set-up.
+- Not covered: `.tests` data files, cases generated into the harness, coverage,
+  cross compilers.

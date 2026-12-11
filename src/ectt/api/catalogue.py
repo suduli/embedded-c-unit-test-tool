@@ -205,6 +205,16 @@ _GENERATE_HARNESS_ARGUMENTS = (
 )
 
 
+_BUILD_RUN_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
+    Argument("--unit", required=True, help=text_for("cli.arg.build_run.unit")),
+    Argument("--harness", required=True, help=text_for("cli.arg.build_run.harness")),
+    Argument("--output", required=True, help=text_for("cli.arg.build_run.output")),
+    Argument("--sources", help=text_for("cli.arg.build_run.sources")),
+    Argument("--cflags", help=text_for("cli.arg.build_run.cflags")),
+    Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
+)
+
 _ANALYZE_ARGUMENTS = (
     Argument("--compdb", required=True, help=text_for("cli.arg.analyze.compdb")),
     Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
@@ -302,6 +312,14 @@ def default_catalogue() -> Catalogue:
             summary=text_for("cli.op.generate-harness.summary"),
             cli_equivalent="ectt generate-harness",
             arguments=_GENERATE_HARNESS_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="build-run",
+            summary=text_for("cli.op.build-run.summary"),
+            cli_equivalent="ectt build-run",
+            arguments=_BUILD_RUN_ARGUMENTS,
         )
     )
     catalogue.register(

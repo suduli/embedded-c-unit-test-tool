@@ -43,6 +43,53 @@ Write a unit's harness and external stubs into an output root.
 | `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
 
+## `build-run`
+
+Build a generated harness together with its unit using the host `gcc`, and run
+its tests.
+
+```
+ectt build-run --root . --unit src/calc.c --harness ../ectt-gen/calc --output ../ectt-build
+```
+
+Write each test as a `void ectt_test_<name>(void)` function (not `static`) in the
+`test-cases` user region of `harness.c`, and report a failed check with
+`ectt_fail(assertion, expected, actual, file, line)`:
+
+```c
+void ectt_test_adds(void)
+{
+    if (calc_add(2, 3) != 5) {
+        ectt_fail("sum", "5", "other", __FILE__, __LINE__);
+    }
+}
+```
+
+The command compiles `harness.c`, `stubs.c` when present, the unit and
+`--sources`, adding the project root to the include path. Each test runs in its
+own process with the build directory as working directory, so globals start from
+their initial values and a crash (`error`) or hang (`timeout`) costs only that
+test. The report is printed and the result set is written to `results.json` in
+the build directory, the file `archive-export --results` takes. A harness that
+does not compile gives outcome `build_failed` with the compiler's messages.
+
+Exit code 0 when every test passed, 10 when a test failed, crashed or timed out,
+1 for a build failure, a harness with no tests or bad input.
+
+The authored link plan is **not yet available** here: the link is the files named
+on the command line. Tests authored as `.tests` data files, coverage and cross
+compilers are also **not yet available**.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--unit` | yes | the unit under test, relative to the root |
+| `--harness` | yes | directory holding `harness.c` from `generate-harness` |
+| `--output` | yes | build directory outside the project |
+| `--sources` | no | JSON list of further C sources, relative to the root |
+| `--cflags` | no | JSON list of extra compiler flags |
+| `--timeout` | no | per-test timeout in seconds (default 30) |
+
 ## `host-run`
 
 Run a recorded suite on the host, only if host and target plans match.
