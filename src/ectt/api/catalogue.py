@@ -321,4 +321,11 @@ def default_catalogue() -> Catalogue:
             arguments=_ARCHIVE_VERIFY_ARGUMENTS,
         )
     )
+    catalogue.register(
+        Operation(
+            name="version",
+            summary=text_for("cli.op.version.summary"),
+            cli_equivalent="ectt version",
+        )
+    )
     return catalogue

@@ -90,10 +90,12 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
     coverage_run,
     generate_harness,
     project_commands,
+    version_command,
 )
 
     handlers: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
         **commands.HANDLERS,
+        **version_command.HANDLERS,
         **archive_commands.HANDLERS,
         **project_commands.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,

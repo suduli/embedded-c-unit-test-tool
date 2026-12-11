@@ -27,7 +27,8 @@ def _run(argv: list[str]) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-@pytest.mark.parametrize("name", [n for n in default_catalogue().names() if n != "operation.cancel"])
+# ``version`` takes no input, so it cannot be made to fail; test_version_command runs it.
+@pytest.mark.parametrize("name", [n for n in default_catalogue().names() if n not in ("operation.cancel", "version")])
 def test_every_published_command_has_an_executor(name: str) -> None:
     """Given well-formed but useless values, a command fails on them, not as unwired."""
     argv = [name]
