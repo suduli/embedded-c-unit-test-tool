@@ -6,13 +6,26 @@ Tessy.
 
 [![Traceability](https://github.com/suduli/embedded-c-unit-test-tool/actions/workflows/traceability.yml/badge.svg)](https://github.com/suduli/embedded-c-unit-test-tool/actions/workflows/traceability.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-design%20phase-orange)](design/README.md)
+[![Status](https://img.shields.io/badge/status-early%20implementation-orange)](#project-status)
 
-**This repository is design documentation, not yet an implementation.**
-There is no source code to build or install here — what exists is a fully
-specified, machine-checked architecture: what the tool must do, how it is
-structured to do it, and a validator that proves the two agree. See
-[Project status](#project-status) before you go looking for a binary.
+**Early implementation.** Much of the engine exists as a Python library, with a
+command-line front end for part of the workflow. It does not yet build and run
+tests end to end, and there is no graphical interface. See
+[Project status](#project-status).
+
+## Try it
+
+Python 3.11 or newer. From a checkout:
+
+```sh
+python -m pip install -e ".[dev]"
+python -m ectt.cli --help
+```
+
+[`docs/user/installation.md`](docs/user/installation.md) and
+[`docs/user/commands.md`](docs/user/commands.md) describe what each command
+does today. To work on the code, read the
+[developer guide](docs/developer-guide.md).
 
 ## What the tool does
 
@@ -112,19 +125,40 @@ full rationale.
 
 ## Project status
 
-**Design phase. Not yet baselined, no implementation exists.**
+**Early implementation, not released.** Work-package statuses on 2026-12-11:
 
-- SRS-001 is a draft (v0.1) — every in-scope requirement is allocated, but
-  the specification itself hasn't been formally reviewed and frozen
-- [ADR-001](ADR-001-architecture-decisions.md) — the decision covering core
-  language, C front-end technology, and qualification scope — is analysis
-  only; **no decision is recorded yet**, and it blocks the components whose
-  shape depends on it
-- Everything under `design/` is subject to change until ADR-001 resolves
+| Component | Implemented and accepted | In work | Deferred |
+|---|---:|---:|---:|
+| CORE | 4 | 2 | 2 |
+| PRJ | 5 | 0 | 0 |
+| ING | 7 | 0 | 0 |
+| ANA | 8 | 0 | 1 |
+| TCH | 4 | 0 | 3 |
+| GEN | 11 | 0 | 0 |
+| TCM | 7 | 0 | 0 |
+| ATG | 2 | 1 | 2 |
+| BLD | 2 | 0 | 1 |
+| EXH | 4 | 0 | 0 |
+| EXT | 5 | 0 | 2 |
+| COV | 11 | 0 | 0 |
+| REP | 12 | 0 | 0 |
+| TRC | 4 | 0 | 1 |
+| CBT | 4 | 0 | 0 |
+| API | 2 | 0 | 1 |
+| CLI | 3 | 0 | 2 |
+| GUI | 0 | 0 | 22 |
+| AIF | 0 | 0 | 16 |
+| MIG | 6 | 0 | 1 |
+| PKG | 0 | 0 | 9 |
+| PLG | 4 | 0 | 0 |
+| QUA | 3 | 0 | 5 |
+| SEC | 7 | 1 | 1 |
 
-If you're evaluating this project: read the SRS for what's planned, the SDDs
-for how it's meant to be built, and treat the component graph as the current
-best answer rather than a final one.
+"Accepted" means the owner accepted the package, mostly on library-level
+evidence (tests of the module, not of an end-to-end workflow). It is not a claim
+that every exit criterion or requirement is met; the limits are recorded per
+package in [`docs/verification/`](docs/verification/). Live status is on
+[GitHub Project #5](https://github.com/users/suduli/projects/5).
 
 ## License
 
@@ -134,8 +168,5 @@ freely, keep the notices, and contributors grant a patent licence.
 
 ## Contributing
 
-There is no contribution workflow yet — the design isn't baselined, so
-there's no stable target to build against. If you want to get involved,
-start by reading [ADR-001](ADR-001-architecture-decisions.md): the language
-and qualification-scope decision it's waiting on is the highest-leverage
-open question in the project.
+Work is tracked as GitHub issues. The [developer guide](docs/developer-guide.md)
+lists the checks every change must pass.
