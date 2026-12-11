@@ -6,7 +6,7 @@ with the harness prepared and execution stopped at entry to the function
 under test.
 
 :func:`build_debugger_launch` constructs the gdb command line — gdb first,
-with ``break <function>`` so execution stops at the test function's entry,
+with ``break <function>`` and ``run`` so execution stops at the test function's entry,
 the harness as the debuggee and the arguments the normal run uses (for
 example ``--ectt-select``). The working directory travels beside the argv, as
 the normal run's cwd does. Every refusal names its reason, in order, before
@@ -15,9 +15,8 @@ recorded debug symbols cannot step), ``harness_not_built``.
 
 Starting the debugger is behind an injected starter: the builder only
 constructs; :func:`start_debugger` hands the argv and the working directory
-to the starter. Tests use a recording fake — there is no C compiler, debugger
-or simulator on this machine, so verification is by golden text and fake
-callables, and no test starts a real process.
+to the starter. Most tests use a recording fake; one runs a real gdb where
+``gcc`` and ``gdb`` are installed.
 
 The argv is the execution contract (paths with spaces survive as single
 elements); the display form (:meth:`DebugLaunch.command_line`) quotes them.
@@ -83,8 +82,8 @@ def build_debugger_launch(
     ``no_symbols`` (the build did not record debug symbols — stepping through
     the function under test needs them), ``harness_not_built`` (the harness
     file does not exist). On success the argv is deterministic: the debugger,
-    the entry breakpoint, then ``--args`` with the harness and the normal
-    run's arguments.
+    the entry breakpoint, ``run``, then ``--args`` with the harness and the
+    normal run's arguments.
     """
     if debugger is None or not debugger.strip():
         raise DebuggerLaunchError(
@@ -109,7 +108,7 @@ def build_debugger_launch(
             reason="no_breakpoint_function",
         )
     breakpoint = f"break {test_function.strip()}"
-    argv = (debugger.strip(), "-ex", breakpoint, "--args", str(harness_path), *args)
+    argv = (debugger.strip(), "-ex", breakpoint, "-ex", "run", "--args", str(harness_path), *args)
     return DebugLaunch(
         debugger=debugger.strip(),
         argv=argv,
@@ -123,6 +122,6 @@ def start_debugger(launch: DebugLaunch, *, starter: Any) -> Any:
 
     The starter receives the argv and the working directory exactly as built.
     The production starter would spawn the debugger interactively; tests pass
-    a recording fake, because no debugger exists on this machine.
+    a recording fake.
     """
     return starter(list(launch.argv), cwd=launch.working_directory)

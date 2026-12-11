@@ -62,5 +62,11 @@ def test_command_reports_the_real_host_compilers() -> None:
     compilers = {item["name"]: item for item in json.loads(out.getvalue())["compilers"]}
     assert code == (0 if any(item["status"] == "found" for item in compilers.values()) else 1)
     for name in ("gcc", "clang"):
-        expected = "missing" if shutil.which(name) is None else "found"
-        assert compilers[name]["status"] == expected, compilers[name]
+        item = compilers[name]
+        if shutil.which(name) is None:
+            assert item["status"] == "missing", item
+            continue
+        # A real tool on a loaded machine may not answer (seen with clang on a
+        # Windows CI runner); that is what "unreadable" reports.
+        assert item["status"] in ("found", "unreadable"), item
+        assert bool(item["version"]) == (item["status"] == "found"), item

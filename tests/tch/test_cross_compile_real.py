@@ -69,7 +69,7 @@ def _generate(tmp_path: Path) -> list[Path]:
 
 @pytest.mark.parametrize("name", ["gcc", "arm-none-eabi-gcc", "riscv64-unknown-elf-gcc"])
 def test_the_generated_harness_compiles(tmp_path: Path, name: str) -> None:
-    """verifies: TOOL-TCH-030"""
+    """verifies: TOOL-TCH-030, TOOL-TGT-010 (compile only)"""
     (config,) = [c for c in (*built_in_host_configs(), *shipped_cross_configs()) if c.name == name]
     if shutil.which(config.invocation.executable) is None:
         if os.environ.get("ECTT_REQUIRE_CROSS"):
