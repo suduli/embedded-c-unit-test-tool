@@ -1,5 +1,28 @@
 # Verification Analysis Note — WP-CORE-07 (User Documentation and Text Externalisation)
 
+## Update 2026-12-11
+
+Where this section and the original note below differ, this section holds.
+
+| AC | Statement | Evidence |
+|---|---|---|
+| AC-1 | Every index entry has a page, and its status is `draft-page` | `tests/core/test_user_docs.py::test_every_index_page_exists_and_is_marked_draft`, `tests/core/test_text_docs.py` |
+| AC-2 | Every command, option and exit code is in `docs/user/commands.md` | `test_every_command_and_option_is_in_the_command_reference`, `test_every_exit_code_is_in_the_command_reference` |
+| AC-3 | Text of `ectt.cli` and the operation catalogue comes from `ectt.core.text` | `tests/cli/test_externalised_text.py` |
+| AC-4 | Help output is unchanged byte for byte | compared before and after the move (one-off check, 2026-12-11) |
+
+Open, so the package is not complete against its requirements:
+
+- TOOL-NFR-190: engine error messages are still written in the code (owner decision to
+  externalise the command-line surface only). Argument-parser text that Python generates
+  itself is not in the catalogue.
+- TOOL-NFR-120: all pages are marked DRAFT; the final wording is the owner's.
+- No `ectt` console program is installed; the pages say `python -m ectt.cli`.
+
+---
+
+## Original note
+
 RECON: PLAN-001 §5.4 records no package-specific exit criterion for WP-CORE-07. The
 acceptance criteria below are derived from the SRS-001 requirements owned by this work
 package: TOOL-NFR-120 (M, P2, I) — *The tool shall provide user documentation covering

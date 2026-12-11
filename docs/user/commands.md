@@ -1,0 +1,122 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# DRAFT: Command reference
+
+> **Status: DRAFT** - authored for WP-CORE-07. This page describes only what
+> exists in the code today; anything planned is marked **not yet available**.
+> The final wording is the owner's decision.
+
+Run a command as `python -m ectt.cli <command> <options>`. A shorter `ectt`
+program is **not yet available**: the package installs no console script.
+
+- `python -m ectt.cli --help` lists the commands.
+- `python -m ectt.cli --list-commands` prints their names only.
+- `python -m ectt.cli <command> --help` lists one command's options.
+
+Every command also accepts `--target-id` (the session id of the operation it
+addresses); only `operation.cancel` has a use for it.
+
+Where an option says JSON, pass the JSON text itself as the argument. Where it
+says path, pass a file path. Results are printed as JSON.
+
+## Exit codes
+
+| code | meaning |
+|---|---|
+| 0 | success |
+| 1 | tool error: bad input, refused operation, or no executor |
+| 2 | command-line usage error |
+| 10 | tests ran and at least one failed |
+| 11 | coverage threshold not met |
+
+## `generate-harness`
+
+Write a unit's harness and external stubs into an output root.
+
+| option | required | value |
+|---|---|---|
+| `--analysis` | yes | path to the analysis model JSON |
+| `--unit` | yes | the unit's path as the analysis model records it |
+| `--output` | yes | output root directory (confined, marked, regenerable) |
+| `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
+| `--headers` | no | JSON list of user headers that declare the stubbed types |
+
+## `host-run`
+
+Run a recorded suite on the host, only if host and target plans match.
+
+| option | required | value |
+|---|---|---|
+| `--profile` | yes | path to the stored host profile JSON |
+| `--host-plan` | yes | JSON: `{case_digests, generated_code_digest, config}` |
+| `--target-plan` | yes | the same shape, for the target |
+| `--record` | yes | path to the stored suite record JSON |
+| `--root` | yes | project root the record was written against |
+| `--current` | yes | JSON object of test id to current content digest |
+| `--run-label` | yes | single-token label naming this run |
+| `--timeout` | no | per-test timeout in seconds (default 30) |
+| `--argv-prefix` | no | JSON list put in front of the executable (interpreter stubs) |
+
+## `coverage-run`
+
+Plan and measure MC/DC-aware coverage for one unit. It does not build or run
+anything; it reads a gcov document you captured.
+
+| option | required | value |
+|---|---|---|
+| `--config` | yes | built-in toolchain configuration name (`gcc`, `clang`) |
+| `--source` | yes | the unit's path as the analysis model records it |
+| `--gcov` | no | path to a captured gcov JSON document |
+| `--analysis` | no | path to the analysis model JSON with the unit's decisions |
+| `--version-text` | no | captured `<compiler> --version` output |
+| `--probe-evidence` | no | path to a recorded condition-limit probe JSON |
+| `--html` | no | write the HTML report with per-decision MC/DC detail here |
+
+## `cbt-impact`
+
+Map a source diff to the affected constructs.
+
+| option | required | value |
+|---|---|---|
+| `--diff` | yes | JSON list of `{path, old_digest, new_digest, ranges}` |
+| `--extents` | yes | JSON object of path to `{function: [first, last]}` |
+
+## `cbt-subset-run`
+
+Run selected tests of a recorded suite.
+
+| option | required | value |
+|---|---|---|
+| `--record` | yes | path to the stored suite record JSON |
+| `--root` | yes | project root the record was written against |
+| `--current` | yes | JSON object of test id to current content digest |
+| `--select` | yes | comma-separated test ids |
+| `--run-label` | yes | single-token label naming this run |
+| `--timeout` | no | per-test timeout in seconds (default 30) |
+| `--argv-prefix` | no | JSON list put in front of the executable |
+
+## `cbt-compare-runs`
+
+Compare a run against a baseline.
+
+| option | required | value |
+|---|---|---|
+| `--baseline` | yes | JSON object of test id to outcome |
+| `--current` | yes | JSON object of test id to outcome |
+| `--coverage-baseline` | no | JSON metric to `{covered, total}` for the baseline |
+| `--coverage-current` | no | the same for the current run |
+
+## `cbt-minimize-suite`
+
+Compute the smallest suite that loses no coverage.
+
+| option | required | value |
+|---|---|---|
+| `--coverage` | yes | JSON object of test id to list of constructs |
+
+## `operation.cancel`
+
+Request cancellation of a running operation. Running it from the command line
+is **not yet available**: it reports that this build has no executor.

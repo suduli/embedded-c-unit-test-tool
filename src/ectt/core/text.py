@@ -21,6 +21,7 @@ __all__ = [
     "TextFormatError",
     "UnknownMessageKeyError",
     "default_catalog",
+    "message",
 ]
 
 DEFAULT_CATALOG_NAME = "en"
@@ -111,9 +112,78 @@ _DEFAULT_MESSAGES = {
     "diagnostic.bundle.created": (
         "Diagnostic bundle written ({entries} documented entries)."
     ),
+    # Command-line surface (ectt.cli and the operation catalogue).
+    'cli.arg.cbt_compare.baseline': 'JSON object of test id -> outcome',
+    'cli.arg.cbt_compare.coverage_baseline': 'JSON metric -> {{covered, total}} for the baseline',
+    'cli.arg.cbt_compare.coverage_current': 'JSON metric -> {{covered, total}} for the current run',
+    'cli.arg.cbt_impact.diff': 'JSON list of {{path, old_digest, new_digest, ranges}}',
+    'cli.arg.cbt_impact.extents': 'JSON object of path -> {{function: [first, last]}}',
+    'cli.arg.cbt_minimize.coverage': 'JSON object of test id -> list of constructs',
+    'cli.arg.cbt_subset.argv_prefix': 'JSON list prepended to the executable (interpreter stubs)',
+    'cli.arg.cbt_subset.current': 'JSON object of test id -> current content digest',
+    'cli.arg.cbt_subset.record': 'path to the stored suite record JSON',
+    'cli.arg.cbt_subset.root': 'project root the record was written against',
+    'cli.arg.cbt_subset.run_label': 'single-token label naming this re-execution',
+    'cli.arg.cbt_subset.select': 'comma-separated test ids to execute',
+    'cli.arg.cbt_subset.timeout': 'per-test timeout in seconds',
+    'cli.arg.coverage_run.analysis': "path to the analysis model JSON with the unit's decisions",
+    'cli.arg.coverage_run.config': 'built-in toolchain configuration name (gcc, clang)',
+    'cli.arg.coverage_run.gcov': 'path to a captured gcov JSON document (default: none)',
+    'cli.arg.coverage_run.html': 'write the HTML report with the per-decision MC/DC detail to this path',
+    'cli.arg.coverage_run.probe_evidence': 'path to a recorded ConditionLimitProbe JSON',
+    'cli.arg.coverage_run.source': "the unit's path as the analysis model records it",
+    'cli.arg.coverage_run.version_text': "captured '<compiler> --version' output (default: unknown)",
+    'cli.arg.generate_harness.analysis': 'path to the analysis model JSON',
+    'cli.arg.generate_harness.headers': 'JSON list of user headers that declare the stubbed types',
+    'cli.arg.generate_harness.output': 'output root directory (confined, marked, regenerable)',
+    'cli.arg.generate_harness.stubs': 'JSON list of {{"name", "return_type", "parameters": [[type, name], ...]}} for external direct callees of the unit',
+    'cli.arg.host_run.host_plan': 'JSON: {{case_digests, generated_code_digest, config}}',
+    'cli.arg.host_run.profile': 'path to the stored host profile JSON',
+    'cli.commands.coverage_must_be_a_json': '--coverage must be a JSON object of test id -> list of constructs',
+    'cli.commands.diff_must_be_a_json': '--diff must be a JSON list of {{path, old_digest, new_digest, ranges}}',
+    'cli.commands.ectt_error_no_executor_for': 'ectt: error: no executor for operation: {operation}',
+    'cli.commands.extents_must_be_a_json': '--extents must be a JSON object of path -> {{function: [first, last]}}',
+    'cli.commands.input_is_not_valid_json': 'input is not valid JSON: {exc}',
+    'cli.compose.candidate_was_never_built_through': "candidate '{candidate_id}' was never built through the port",
+    'cli.coverage_run.no_unit_in_the_analysis': "no unit '{unit_path}' in the analysis model at '{analysis_path}'",
+    'cli.coverage_run.probe_evidence_is_malformed': '--probe-evidence is malformed: {exc}',
+    'cli.coverage_run.probe_evidence_is_not_readable': '--probe-evidence is not readable JSON: {exc}',
+    'cli.coverage_run.probe_evidence_must_be_a': '--probe-evidence must be a JSON object (ConditionLimitProbe)',
+    'cli.coverage_run.source_does_not_name_an': '--source does not name an existing file: {source}',
+    'cli.coverage_run.unknown_toolchain_configuration': 'unknown toolchain configuration: {config}',
+    'cli.dispatch.handler_already_registered_for_operation': 'handler already registered for operation: {operation}',
+    'cli.dispatch.no_operation_given': 'no operation given',
+    'cli.dispatch.operation_is_published_in_the': 'operation is published in the catalogue but has no executor in this build: {operation}',
+    'cli.error_line': 'ectt: error: {exc}',
+    'cli.generate_harness.each_stub_s_parameters_must': "each stub's parameters must be a list of [type, name] string pairs",
+    'cli.generate_harness.each_stubs_entry_must_be': 'each --stubs entry must be a JSON object',
+    'cli.generate_harness.headers_must_be_a_json': '--headers must be a JSON list of strings',
+    'cli.generate_harness.is_not_valid_json': '{what} is not valid JSON: {exc}',
+    'cli.generate_harness.stubs_must_be_a_json': '--stubs must be a JSON list',
+    'cli.generate_harness.write_a_unit_s_harness': "Write a unit's harness and external stubs into an output root.",
+    'cli.generator.non_interactive_cli_of_the': 'Non-interactive CLI of the ectt engine. Commands are generated from the engine operation catalogue (SDD-002 §9.3, DSN-CLI-010).',
+    'cli.generator.print_the_catalogue_operation_names': 'print the catalogue operation names and exit',
+    'cli.generator.session_id_of_the_targeted': 'session ID of the targeted operation',
+    'cli.op.cbt-compare-runs.summary': 'compare a run against a baseline',
+    'cli.op.cbt-impact.summary': 'map a source diff to the affected constructs',
+    'cli.op.cbt-minimize-suite.summary': 'the loss-free minimized suite',
+    'cli.op.cbt-subset-run.summary': 'execute the selected tests of a recorded suite',
+    'cli.op.coverage-run.summary': 'plan and measure MC/DC-aware coverage for one unit',
+    'cli.op.generate-harness.summary': "write a unit's harness and external stubs into an output root",
+    'cli.op.host-run.summary': 'parity-gated, profile-labelled execution of a recorded suite',
+    'cli.op.operation.cancel.summary': 'Request cancellation of a running operation by its session ID.',
+    'cli.sharding.no_shard_reports_to_merge': 'no shard reports to merge',
+    'cli.sharding.shard_count_must_be_a': 'shard count must be a positive integer, got {shard_count!r}',
+    'cli.sharding.shard_reports_disagree_on_the': "shard reports disagree on the total for unit '{unit}': {known} vs {total}",
+    'cli.sharding.test_appears_in_more_than': "test '{test_id}' appears in more than one shard report",
 }
 
 
 def default_catalog() -> MessageCatalog:
     """The shipped catalog (English-only; no translation in v1.0)."""
     return MessageCatalog(name=DEFAULT_CATALOG_NAME, messages=dict(_DEFAULT_MESSAGES))
+
+
+def message(key: str, **values: Any) -> str:
+    """The shipped catalogue's text for ``key``, formatted with ``values``."""
+    return default_catalog().message(key, **values)

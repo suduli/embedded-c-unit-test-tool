@@ -13,8 +13,8 @@ SPDX-License-Identifier: Apache-2.0
 
 From an analysis model (`ectt.ana`), the generator produces these pieces. Each
 is a separate module; there is no single command that builds a runnable test
-suite from a model (**not yet available**: the `ectt` CLI lists only
-`cbt-*`, `host-run`, `coverage-run` and `operation.cancel`).
+suite from a model (**not yet available** as one command; see
+`docs/user/commands.md` for the commands that exist).
 
 | piece | module | what it gives you |
 |---|---|---|

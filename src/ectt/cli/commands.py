@@ -46,6 +46,7 @@ from ectt.cli.exit_codes import EXIT_TEST_FAILURE, exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.cli.hostprep import prepare_and_run_host_suite
 from ectt.core.errors import EcttError
+from ectt.core.text import message as text_for
 from ectt.cov.metrics import MetricTotals
 from ectt.ext.parity import ExecutionConfig, ExecutionPlan
 from ectt.ext.profile import load_host_profile
@@ -76,7 +77,7 @@ def _load_json(text: str) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"input is not valid JSON: {exc}") from exc
+        raise ValueError(text_for("cli.commands.input_is_not_valid_json", exc=exc)) from exc
 
 
 # --- the four commands ------------------------------------------------------------------------
@@ -87,9 +88,9 @@ def run_impact_command(args: argparse.Namespace, stdout: TextIO) -> int:
     diff_data = _load_json(args.diff)
     extents_data = _load_json(args.extents)
     if not isinstance(diff_data, list):
-        raise ValueError("--diff must be a JSON list of {path, old_digest, new_digest, ranges}")
+        raise ValueError(text_for("cli.commands.diff_must_be_a_json"))
     if not isinstance(extents_data, dict):
-        raise ValueError("--extents must be a JSON object of path -> {function: [first, last]}")
+        raise ValueError(text_for("cli.commands.extents_must_be_a_json"))
     diffs = [
         SourceDiff(
             path=str(entry["path"]),
@@ -155,7 +156,7 @@ def run_minimize_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """``cbt-minimize-suite``: the loss-free minimized suite and its redundant rest."""
     coverage_data = _load_json(args.coverage)
     if not isinstance(coverage_data, dict):
-        raise ValueError("--coverage must be a JSON object of test id -> list of constructs")
+        raise ValueError(text_for("cli.commands.coverage_must_be_a_json"))
     coverage = {str(k): tuple(str(c) for c in v) for k, v in coverage_data.items()}
     minimization = minimize_suite(coverage)
     _print_json(minimized_suite_view(minimization, coverage), stdout)
@@ -210,15 +211,12 @@ def build_cbt_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="ectt",
-        description=(
-            "Non-interactive CLI of the ectt engine. Commands are generated "
-            "from the engine operation catalogue (SDD-002 §9.3, DSN-CLI-010)."
-        ),
+        description=text_for("cli.generator.non_interactive_cli_of_the"),
     )
     parser.add_argument(
         "--list-commands",
         action="store_true",
-        help="print the catalogue operation names and exit",
+        help=text_for("cli.generator.print_the_catalogue_operation_names"),
     )
     subparsers = parser.add_subparsers(dest="operation", metavar="OPERATION")
     catalogue = default_catalogue()
@@ -274,13 +272,13 @@ def run_cbt_commands(
         return 2
     handler = HANDLERS.get(namespace.operation)
     if handler is None:
-        print(f"ectt: error: no executor for operation: {namespace.operation}", file=err)
+        print(text_for("cli.commands.ectt_error_no_executor_for", operation=namespace.operation), file=err)
         return exit_code_for_category("api")
     try:
         return handler(namespace, out)
     except EcttError as exc:
-        print(f"ectt: error: {exc}", file=err)
+        print(text_for("cli.error_line", exc=exc), file=err)
         return exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
-        print(f"ectt: error: {exc}", file=err)
+        print(text_for("cli.error_line", exc=exc), file=err)
         return exit_code_for_category("api")

@@ -42,6 +42,7 @@ from ectt.atg.lifecycle import BuildOutcome, ExecutionOutcome, GenerationCandida
 from ectt.bld.harness_build import HarnessBuildError, build_harness_suite
 from ectt.cbt.errors import CbtError
 from ectt.cbt.reexecute import CompiledSuiteRecord, reexecute_isolated
+from ectt.core.text import message as text_for
 from ectt.exh.results import ExecutionMetadata
 from ectt.tcm.datacases import DataDrivenTestCase, TestCaseExpected, refresh_digest
 
@@ -199,7 +200,7 @@ def _bind_execute(
         record = records.get(candidate.candidate_id)
         if record is None:
             raise AtgError(
-                f"candidate '{candidate.candidate_id}' was never built through the port",
+                text_for("cli.compose.candidate_was_never_built_through", candidate_id=candidate.candidate_id),
                 reason="not_built",
             )
         case = _case_for(candidate)

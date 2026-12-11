@@ -13,6 +13,7 @@ import dataclasses
 import pytest
 
 from ectt.core import (
+    STATUS_DRAFT,
     STATUS_PENDING,
     DocEntry,
     DocIndexError,
@@ -115,7 +116,7 @@ def test_every_entry_has_title_anchor_and_status() -> None:
         assert isinstance(entry, DocEntry)
         assert entry.title.strip()
         assert entry.doc_anchor.startswith("docs/user/")
-        assert entry.status == STATUS_PENDING
+        assert entry.status == STATUS_DRAFT
 
 
 def test_index_is_frozen_and_deterministic() -> None:

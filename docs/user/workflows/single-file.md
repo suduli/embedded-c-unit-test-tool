@@ -22,6 +22,6 @@ Constraints enforced by the code:
 After ingestion, the usual pipeline applies: analysis (`ectt.ana`), harness
 generation (`ectt.gen`), and host execution (`ectt.exh`) - each documented on
 its own page. A single `ectt test path/to/file.c`-style command is
-**not yet available**; the CLI currently exposes only `operation.cancel` (see
-`ectt --list-commands`).
+**not yet available**; the commands that do exist are listed in
+`docs/user/commands.md`.
 

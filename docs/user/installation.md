@@ -27,13 +27,11 @@ native dependency (SDD-001 S4.2). Coverage reading uses the documented GCC
 Verify the installation:
 
 ```
-ectt --help
-ectt --list-commands
+python -m ectt.cli --help
+python -m ectt.cli --list-commands
 ```
 
-The command-line surface today is deliberately small: `ectt --list-commands`
-lists the engine operations wired into the CLI catalogue (currently
-`operation.cancel`). The full workflows are available as the Python API
-described in the workflow pages. A complete command per workflow is
-**not yet available**.
+The commands and their options are in `docs/user/commands.md`. An `ectt`
+console program and a complete command per workflow are **not yet available**;
+the other workflows use the Python API described in the workflow pages.
 
