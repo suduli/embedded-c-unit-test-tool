@@ -38,10 +38,8 @@ def test_the_gdb_argv_is_golden_stable(tmp_path: Path) -> None:
     )
     assert launch.argv == (
         "gdb",
-        "-ex",
-        "break adc_scale",
-        "-ex",
-        "run",
+        "-x",
+        "ectt-entry.gdb",
         "--args",
         str(_built(tmp_path)),
         "--ectt-select",
@@ -141,6 +139,8 @@ def test_the_starter_receives_the_argv_and_the_working_directory(tmp_path: Path)
 
     assert start_debugger(launch, starter=starter) == "debugger-session"
     assert calls == [{"argv": list(launch.argv), "cwd": str(tmp_path)}]
+    script = (tmp_path / "ectt-entry.gdb").read_bytes()
+    assert script == f"{launch.breakpoint}\nrun\n".encode()
 
 
 def test_paths_with_spaces_survive_and_quote_for_display(tmp_path: Path) -> None:
@@ -190,11 +190,6 @@ def test_a_refused_launch_never_starts(tmp_path: Path) -> None:
 @pytest.mark.skipif(shutil.which("gcc") is None or shutil.which("gdb") is None, reason="gcc or gdb is not installed")
 def test_a_real_gdb_stops_at_the_function_under_test(tmp_path: Path) -> None:
     """verifies: TOOL-EXE-070 - execution stops at entry, not merely a breakpoint set."""
-    probe = subprocess.run(
-        ["gdb", "-batch", "-nx", "-ex", "echo ectt probe"], capture_output=True, text=True, timeout=60, check=False
-    )
-    if "ectt probe" not in probe.stdout:
-        pytest.skip("this gdb splits an argument that contains a space (seen with a MinGW wrapper)")
     (tmp_path / "h.c").write_text(
         "int scale(int x) { return x * 2; }\nint main(void) { return scale(3) == 6 ? 0 : 1; }\n", encoding="utf-8"
     )
@@ -215,3 +210,16 @@ def test_a_real_gdb_stops_at_the_function_under_test(tmp_path: Path) -> None:
     output = start_debugger(launch, starter=batch)
     where = f"gcc={shutil.which('gcc')} gdb={shutil.which('gdb')}"
     assert "Breakpoint 1, scale (x=3)" in output, f"{where}\n{output}"
+
+
+def test_a_function_name_with_a_line_break_is_refused(tmp_path: Path) -> None:
+    """verifies: TOOL-EXE-070 - a name cannot add commands to the command file."""
+    with pytest.raises(DebuggerLaunchError) as refused:
+        build_debugger_launch(
+            debugger="gdb",
+            harness=_built(tmp_path),
+            test_function="f\nshell echo no",
+            symbols_recorded=True,
+            working_directory=tmp_path,
+        )
+    assert refused.value.reason == "no_breakpoint_function"

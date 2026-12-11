@@ -67,3 +67,9 @@ would see the same.
 Still open: the library has no command; the generated harness does not itself read
 `--ectt-select`, so selecting one test case depends on the harness providing it.
 
+## Update 2026-12-11 (command file)
+
+The launch now passes `break <function>` and `run` in a command file, `ectt-entry.gdb`, written
+into the working directory by `start_debugger`, because the `gdb` on GitHub's Windows runner split
+the quoted `-ex` argument. The real-gdb test no longer skips such a `gdb`. A harness path or run
+argument containing a space would still be split by that wrapper.
