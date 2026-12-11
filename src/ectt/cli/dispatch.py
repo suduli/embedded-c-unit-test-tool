@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import TextIO
 
 from ectt.api.catalogue import Catalogue, default_catalogue
+from ectt.cli.diagnostics import CommandLog, finish
 from ectt.cli.errors import CliError, OperationNotAvailable
 from ectt.cli.exit_codes import EXIT_TOOL_ERROR, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import build_parser, command_names
@@ -144,16 +145,21 @@ def run(
         parser.print_help(stderr)
         return EXIT_USAGE
 
+    log = CommandLog(namespace, stderr)
+    log.started()
     try:
         dispatcher = dispatcher if dispatcher is not None else default_dispatcher(stdout)
-        return dispatcher.dispatch(namespace)
+        code = dispatcher.dispatch(namespace)
     except EcttError as exc:
         # Every ectt exception category maps onto the stable documented
         # table (TOOL-CIC-030); the error is reported and the process exits
         # non-zero, never faking success (TOOL-NFR-090, WP-CORE-02).
         print(text_for("cli.error_line", exc=exc), file=stderr)
-        return exit_code_for_category(exc.category)
+        log.failed(str(exc))
+        code = exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         # Unreadable or malformed input, as the command runners report it.
         print(text_for("cli.error_line", exc=exc), file=stderr)
-        return exit_code_for_category("api")
+        log.failed(str(exc))
+        code = exit_code_for_category("api")
+    return finish(log, code, namespace.diagnostic_bundle, stderr)
