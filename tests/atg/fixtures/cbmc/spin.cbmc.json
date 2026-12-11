@@ -1,0 +1,313 @@
+[
+  {
+    "program": "CBMC 6.11.0 (cbmc-6.11.0)"
+  },
+  {
+    "messageText": "--cover is incompatible with --unwinding-assertions, so unwinding-assertions will be defaulted to false",
+    "messageType": "WARNING"
+  },
+  {
+    "messageText": "**** WARNING: Use --unwinding-assertions to obtain sound verification results",
+    "messageType": "WARNING"
+  },
+  {
+    "messageText": "CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Type-checking ectt_cbmc_driver",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Generating GOTO Program",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Adding CPROVER library (x86_64)",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Removal of function pointers and virtual functions",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Generic Property Instrumentation",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Rewriting existing assertions as assumptions",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Starting Bounded Model Checking",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Passing problem to propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "converting SSA",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker inconsistent: instance is UNSATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "goals": [
+      {
+        "description": "entry point",
+        "goal": "classify.coverage.1",
+        "sourceLocation": {
+          "comment": "entry point",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "hide": true,
+          "line": "16",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 4 branch false",
+        "goal": "classify.coverage.2",
+        "sourceLocation": {
+          "comment": "block 4 branch false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.2",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 4 branch true",
+        "goal": "classify.coverage.3",
+        "sourceLocation": {
+          "comment": "block 4 branch true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.3",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 7 branch false",
+        "goal": "classify.coverage.4",
+        "sourceLocation": {
+          "comment": "block 7 branch false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.4",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 7 branch true",
+        "goal": "classify.coverage.5",
+        "sourceLocation": {
+          "comment": "block 7 branch true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.5",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "entry point",
+        "goal": "ectt_cbmc_driver.coverage.1",
+        "sourceLocation": {
+          "comment": "entry point",
+          "file": "/drv/ectt_cbmc_driver.c",
+          "function": "ectt_cbmc_driver",
+          "line": "6",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "ectt_cbmc_driver.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "entry point",
+        "goal": "scale.coverage.1",
+        "sourceLocation": {
+          "comment": "entry point",
+          "file": "/w/unit.c",
+          "function": "scale",
+          "line": "43",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "scale.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 1 branch false",
+        "goal": "scale.coverage.2",
+        "sourceLocation": {
+          "comment": "block 1 branch false",
+          "file": "/w/unit.c",
+          "function": "scale",
+          "line": "43",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "scale.coverage.2",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 1 branch true",
+        "goal": "scale.coverage.3",
+        "sourceLocation": {
+          "comment": "block 1 branch true",
+          "file": "/w/unit.c",
+          "function": "scale",
+          "line": "43",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "scale.coverage.3",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "entry point",
+        "goal": "spin.coverage.1",
+        "sourceLocation": {
+          "comment": "entry point",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "30",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "block 2 branch false",
+        "goal": "spin.coverage.2",
+        "sourceLocation": {
+          "comment": "block 2 branch false",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "32",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.2",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "block 2 branch true",
+        "goal": "spin.coverage.3",
+        "sourceLocation": {
+          "comment": "block 2 branch true",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "32",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.3",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "block 6 branch false",
+        "goal": "spin.coverage.4",
+        "sourceLocation": {
+          "comment": "block 6 branch false",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "35",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.4",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "block 6 branch true",
+        "goal": "spin.coverage.5",
+        "sourceLocation": {
+          "comment": "block 6 branch true",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "35",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.5",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      }
+    ],
+    "goalsCovered": 5,
+    "totalGoals": 14
+  },
+  {
+    "messageText": "** 5 of 14 covered (35.7%)",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "tests": [
+      {
+        "coveredGoals": [ "ectt_cbmc_driver.coverage.1", "spin.coverage.1", "spin.coverage.2", "spin.coverage.3", "spin.coverage.5" ],
+        "inputs": [
+          {
+            "id": "param:n",
+            "value": {
+              "binary": "00000000000000000000000000000111",
+              "data": "7",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
