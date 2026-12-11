@@ -328,4 +328,11 @@ def default_catalogue() -> Catalogue:
             cli_equivalent="ectt version",
         )
     )
+    catalogue.register(
+        Operation(
+            name="compiler-check",
+            summary=text_for("cli.op.compiler-check.summary"),
+            cli_equivalent="ectt compiler-check",
+        )
+    )
     return catalogue
