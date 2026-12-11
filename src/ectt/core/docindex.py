@@ -17,6 +17,7 @@ from ectt.core.errors import EcttError
 __all__ = [
     "STATUS_SHIPPED",
     "STATUS_PENDING",
+    "STATUS_DRAFT",
     "DocEntry",
     "UserDocumentationIndex",
     "documentation_index",
@@ -25,10 +26,13 @@ __all__ = [
 
 STATUS_SHIPPED = "shipped"
 STATUS_PENDING = "pending-page-not-created"
+#: The page exists and awaits the owner's final wording.
+STATUS_DRAFT = "draft-page"
 
 _INSTALLATION = ("installation", "Installation", "docs/user/installation.md")
 
 _WORKFLOWS: tuple[tuple[str, str, str], ...] = (
+    ("workflow.commands", "Command reference", "docs/user/commands.md"),
     ("workflow.single_file", "Single-file testing without a build system", "docs/user/workflows/single-file.md"),
     ("workflow.compile_database", "Ingesting a compilation database", "docs/user/workflows/compile-database.md"),
     ("workflow.build_interception", "Ingesting via build interception (Bear)", "docs/user/workflows/build-interception.md"),
@@ -45,6 +49,7 @@ _OPTIONS: tuple[tuple[str, str, str], ...] = (
     ("option.trust_record", "Untrusted-project trust record", "docs/user/options/trust-record.md"),
     ("option.verbosity", "Logging verbosity levels", "docs/user/options/verbosity.md"),
     ("option.output_root", "Confined output root", "docs/user/options/output-root.md"),
+    ("option.project_file", "Project file settings and coverage thresholds", "docs/user/options/project-file.md"),
     ("option.sanitizers", "Sanitizer modes and runtime options", "docs/user/options/sanitizers.md"),
 )
 
@@ -127,7 +132,7 @@ def documentation_index() -> UserDocumentationIndex:
                 entry_id=entry_id,
                 title=title,
                 doc_anchor=anchor,
-                status=STATUS_PENDING,
+                status=STATUS_DRAFT,
             )
         )
     return UserDocumentationIndex(entries=tuple(entries))

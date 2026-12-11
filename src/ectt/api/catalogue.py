@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ectt.api.errors import ApiError
+from ectt.core.text import message as text_for
 
 __all__ = [
     "BOOTSTRAP_VERSION",
@@ -142,66 +143,65 @@ class Catalogue:
 #: names, the arguments and the defaults are the ones the commands have always
 #: accepted; folding them here publishes them like every other operation.
 _CBT_IMPACT_ARGUMENTS = (
-    Argument("--diff", required=True, help="JSON list of {path, old_digest, new_digest, ranges}"),
-    Argument("--extents", required=True, help="JSON object of path -> {function: [first, last]}"),
+    Argument("--diff", required=True, help=text_for("cli.arg.cbt_impact.diff")),
+    Argument("--extents", required=True, help=text_for("cli.arg.cbt_impact.extents")),
 )
 
 _CBT_MINIMIZE_ARGUMENTS = (
-    Argument("--coverage", required=True, help="JSON object of test id -> list of constructs"),
+    Argument("--coverage", required=True, help=text_for("cli.arg.cbt_minimize.coverage")),
 )
 
 _CBT_SUBSET_ARGUMENTS = (
-    Argument("--record", required=True, help="path to the stored suite record JSON"),
-    Argument("--root", required=True, help="project root the record was written against"),
-    Argument("--current", required=True, help="JSON object of test id -> current content digest"),
-    Argument("--select", required=True, help="comma-separated test ids to execute"),
-    Argument("--run-label", required=True, help="single-token label naming this re-execution"),
-    Argument("--timeout", kind="float", default=30.0, help="per-test timeout in seconds"),
-    Argument("--argv-prefix", help="JSON list prepended to the executable (interpreter stubs)"),
+    Argument("--record", required=True, help=text_for("cli.arg.cbt_subset.record")),
+    Argument("--root", required=True, help=text_for("cli.arg.cbt_subset.root")),
+    Argument("--current", required=True, help=text_for("cli.arg.cbt_subset.current")),
+    Argument("--select", required=True, help=text_for("cli.arg.cbt_subset.select")),
+    Argument("--run-label", required=True, help=text_for("cli.arg.cbt_subset.run_label")),
+    Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
+    Argument("--argv-prefix", help=text_for("cli.arg.cbt_subset.argv_prefix")),
 )
 
 _CBT_COMPARE_ARGUMENTS = (
-    Argument("--baseline", required=True, help="JSON object of test id -> outcome"),
-    Argument("--current", required=True, help="JSON object of test id -> outcome"),
-    Argument("--coverage-baseline", help="JSON metric -> {covered, total} for the baseline"),
-    Argument("--coverage-current", help="JSON metric -> {covered, total} for the current run"),
+    Argument("--baseline", required=True, help=text_for("cli.arg.cbt_compare.baseline")),
+    Argument("--current", required=True, help=text_for("cli.arg.cbt_compare.baseline")),
+    Argument("--coverage-baseline", help=text_for("cli.arg.cbt_compare.coverage_baseline")),
+    Argument("--coverage-current", help=text_for("cli.arg.cbt_compare.coverage_current")),
 )
 
 _HOST_RUN_ARGUMENTS = (
-    Argument("--profile", required=True, help="path to the stored host profile JSON"),
-    Argument("--host-plan", required=True, help="JSON: {case_digests, generated_code_digest, config}"),
-    Argument("--target-plan", required=True, help="JSON: {case_digests, generated_code_digest, config}"),
-    Argument("--record", required=True, help="path to the stored suite record JSON"),
-    Argument("--root", required=True, help="project root the record was written against"),
-    Argument("--current", required=True, help="JSON object of test id -> current content digest"),
-    Argument("--run-label", required=True, help="single-token label naming this re-execution"),
-    Argument("--timeout", kind="float", default=30.0, help="per-test timeout in seconds"),
-    Argument("--argv-prefix", help="JSON list prepended to the executable (interpreter stubs)"),
+    Argument("--profile", required=True, help=text_for("cli.arg.host_run.profile")),
+    Argument("--host-plan", required=True, help=text_for("cli.arg.host_run.host_plan")),
+    Argument("--target-plan", required=True, help=text_for("cli.arg.host_run.host_plan")),
+    Argument("--record", required=True, help=text_for("cli.arg.cbt_subset.record")),
+    Argument("--root", required=True, help=text_for("cli.arg.cbt_subset.root")),
+    Argument("--current", required=True, help=text_for("cli.arg.cbt_subset.current")),
+    Argument("--run-label", required=True, help=text_for("cli.arg.cbt_subset.run_label")),
+    Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
+    Argument("--argv-prefix", help=text_for("cli.arg.cbt_subset.argv_prefix")),
 )
 
 _COVERAGE_RUN_ARGUMENTS = (
-    Argument("--config", required=True, help="built-in toolchain configuration name (gcc, clang)"),
-    Argument("--source", required=True, help="the unit's path as the analysis model records it"),
-    Argument("--gcov", help="path to a captured gcov JSON document (default: none)"),
-    Argument("--analysis", help="path to the analysis model JSON with the unit's decisions"),
-    Argument("--version-text", help="captured '<compiler> --version' output (default: unknown)"),
-    Argument("--probe-evidence", help="path to a recorded ConditionLimitProbe JSON"),
+    Argument("--config", required=True, help=text_for("cli.arg.coverage_run.config")),
+    Argument("--source", required=True, help=text_for("cli.arg.coverage_run.source")),
+    Argument("--gcov", help=text_for("cli.arg.coverage_run.gcov")),
+    Argument("--analysis", help=text_for("cli.arg.coverage_run.analysis")),
+    Argument("--version-text", help=text_for("cli.arg.coverage_run.version_text")),
+    Argument("--probe-evidence", help=text_for("cli.arg.coverage_run.probe_evidence")),
     Argument(
         "--html",
-        help="write the HTML report with the per-decision MC/DC detail to this path",
+        help=text_for("cli.arg.coverage_run.html"),
     ),
 )
 
 _GENERATE_HARNESS_ARGUMENTS = (
-    Argument("--analysis", required=True, help="path to the analysis model JSON"),
-    Argument("--unit", required=True, help="the unit's path as the analysis model records it"),
-    Argument("--output", required=True, help="output root directory (confined, marked, regenerable)"),
+    Argument("--analysis", required=True, help=text_for("cli.arg.generate_harness.analysis")),
+    Argument("--unit", required=True, help=text_for("cli.arg.coverage_run.source")),
+    Argument("--output", required=True, help=text_for("cli.arg.generate_harness.output")),
     Argument(
         "--stubs",
-        help='JSON list of {"name", "return_type", "parameters": [[type, name], ...]} '
-        "for external direct callees of the unit",
+        help=text_for("cli.arg.generate_harness.stubs"),
     ),
-    Argument("--headers", help="JSON list of user headers that declare the stubbed types"),
+    Argument("--headers", help=text_for("cli.arg.generate_harness.headers")),
 )
 
 
@@ -218,7 +218,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="operation.cancel",
-            summary="Request cancellation of a running operation by its session ID.",
+            summary=text_for("cli.op.operation.cancel.summary"),
             cli_equivalent="ectt operation cancel --target-id <id>",
             cancellable=False,
         )
@@ -226,7 +226,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="cbt-impact",
-            summary="map a source diff to the affected constructs",
+            summary=text_for("cli.op.cbt-impact.summary"),
             cli_equivalent="ectt cbt-impact",
             arguments=_CBT_IMPACT_ARGUMENTS,
         )
@@ -234,7 +234,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="cbt-minimize-suite",
-            summary="the loss-free minimized suite",
+            summary=text_for("cli.op.cbt-minimize-suite.summary"),
             cli_equivalent="ectt cbt-minimize-suite",
             arguments=_CBT_MINIMIZE_ARGUMENTS,
         )
@@ -242,7 +242,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="cbt-subset-run",
-            summary="execute the selected tests of a recorded suite",
+            summary=text_for("cli.op.cbt-subset-run.summary"),
             cli_equivalent="ectt cbt-subset-run",
             arguments=_CBT_SUBSET_ARGUMENTS,
         )
@@ -250,7 +250,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="cbt-compare-runs",
-            summary="compare a run against a baseline",
+            summary=text_for("cli.op.cbt-compare-runs.summary"),
             cli_equivalent="ectt cbt-compare-runs",
             arguments=_CBT_COMPARE_ARGUMENTS,
         )
@@ -258,7 +258,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="host-run",
-            summary="parity-gated, profile-labelled execution of a recorded suite",
+            summary=text_for("cli.op.host-run.summary"),
             cli_equivalent="ectt host-run",
             arguments=_HOST_RUN_ARGUMENTS,
         )
@@ -266,7 +266,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="coverage-run",
-            summary="plan and measure MC/DC-aware coverage for one unit",
+            summary=text_for("cli.op.coverage-run.summary"),
             cli_equivalent="ectt coverage-run",
             arguments=_COVERAGE_RUN_ARGUMENTS,
         )
@@ -274,7 +274,7 @@ def default_catalogue() -> Catalogue:
     catalogue.register(
         Operation(
             name="generate-harness",
-            summary="write a unit's harness and external stubs into an output root",
+            summary=text_for("cli.op.generate-harness.summary"),
             cli_equivalent="ectt generate-harness",
             arguments=_GENERATE_HARNESS_ARGUMENTS,
         )

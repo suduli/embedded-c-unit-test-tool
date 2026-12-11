@@ -28,6 +28,7 @@ from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
+from ectt.core.text import message as text_for
 from ectt.gen.errors import GenError
 from ectt.gen.harness_run import write_harness_and_stubs
 from ectt.gen.stubs import FunctionSignature
@@ -46,7 +47,7 @@ def _load_json(text: str, what: str) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
-        raise GenError(f"{what} is not valid JSON: {exc}", reason="invalid_json") from exc
+        raise GenError(text_for("cli.generate_harness.is_not_valid_json", what=what, exc=exc), reason="invalid_json") from exc
 
 
 def _signatures(text: str | None) -> tuple[FunctionSignature, ...]:
@@ -54,18 +55,18 @@ def _signatures(text: str | None) -> tuple[FunctionSignature, ...]:
         return ()
     data = _load_json(text, "--stubs")
     if not isinstance(data, list):
-        raise GenError("--stubs must be a JSON list", reason="invalid_stub_spec")
+        raise GenError(text_for("cli.generate_harness.stubs_must_be_a_json"), reason="invalid_stub_spec")
     signatures: list[FunctionSignature] = []
     for entry in data:
         if not isinstance(entry, dict):
-            raise GenError("each --stubs entry must be a JSON object", reason="invalid_stub_spec")
+            raise GenError(text_for("cli.generate_harness.each_stubs_entry_must_be"), reason="invalid_stub_spec")
         parameters = entry.get("parameters", [])
         if not isinstance(parameters, list) or not all(
             isinstance(pair, list) and len(pair) == 2 and all(isinstance(v, str) for v in pair)
             for pair in parameters
         ):
             raise GenError(
-                "each stub's parameters must be a list of [type, name] string pairs",
+                text_for("cli.generate_harness.each_stub_s_parameters_must"),
                 reason="invalid_stub_spec",
             )
         signatures.append(
@@ -83,7 +84,7 @@ def _headers(text: str | None) -> tuple[str, ...]:
         return ()
     data = _load_json(text, "--headers")
     if not isinstance(data, list) or not all(isinstance(h, str) for h in data):
-        raise GenError("--headers must be a JSON list of strings", reason="invalid_headers")
+        raise GenError(text_for("cli.generate_harness.headers_must_be_a_json"), reason="invalid_headers")
     return tuple(data)
 
 
@@ -91,7 +92,7 @@ def build_generate_harness_parser() -> argparse.ArgumentParser:
     """The parser for ``generate-harness``, with its arguments from the catalogue."""
     parser = argparse.ArgumentParser(
         prog="ectt",
-        description="Write a unit's harness and external stubs into an output root.",
+        description=text_for("cli.generate_harness.write_a_unit_s_harness"),
     )
     subparsers = parser.add_subparsers(dest="operation", metavar="OPERATION")
     operation = default_catalogue().get(GENERATE_HARNESS_COMMAND)
@@ -120,10 +121,10 @@ def run_generate_harness_command(
     try:
         return execute_generate_harness(namespace, out)
     except EcttError as exc:
-        print(f"ectt: error: {exc}", file=err)
+        print(text_for("cli.error_line", exc=exc), file=err)
         return exit_code_for_category(exc.category)
     except (ValueError, OSError) as exc:
-        print(f"ectt: error: {exc}", file=err)
+        print(text_for("cli.error_line", exc=exc), file=err)
         return exit_code_for_category("api")
 
 

@@ -22,6 +22,7 @@ from ectt.cli.errors import CliError, OperationNotAvailable
 from ectt.cli.exit_codes import EXIT_TOOL_ERROR, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import build_parser, command_names
 from ectt.core.errors import EcttError
+from ectt.core.text import message as text_for
 
 __all__ = [
     "Dispatcher",
@@ -48,7 +49,7 @@ class Dispatcher:
         """Wire ``handler`` as the executor of catalogue operation ``operation``."""
         if operation in self._handlers:
             raise CliError(
-                f"handler already registered for operation: {operation}",
+                text_for("cli.dispatch.handler_already_registered_for_operation", operation=operation),
                 reason="duplicate_handler",
             )
         self._handlers[operation] = handler
@@ -61,12 +62,11 @@ class Dispatcher:
         """Execute the parsed command, refusing unwired operations fail-safe."""
         operation = getattr(namespace, "operation", None)
         if operation is None:
-            raise CliError("no operation given", reason="no_operation")
+            raise CliError(text_for("cli.dispatch.no_operation_given"), reason="no_operation")
         handler = self._handlers.get(operation)
         if handler is None:
             raise OperationNotAvailable(
-                f"operation is published in the catalogue but has no executor "
-                f"in this build: {operation}",
+                text_for("cli.dispatch.operation_is_published_in_the", operation=operation),
                 operation=operation,
             )
         return handler(namespace)
@@ -133,9 +133,9 @@ def run(
         # Every ectt exception category maps onto the stable documented
         # table (TOOL-CIC-030); the error is reported and the process exits
         # non-zero, never faking success (TOOL-NFR-090, WP-CORE-02).
-        print(f"ectt: error: {exc}", file=stderr)
+        print(text_for("cli.error_line", exc=exc), file=stderr)
         return exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         # Unreadable or malformed input, as the command runners report it.
-        print(f"ectt: error: {exc}", file=stderr)
+        print(text_for("cli.error_line", exc=exc), file=stderr)
         return exit_code_for_category("api")

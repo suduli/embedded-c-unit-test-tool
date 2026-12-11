@@ -44,6 +44,7 @@ from ectt.bld.plan import ArtifactSpec
 from ectt.cli.exit_codes import exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.core.errors import EcttError
+from ectt.core.text import message as text_for
 from ectt.cov import measure_mcdc, read_gcov_document
 from ectt.cov.mcdc import McdcResult
 from ectt.tch.builtin import register_host_builtins
@@ -74,13 +75,13 @@ def _load_probe_evidence(path: Path) -> ConditionLimitProbe:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"--probe-evidence is not readable JSON: {exc}") from exc
+        raise ValueError(text_for("cli.coverage_run.probe_evidence_is_not_readable", exc=exc)) from exc
     if not isinstance(data, dict):
-        raise ValueError("--probe-evidence must be a JSON object (ConditionLimitProbe)")
+        raise ValueError(text_for("cli.coverage_run.probe_evidence_must_be_a"))
     try:
         return ConditionLimitProbe.from_dict(data)
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"--probe-evidence is malformed: {exc}") from exc
+        raise ValueError(text_for("cli.coverage_run.probe_evidence_is_malformed", exc=exc)) from exc
 
 
 def _unit_decisions(analysis_path: Path, unit_path: str) -> tuple[Any, ...] | None:
@@ -94,7 +95,7 @@ def _unit_decisions(analysis_path: Path, unit_path: str) -> tuple[Any, ...] | No
         if _normalize_unit_path(unit.path) == wanted:
             return unit.decisions
     raise ValueError(
-        f"no unit '{unit_path}' in the analysis model at '{analysis_path}'"
+        text_for("cli.coverage_run.no_unit_in_the_analysis", unit_path=unit_path, analysis_path=analysis_path)
     )
 
 
@@ -105,11 +106,11 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     try:
         config = registry.lookup(args.config)
     except EcttError as exc:
-        raise ValueError(f"unknown toolchain configuration: {args.config}") from exc
+        raise ValueError(text_for("cli.coverage_run.unknown_toolchain_configuration", config=args.config)) from exc
 
     source_path = Path(args.source)
     if not source_path.is_file():
-        raise ValueError(f"--source does not name an existing file: {args.source}")
+        raise ValueError(text_for("cli.coverage_run.source_does_not_name_an", source=args.source))
     spec = ArtifactSpec(
         output_path=f"obj/{source_path.stem}.o",
         source_path=args.source,
@@ -223,15 +224,12 @@ def build_coverage_parser() -> argparse.ArgumentParser:
     """The parser for the coverage-run command, mirroring the generator's conventions."""
     parser = argparse.ArgumentParser(
         prog="ectt",
-        description=(
-            "Non-interactive CLI of the ectt engine. Commands are generated "
-            "from the engine operation catalogue (SDD-002 §9.3, DSN-CLI-010)."
-        ),
+        description=text_for("cli.generator.non_interactive_cli_of_the"),
     )
     parser.add_argument(
         "--list-commands",
         action="store_true",
-        help="print the catalogue operation names and exit",
+        help=text_for("cli.generator.print_the_catalogue_operation_names"),
     )
     subparsers = parser.add_subparsers(dest="operation", metavar="OPERATION")
 
@@ -283,8 +281,8 @@ def run_coverage_commands(
     try:
         return run_coverage_run_command(namespace, out)
     except EcttError as exc:
-        print(f"ectt: error: {exc}", file=err)
+        print(text_for("cli.error_line", exc=exc), file=err)
         return exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
-        print(f"ectt: error: {exc}", file=err)
+        print(text_for("cli.error_line", exc=exc), file=err)
         return exit_code_for_category("api")

@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 from ectt.api import default_catalogue
+from ectt.cli.exit_codes import EXIT_CODE_TABLE
 from ectt.cli.generator import build_parser, command_names
 from ectt.core.docindex import documentation_index
 
@@ -30,7 +31,7 @@ _MODULE_RE = re.compile(r"`((?:ectt\.)+[a-z_]+(?:\.[A-Za-z_][A-Za-z0-9_]*)*)`")
 def test_every_index_page_exists_and_is_marked_draft() -> None:
     """verifies: TOOL-NFR-120 — the shipped documentation matches the index."""
     index = documentation_index()
-    assert len(index.entries) == 15
+    assert len(index.entries) == 17
     for entry in index.entries:
         page = REPO_ROOT / entry.doc_anchor
         assert page.is_file(), f"index entry '{entry.entry_id}' has no page at {entry.doc_anchor}"
@@ -80,6 +81,26 @@ def test_the_bear_interception_page_marks_the_feature_unavailable() -> None:
     """The one workflow with no code must say so, not describe an invention."""
     text = (REPO_ROOT / "docs/user/workflows/build-interception.md").read_text(encoding="utf-8")
     assert "not yet available" in text
+
+
+def test_every_command_and_option_is_in_the_command_reference() -> None:
+    """verifies: TOOL-NFR-120 — a new command or option cannot ship undocumented."""
+    text = (REPO_ROOT / "docs/user/commands.md").read_text(encoding="utf-8")
+    sections = {}
+    for block in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+        title, _, body = block.partition("\n")
+        sections[title.strip().strip("`")] = body
+    for name in CATALOGUE.names():
+        assert name in sections, f"command '{name}' has no section"
+        for argument in CATALOGUE.get(name).arguments:
+            row = f"| `{argument.name}` | {'yes' if argument.required else 'no'} |"
+            assert row in sections[name], f"{name}: missing or wrong row for {argument.name}"
+
+
+def test_every_exit_code_is_in_the_command_reference() -> None:
+    text = (REPO_ROOT / "docs/user/commands.md").read_text(encoding="utf-8")
+    for code in EXIT_CODE_TABLE:
+        assert f"| {code} |" in text, f"exit code {code} is not documented"
 
 
 def test_parser_builds_from_the_catalogue() -> None:

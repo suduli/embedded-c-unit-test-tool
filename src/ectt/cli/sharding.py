@@ -25,6 +25,7 @@ from collections.abc import Iterable, Sequence
 from ectt.cli.errors import CliError
 from ectt.core.determinism import Clock
 from ectt.core.provenance import build_provenance
+from ectt.core.text import message as text_for
 from ectt.rep.errors import ReportModelError
 from ectt.rep.model import CoverageEntry, ReportModel, TestEntry
 
@@ -43,7 +44,7 @@ def shard_suite(test_ids: Iterable[str], shard_count: int) -> tuple[tuple[str, .
     """
     if not isinstance(shard_count, int) or isinstance(shard_count, bool) or shard_count < 1:
         raise CliError(
-            f"shard count must be a positive integer, got {shard_count!r}",
+            text_for("cli.sharding.shard_count_must_be_a", shard_count=shard_count),
             reason="invalid_shard_count",
         )
     ordered = sorted(set(test_ids))
@@ -68,7 +69,7 @@ def merge_reports(models: Sequence[ReportModel], *, clock: Clock) -> ReportModel
       provenance records each shard's report id as an input digest.
     """
     if not models:
-        raise CliError("no shard reports to merge", reason="no_reports")
+        raise CliError(text_for("cli.sharding.no_shard_reports_to_merge"), reason="no_reports")
 
     entries: dict[str, TestEntry] = {}
     coverage_max: dict[str, tuple[int, int]] = {}
@@ -82,7 +83,7 @@ def merge_reports(models: Sequence[ReportModel], *, clock: Clock) -> ReportModel
         for entry in model.tests:
             if entry.test_id in entries:
                 raise ReportModelError(
-                    f"test '{entry.test_id}' appears in more than one shard report",
+                    text_for("cli.sharding.test_appears_in_more_than", test_id=entry.test_id),
                     reason="duplicate_test",
                 )
             entries[entry.test_id] = entry
@@ -90,8 +91,7 @@ def merge_reports(models: Sequence[ReportModel], *, clock: Clock) -> ReportModel
             known = coverage_max.get(unit)
             if known is not None and known[1] != total:
                 raise ReportModelError(
-                    f"shard reports disagree on the total for unit '{unit}': "
-                    f"{known[1]} vs {total}",
+                    text_for("cli.sharding.shard_reports_disagree_on_the", unit=unit, known=known[1], total=total),
                     reason="conflicting_coverage",
                 )
             if known is None or covered > known[0]:

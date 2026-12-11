@@ -19,6 +19,7 @@ from ectt.core.determinism import (
     stable_id,
 )
 from ectt.core.docindex import (
+    STATUS_DRAFT,
     STATUS_PENDING,
     STATUS_SHIPPED,
     DocEntry,
@@ -113,6 +114,7 @@ __all__ = [
     "TextFormatError",
     "UnknownMessageKeyError",
     "default_catalog",
+    "STATUS_DRAFT",
     "STATUS_PENDING",
     "STATUS_SHIPPED",
     "DocEntry",
