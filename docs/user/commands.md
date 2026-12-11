@@ -157,6 +157,29 @@ verdict is `reproducible`, 1 otherwise (`corrupt_record` or
 Print the tool version, build id, Python version and runtime dependency versions
 as JSON. The build id is `unset` unless the build recorded `ECTT_BUILD_ID`.
 
+## `analyze`
+
+```
+ectt analyze --compdb build/compile_commands.json --root . --output ../ectt-out
+```
+
+Analyse every `.c` entry of a compilation database and write `analysis.json`
+into the output directory, which must be outside the project root.
+
+A file that cannot be analysed is recorded in the model as failed and the others
+continue; the exit code is then 1. Entries that are not `.c` files, and a second
+entry for a file already analysed, are listed as skipped. The compiler named in
+the database is never run. If your sources include headers such as `<stdint.h>`,
+add `--system-headers-from gcc` (or your cross compiler): that compiler is run to
+ask where its headers are.
+
+| option | required | value |
+|---|---|---|
+| `--compdb` | yes | `compile_commands.json` to read |
+| `--root` | yes | project root; every source must be inside it |
+| `--output` | yes | directory outside the project for `analysis.json` |
+| `--system-headers-from` | no | compiler to ask for its header folders (it is run) |
+
 ## `compiler-check`
 
 Report whether `gcc` and `clang` are on the PATH and which version each states,

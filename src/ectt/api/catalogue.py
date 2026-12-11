@@ -205,6 +205,13 @@ _GENERATE_HARNESS_ARGUMENTS = (
 )
 
 
+_ANALYZE_ARGUMENTS = (
+    Argument("--compdb", required=True, help=text_for("cli.arg.analyze.compdb")),
+    Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
+    Argument("--output", required=True, help=text_for("cli.arg.analyze.output")),
+    Argument("--system-headers-from", help=text_for("cli.arg.analyze.system_headers_from")),
+)
+
 _PROJECT_CHECK_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
 )
@@ -333,6 +340,14 @@ def default_catalogue() -> Catalogue:
             name="compiler-check",
             summary=text_for("cli.op.compiler-check.summary"),
             cli_equivalent="ectt compiler-check",
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="analyze",
+            summary=text_for("cli.op.analyze.summary"),
+            cli_equivalent="ectt analyze",
+            arguments=_ANALYZE_ARGUMENTS,
         )
     )
     return catalogue
