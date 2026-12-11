@@ -1,14 +1,16 @@
 # implements: TOOL-EXE-070
 """Debugger launch with an entry breakpoint (WP-EXH-04).
 
-There is no C compiler, debugger or simulator on this machine: the argv is
-verified by golden text, the refusals by their named reasons, and the launch
-hand-off by a recording fake starter — no test starts a real process.
+The argv is verified by golden text, the refusals by their named reasons and the
+hand-off by a recording fake starter. One test runs a real gdb, and skips where
+``gcc`` or ``gdb`` is not installed.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -38,6 +40,8 @@ def test_the_gdb_argv_is_golden_stable(tmp_path: Path) -> None:
         "gdb",
         "-ex",
         "break adc_scale",
+        "-ex",
+        "run",
         "--args",
         str(_built(tmp_path)),
         "--ectt-select",
@@ -181,3 +185,26 @@ def test_a_refused_launch_never_starts(tmp_path: Path) -> None:
             working_directory=tmp_path,
         )
     assert calls == []
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None or shutil.which("gdb") is None, reason="gcc or gdb is not installed")
+def test_a_real_gdb_stops_at_the_function_under_test(tmp_path: Path) -> None:
+    """verifies: TOOL-EXE-070 - execution stops at entry, not merely a breakpoint set."""
+    (tmp_path / "h.c").write_text(
+        "int scale(int x) { return x * 2; }\nint main(void) { return scale(3) == 6 ? 0 : 1; }\n", encoding="utf-8"
+    )
+    subprocess.run(["gcc", "-g", "h.c", "-o", "h.exe"], cwd=tmp_path, check=True, capture_output=True)
+    launch = build_debugger_launch(
+        debugger="gdb",
+        harness=tmp_path / "h.exe",
+        test_function="scale",
+        symbols_recorded=True,
+        working_directory=tmp_path,
+    )
+
+    def batch(argv: list[str], *, cwd: str) -> str:
+        command = [argv[0], "-batch", "-nx", *argv[1:]]
+        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=60, check=False).stdout
+
+    output = start_debugger(launch, starter=batch)
+    assert "Breakpoint 1, scale (x=3)" in output, output
