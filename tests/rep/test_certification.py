@@ -591,3 +591,41 @@ def test_unmeasured_and_not_applicable_follow_the_stated_criteria() -> None:
     with pytest.raises(ReportModelError) as exc_info:
         build_certification_report(inputs, claims=("coverage_criteria_met",))
     assert exc_info.value.reason == "claim_not_supported"
+
+
+def _with_unmeasured(reason: str) -> Any:
+    from ectt.cov.mcdc import UnmeasuredDecision
+
+    base = _measured_mcdc()
+    skipped = UnmeasuredDecision(
+        function="f", line=9, expression="x", conditions=0, reason=reason, detail="no record"
+    )
+    return dataclasses.replace(base, unmeasured=(skipped,))
+
+
+def test_an_incomplete_mcdc_result_cannot_support_the_claim() -> None:
+    """verifies: TOOL-REP-140 - a decision with no record means no claim, and the report says so."""
+    inputs = dataclasses.replace(_complete(), mcdc=_with_unmeasured("no_record"))
+    with pytest.raises(ReportModelError) as exc_info:
+        build_certification_report(inputs, claims=("mcdc_measured",))
+    assert exc_info.value.reason == "claim_not_supported"
+    assert "1 decision(s) have no record" in str(exc_info.value)
+    report = build_certification_report(inputs)
+    assert "incomplete" in report.not_claimed["mcdc_measured"]
+    assert report.to_dict()["coverage"]["mcdc"]["complete"] is False
+
+
+def test_a_constant_decision_does_not_make_the_result_incomplete() -> None:
+    """verifies: TOOL-REP-140 - GCC records nothing for a constant decision; that is not a gap."""
+    inputs = dataclasses.replace(_complete(), mcdc=_with_unmeasured("constant_decision"))
+    report = build_certification_report(inputs, claims=("mcdc_measured",))
+    assert "mcdc_measured" in report.claims
+
+
+def test_a_result_without_known_decisions_cannot_support_the_claim() -> None:
+    """verifies: TOOL-REP-140 - without the decision list a missing record cannot be found."""
+    unknown = dataclasses.replace(_measured_mcdc(), decisions_known=False)
+    inputs = dataclasses.replace(_complete(), mcdc=unknown)
+    with pytest.raises(ReportModelError) as exc_info:
+        build_certification_report(inputs, claims=("mcdc_measured",))
+    assert "decisions are not known" in str(exc_info.value)
