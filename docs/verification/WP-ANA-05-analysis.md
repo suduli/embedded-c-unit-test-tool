@@ -54,3 +54,14 @@ WP-SPIKE-01 confirmed extraction needs none):
 Gates re-run after the increment: suite green, ruff/mypy/plan_check/trace_check exit 0.
 **PARTIAL** — complexity computation + capability/degrade contract landed; CFG construction is the
 open ADR-sensitive remainder.
+
+## Update 2026-12-11 — complexity is in the model (owner decision)
+
+This replaces AC-2 and the schema limit above. Complexity is computed during analysis from the
+decision inventory plus `case` labels (`cfg.function_complexity`), not from raw tokens, and
+persisted as the optional `complexity` field (analysis model schema 1.8). A function whose
+decision walk is incomplete carries no value. Evidence: `tests/ana/test_cfg.py`,
+`tests/ana/test_schema_conformance.py`.
+
+The control flow graph (TOOL-PAR-070) stays **deferred** by owner decision of the same date.
+

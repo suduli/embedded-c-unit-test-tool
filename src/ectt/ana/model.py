@@ -403,7 +403,7 @@ class FunctionModel:
     parameters: tuple[ParameterModel, ...] = field(default_factory=tuple)
     globals: tuple[GlobalAccessModel, ...] = field(default_factory=tuple)
     calls: tuple[CallModel, ...] = field(default_factory=tuple)
-    # TOOL-PAR-120 (WP-ANA-05): cyclomatic complexity when computed. Optional;
+    # TOOL-PAR-120 (WP-ANA-05, schema 1.8): cyclomatic complexity. Optional;
     # omitted from to_dict() while unset so the persisted SDD-002 §4.1 shape
     # is unchanged until the schema bump lands.
     complexity: int | None = None

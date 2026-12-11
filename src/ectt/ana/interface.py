@@ -13,6 +13,7 @@ from typing import Any
 from clang.cindex import CursorKind, LinkageKind, StorageClass, TypeKind  # type: ignore[import-untyped]
 
 from ectt.ana.callgraph import extract_calls
+from ectt.ana.cfg import function_complexity
 from ectt.ana.decisions import extract_function_decisions
 from ectt.ana.errors import ExtractionRefusedError
 from ectt.ana.frontend import normalize_path, resolve_source_location_path
@@ -429,6 +430,7 @@ def extract_interfaces(
                     calls=calls,
                     start_line=child.extent.start.line,
                     end_line=child.extent.end.line,
+                    complexity=function_complexity(child, found) if walked else None,
                 )
             )
 

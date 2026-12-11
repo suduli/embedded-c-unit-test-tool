@@ -457,7 +457,7 @@ INTERCHANGE_FORMATS: tuple[FormatSpec, ...] = (
         "Analysis model S1 (JSON)",
         "both",
         "json",
-        "1.7",
+        "1.8",
         "ectt.ana.persist",
         "One JSON object with `schema_version` first, `provenance`, `units` (path, status, diagnostics, functions, unsupported constructs), `types`, "
         "`capabilities`, `decision_inventory`. One published JSON Schema per version under `ectt/ana/schema`.",
@@ -467,7 +467,7 @@ INTERCHANGE_FORMATS: tuple[FormatSpec, ...] = (
         _analysis_example,
         _analysis_reader,
         _analysis_version,
-        ("ectt.ana.schema", "analysis-model-1.7.schema.json"),
+        ("ectt.ana.schema", "analysis-model-1.8.schema.json"),
     ),
     FormatSpec(
         "reqif",

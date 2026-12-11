@@ -63,7 +63,7 @@ READER_MIN_MINOR: int = 0
 # and moves only this line; tests must assert this constant, never a literal,
 # so a bump cannot silently strand them (root cause of the 1.0 -> 1.1 -> 1.2
 # test drift fixed in TASK-001).
-SCHEMA_VERSION_CURRENT: str = "1.7"
+SCHEMA_VERSION_CURRENT: str = "1.8"
 DECISION_KINDS: tuple[str, ...] = ("if", "while", "do", "for", "ternary", "expression")
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)$")
 
@@ -695,6 +695,21 @@ def read_analysis_model(
                                     f"'{field}' (schema >= 1.7)",
                                     reason="invalid_qualifier_field",
                                 )
+
+    # 6h. Minor-version-gated complexity (schema 1.8). Fail-closed: a present
+    # value must be a positive integer.
+    if doc_minor >= 8 and isinstance(doc.get("units"), list):
+        for u_idx, unit_doc in enumerate(doc["units"]):
+            functions = unit_doc.get("functions", []) if isinstance(unit_doc, dict) else []
+            for fn_doc in functions if isinstance(functions, list) else []:
+                if not isinstance(fn_doc, dict) or "complexity" not in fn_doc:
+                    continue
+                value = fn_doc["complexity"]
+                if type(value) is not int or value < 1:
+                    raise AnalysisModelError(
+                        f"Unit at index {u_idx} carries an invalid complexity (schema >= 1.8)",
+                        reason="invalid_complexity_field",
+                    )
 
     # 7. Type closure validation over merged map on read (SDD-002 §4.2)
     types_obj = doc["types"]

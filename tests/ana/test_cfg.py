@@ -6,14 +6,31 @@ TOOL-PAR-120 (complexity computation).
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
 from ectt.ana.cfg import (
     CFG_UNAVAILABLE_REASON,
     CfgCapability,
-    compute_complexities,
-    count_decision_points,
     cyclomatic_complexity,
 )
-from ectt.ana.model import FunctionModel, SourceLocation
+from ectt.ana.errors import AnalysisModelError
+from ectt.ana.frontend import parse
+from ectt.ana.interface import extract_interfaces
+from ectt.ana.model import (
+    AnalysisModel,
+    AnalysisUnit,
+    FunctionModel,
+    SourceLocation,
+)
+from ectt.ana.persist import (
+    assemble_analysis_model,
+    read_analysis_model,
+)
+from ectt.core.determinism import FixedClock
 
 _SIMPLE = "int plain(void) { return 1; }\n"
 
@@ -72,61 +89,58 @@ def test_complexity_formula() -> None:
     assert cyclomatic_complexity(4) == 5
 
 
-def test_count_decision_points_counts_all_constructs() -> None:
+def _extract(tmp_path: Path) -> AnalysisUnit:
+    return extract_interfaces(parse(tmp_path / "unit.c", args=["-std=gnu11"]), working_directory=tmp_path)
+
+
+def _model(tmp_path: Path) -> AnalysisModel:
+    unit = replace(_extract(tmp_path), path="unit.c")
+    return assemble_analysis_model([unit], source_root=tmp_path, clock=FixedClock("2026-12-11T00:00:00Z"))
+
+
+def _complexities(tmp_path: Path, source: str) -> dict[str, int | None]:
+    path = tmp_path / "unit.c"
+    path.write_text(source, encoding="utf-8")
+    unit = _extract(tmp_path)
+    return {function.name: function.complexity for function in unit.functions}
+
+
+def test_complexity_of_known_source(tmp_path: Path) -> None:
     """verifies: TOOL-PAR-120
 
-    The branchy fixture carries 3 keywords (if, for, while) + 2 case +
-    && + ternary = 7 decision points, complexity 8.
+    A straight-line function is 1; the branchy one is 8 (if + for + while +
+    2 case + the two operands of ``x && y`` controlling the ternary).
     """
-    tokens = [
-        ("keyword", "int"),
-        ("identifier", "branchy"),
-        ("keyword", "if"),
-        ("keyword", "for"),
-        ("keyword", "while"),
-        ("keyword", "case"),
-        ("keyword", "case"),
-        ("punctuation", "&&"),
-        ("punctuation", "?"),
-        ("literal", "5"),
-    ]
-    assert count_decision_points(tokens) == 7
+    assert _complexities(tmp_path, _SIMPLE + _BRANCHY) == {"plain": 1, "branchy": 8}
 
 
-def test_complexity_of_known_source() -> None:
-    """verifies: TOOL-PAR-120
-
-    Against the real libclang front-end: a straight-line function is 1, the
-    branchy function is 8 (if + for + while + 2 case + && + ternary = 7
-    decision points).
-    """
-    complexities = _parse_two_functions()
-    assert complexities["plain"] == 1
-    assert complexities["branchy"] == 8
-
-
-def test_complexity_is_deterministic() -> None:
-    """verifies: TOOL-PAR-120
-
-    Two parses of the same source give identical complexities (TOOL-NFR-060).
-    """
-    first = _parse_two_functions()
-    second = _parse_two_functions()
-    assert first == second
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("int f(int a, int b) { int c = a && b; return c; }", 2),
+        ("int f(int a, int b, int c) { if (!(a && b) || c) return 1; return 0; }", 4),
+        ("int f(int a) { do { a--; } while (a); return a; }", 2),
+        ("int f(int a) { for (;;) { return a; } }", 1),
+        ("int f(int a) {\n#if 0\n if (a) return 1;\n#endif\n return a; }", 1),
+        ("#define CHECK(x) if (x) return 1\nint f(int a) { CHECK(a); return 0; }", 2),
+    ],
+)
+def test_complexity_counts_what_the_compiler_sees(tmp_path: Path, body: str, expected: int) -> None:
+    """verifies: TOOL-PAR-120"""
+    assert _complexities(tmp_path, body + "\n") == {"f": expected}
 
 
-def _parse_two_functions() -> dict[str, int]:
-    """Parse a two-function TU through the real front-end and compute MCC."""
-    from ectt.ana.frontend import ClangFrontend
+def test_a_function_the_walk_cannot_read_has_no_complexity(tmp_path: Path) -> None:
+    """verifies: TOOL-PAR-120 -- GNU ``a ?: b`` is not guessed at."""
+    assert _complexities(tmp_path, "int f(int a, int b) { return a ?: b; }\n") == {"f": None}
 
-    frontend = ClangFrontend()
-    source = _SIMPLE + _BRANCHY
-    tu = frontend.parse(
-        "fixture.c",
-        args=["-std=c99"],
-        unsaved_files=[("fixture.c", source)],
-    )
-    return compute_complexities(tu.translation_unit)
+
+def test_complexity_survives_a_save_and_load(tmp_path: Path) -> None:
+    """verifies: TOOL-PAR-120 -- the persisted model exposes it."""
+    (tmp_path / "unit.c").write_text(_SIMPLE + _BRANCHY, encoding="utf-8")
+    model = _model(tmp_path)
+    loaded = read_analysis_model(json.loads(model.to_json()))
+    assert {f.name: f.complexity for f in loaded.units[0].functions} == {"plain": 1, "branchy": 8}
 
 
 def test_function_model_carries_complexity_when_computed() -> None:
@@ -149,7 +163,7 @@ def test_function_model_without_complexity_omits_key() -> None:
     """verifies: TOOL-PAR-120 (shape stability)
 
     Without a computed value the key is omitted entirely: the persisted
-    SDD-002 §4.1 shape is unchanged until the schema bump lands.
+    field is optional in the persisted shape (schema 1.8).
     """
     model = FunctionModel(
         name="f",
@@ -161,3 +175,14 @@ def test_function_model_without_complexity_omits_key() -> None:
     assert "complexity" not in model.to_dict()
     restored = FunctionModel.from_dict(model.to_dict())
     assert restored.complexity is None
+
+
+@pytest.mark.parametrize("value", [0, -1, "2", True])
+def test_the_reader_refuses_an_invalid_complexity(tmp_path: Path, value: object) -> None:
+    """verifies: TOOL-PAR-120 -- fail closed on a malformed value."""
+    (tmp_path / "unit.c").write_text(_SIMPLE, encoding="utf-8")
+    model = _model(tmp_path)
+    doc = json.loads(model.to_json())
+    doc["units"][0]["functions"][0]["complexity"] = value
+    with pytest.raises(AnalysisModelError):
+        read_analysis_model(doc)

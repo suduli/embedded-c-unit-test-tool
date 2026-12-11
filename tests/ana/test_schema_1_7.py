@@ -124,7 +124,7 @@ def test_the_model_round_trips_the_qualifiers(tmp_path: Path, unit) -> None:
         source_root=tmp_path,
         clock=FixedClock("2026-11-29T00:00:00Z"),
     )
-    assert model.schema_version == SCHEMA_VERSION_CURRENT == "1.7"
+    assert model.schema_version == SCHEMA_VERSION_CURRENT == "1.8"
     reloaded = read_analysis_model(json.loads(model.to_json()))
     limits = {g.name: g for g in reloaded.units[0].global_variables}
     assert limits["g_limit"].is_const and limits["g_both"].is_volatile
