@@ -11,7 +11,7 @@ Analysis evidence for requirements verified under WP-PRJ-04. No schema change: t
 - **Symlink cases skipped on this host.** Creating a symbolic link needs a privilege this account does not have. The outside-project symlink and the self-referencing symlink tests skip here. The junction cycle test runs, because junctions need no elevated rights. Run the suite with symlink rights to exercise the two skipped cases.
 - **Requirements and configuration references.** The schema stores no requirements-file or configuration references yet. TOOL-PRJ-090 names them, so this check will need a new entry in `find_dangling_references` when those fields land (SDD-003 §6 says where they are stored, but not as a field).
 - **Missing identifiers.** The task card described "references that point at missing ids". The requirement, and SDD-003 §6, describe paths to missing files and directories. The implementation follows the requirement. Ids are not stored as references in this schema.
-- **Not wired into the CLI.** Nothing presents this report to a user yet. The method is the API the CLI will call.
+- **Command (added 2026-12-11).** `project-check --root <dir>` prints the report as JSON, exiting 1 when a required reference dangles (`src/ectt/cli/project_commands.py`, `tests/cli/test_project_check.py`).
 
 ## Design notes
 

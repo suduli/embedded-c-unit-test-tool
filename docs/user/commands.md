@@ -116,6 +116,17 @@ Compute the smallest suite that loses no coverage.
 |---|---|---|
 | `--coverage` | yes | JSON object of test id to list of constructs |
 
+## `project-check`
+
+Report stored references that no longer resolve (source roots and the output
+root). Exit code 0 when nothing required is missing, 1 otherwise; the report is
+printed either way. Checking requirement and configuration references is
+**not yet available**.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+
 ## `operation.cancel`
 
 Request cancellation of a running operation. Running it from the command line
