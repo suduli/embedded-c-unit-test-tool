@@ -14,7 +14,7 @@ former. Effort figures are rough estimates, not from the register.
 | 5 | `WP-CORE-07` | State the licence of generated code (TOOL-LIC-040) | days | nothing | wording | review | no |
 | 6 | `WP-EXH-04` | A debugger command | days | 2 | no | real gdb | yes |
 | 7 | `WP-BLD-03` | Link a target image | 2 w | a linker-script design | deferred | cross toolchain | no |
-| 8 | `WP-EXT-01` | Run on QEMU | 2 w | 8 | deferred; CI install | QEMU | no |
+| 8 | `WP-EXT-01` | Run on QEMU | 2 w | 7 | deferred; CI install | QEMU | no |
 | 9 | `WP-PKG-07` | Automatic licence check (TOOL-LIC-060) | 1 w | nothing | deferred | fixture with a disallowed licence | yes, once resumed |
 
 **Recommendation:** item 1. Much of what is accepted is tested only module by module, and nothing
