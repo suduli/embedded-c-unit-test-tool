@@ -142,11 +142,11 @@ The six owning packages ANA-01/02/04, GEN-01, CORE-02 and PLG-01 now start in P1
 | ADR-002 — storage | Accepted 2026-09-26 | Restricted YAML and one adapter; implement grammar, rejection and preservation tests |
 | ADR-006 — fork/build | Accepted 2026-09-19: build fresh | No fork prerequisite; use the fresh-build estimates and critical path |
 | ADR-008 — provider roles | Accepted 2026-09-19 | PLG-04 plus AIF-14/15/16 implement and verify modularity, substitution and typed decisions; provider claims remain unverified until exercised |
-| ADR-003 — symbolic execution | Open | Before ATG-02/03 P3 integration |
-| ADR-004 — coverage backend strategy | Open | Before COV-01 integration |
-| ADR-005 — license selection | Open; F-16 remains a blocker | Owner decision must reconcile LIC-010 with repository license before licensing acceptance/public release |
+| ADR-003 — symbolic execution | Accepted 2026-11-21: CBMC | ATG-02 increment 1 merged; the rest deferred |
+| ADR-004 — coverage backend strategy | Accepted 2026-11-21: GCC first, Clang later | Add Clang later |
+| ADR-005 — license selection | Accepted 2026-11-21: Apache-2.0 | Generated files: tool text under MIT-0 (owner, 2026-12-11) |
 | ADR-007 — distribution | Open | Before PKG-01 integration |
-| SRS §27 q2 — MC/DC form | Open | Before COV-05 P3 acceptance |
+| SRS §27 q2 — MC/DC form | Answered 2026-11-27: masking | State the form in every report (COV-060) |
 | SRS §27 q9 — debugger front-end | Open | Before EXH-04 P2 integration |
 
 ### 4.2 Decision order and historical planning gates
@@ -733,7 +733,7 @@ Protect determinism within its recorded scope, source ownership, analyzer schema
 
 This plan is downstream of SRS-001, accepted ADRs and the SDD set. Edit §5.5 for a work-package change, then run `plan_check.py --write` and `plan_check.py`. Regenerate/check the separate design trace artifacts after changes to the authoritative design register. Accepted ADR-001/002/006/008 consequences are incorporated; reopening them requires an impact review of affected packages, not silently changing the accepted decision.
 
-Open work: resolve the LIC-010/repository license conflict (F-16) with the owner; settle ADR-003/004/005/007, MC/DC form and debugger choice before affected implementation; implement and independently exercise accepted contracts. F-01/02/03/04/05/13 are resolved specification/decision findings, with original reasoning retained only as identified history. The 2026-10-15 review report is historical evidence and remains unchanged.
+Open work: settle ADR-007 and the debugger choice before affected implementation; implement and independently exercise accepted contracts. F-01/02/03/04/05/13 are resolved specification/decision findings, with original reasoning retained only as identified history. The 2026-10-15 review report is historical evidence and remains unchanged.
 
 ---
 

@@ -20,7 +20,7 @@ Derived from the SRS texts (SRS-001 lines 308, 320) and the DSN-TCM-040/DSN-TCM-
 
 - The range declaration rides outside the case record tonight: expansion takes the base case plus explicit ranged-input specs (an integer `[lo, hi]` inclusive range with step, expanded before combination). Persisting range declarations inside `.tests` files needs a model/serialization extension (second-pass).
 - Expanded identifiers embed the base id and the value combination (readable, diffable) rather than a hash suffix; stability under re-expansion is what DSN-TCM-040 requires.
-- "Range checking disabled" (TOOL-TCM-130) is implemented at the tool's own validation gate: a `ValidRange` check that rejects out-of-range inputs unless the case is robustness-marked. Runtime robustness execution (harness-side) is CMP-GEN scope.
+- "Range checking disabled" (TOOL-TCD-130) is implemented at the tool's own validation gate: a `ValidRange` check that rejects out-of-range inputs unless the case is robustness-marked. Runtime robustness execution (harness-side) is CMP-GEN scope.
 
 ## Requirement → implementation → tests
 

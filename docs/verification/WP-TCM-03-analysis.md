@@ -33,7 +33,7 @@ Derived from the SRS texts (SRS-001 lines 304–306), the DSN-TCM-030 statement,
 | TOOL-TCD-050 (scalars/enums) | `compare` over `ScalarType`/`EnumType` — value equality, decimal/hex parsing, char and `_Bool` handling | `test_scalars_compare_by_value`, `test_enum_by_name_and_value`, `test_octal_text_is_rejected_not_misread` |
 | TOOL-TCD-050 (pointers) | `PointerType` with `null`/`address`/`pointee` policies | `test_pointer_null_policy`, `test_pointer_address_policy`, `test_pointer_pointee_policy` |
 | TOOL-TCD-050 (arrays/structs) | `ArrayType`/`StructType` member-wise comparison in declared order | `test_array_elementwise_with_count_diagnostic`, `test_struct_memberwise_in_declared_order`, `test_struct_missing_and_unexpected_members` |
-| TOOL-TCM-050 (unions) | `UnionType` + required active member | `test_union_compares_only_active_member`, `test_union_requires_declared_active_member` |
+| TOOL-TCD-050 (unions) | `UnionType` + required active member | `test_union_compares_only_active_member`, `test_union_requires_declared_active_member` |
 | TOOL-TCD-060 | `Tolerance` (absolute/relative), exact default, NaN/inf rules | `test_float_exact_by_default`, `test_float_absolute_tolerance`, `test_float_relative_tolerance`, `test_nan_matches_only_nan`, `test_tolerance_on_non_float_is_error`, `test_both_tolerance_modes_is_error` |
 | determinism | declared-order diagnostics, canonical rendering | `test_diagnostics_are_in_declared_order`, `test_float_rendering_is_canonical` |
 
