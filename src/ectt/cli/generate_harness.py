@@ -144,6 +144,7 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
         stubs=stubs,
         headers=headers,
         cases=cases,
+        expose_statics=namespace.expose_statics,
     )
     summary = {
         "directory": result.directory,

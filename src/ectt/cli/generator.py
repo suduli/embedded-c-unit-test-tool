@@ -38,6 +38,9 @@ def add_operation_arguments(parser: argparse.ArgumentParser, operation: Operatio
     set of arguments in one place and another set in the other.
     """
     for argument in operation.arguments:
+        if argument.kind == "flag":
+            parser.add_argument(argument.name, action="store_true", help=argument.help)
+            continue
         parser.add_argument(
             argument.name,
             required=argument.required,

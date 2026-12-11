@@ -42,6 +42,7 @@ from ectt.exh.runner import (
     record_build_failure,
     run_isolated,
 )
+from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
 from ectt.tcm.datacases import load_test_cases_file
 
@@ -111,7 +112,10 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     root = Path(args.root).resolve()
     harness_dir = Path(args.harness).resolve()
     harness = _existing_file(harness_dir / "harness.c")
-    sources = [_existing_file(root / args.unit)]
+    # A harness that includes the unit source already holds the unit's definitions.
+    unit = _existing_file(root / args.unit)
+    includes_unit = STATIC_EXPOSURE_INCLUDE_MARKER in harness.read_text(encoding="utf-8")
+    sources = [] if includes_unit else [unit]
     sources += [_existing_file(root / name) for name in _string_list(args.sources, "--sources")]
     stubs = harness_dir / "stubs.c"
     if stubs.is_file():

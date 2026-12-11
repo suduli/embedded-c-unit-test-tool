@@ -122,6 +122,7 @@ _DEFAULT_MESSAGES = {
     'cli.log.failed': 'command failed: {detail}',
     'cli.log.finished': 'command finished: exit status {code}',
     'cli.bundle.write_failed': 'cannot write the diagnostic bundle {path}: {exc}',
+    'cli.arg.generate_harness.expose_statics': 'include the unit source in the harness so tests can call its static functions (build-run then does not compile the unit again)',
     'cli.op.compiler-check.summary': 'report the host compilers found and their versions',
     'cli.op.environment-check.summary': 'check the toolchain and features this tool needs and report what is missing',
     'cli.arg.analyze.compdb': 'compile_commands.json to read',
