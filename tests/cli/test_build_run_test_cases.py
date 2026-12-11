@@ -227,6 +227,27 @@ def test_an_edited_case_section_is_not_overwritten(base: Path) -> None:
     assert harness.read_text(encoding="utf-8") == edited
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("(long)(5)", "(long)(7)"),
+        ("/* ectt:case-section sha256 ", "/* removed "),
+        ("/* ectt:generated-cases end */", "/* ectt:generated-cases end */\nint added;"),
+    ],
+)
+def test_edited_generated_cases_are_not_run(base: Path, old: str, new: str) -> None:
+    _generate_cases(base, [_add("tc.add", "5")])
+    assert _build_run(base)[0] == EXIT_SUCCESS
+    harness = _harness(base)
+    text = harness.read_text(encoding="utf-8")
+    assert old in text
+    harness.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+    code, _, err = _build_run(base)
+    assert code == EXIT_TOOL_ERROR
+    assert "were edited" in err
+    assert not (base / "build out" / "results.json").exists()
+
+
 def test_cases_changed_after_generation_are_not_run(base: Path) -> None:
     _generate_cases(base, [_add("tc.add", "5")])
     assert _build_run(base)[0] == EXIT_SUCCESS

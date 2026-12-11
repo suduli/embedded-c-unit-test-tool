@@ -108,6 +108,7 @@ All evidence is in `tests/cli/test_build_run_test_cases.py`, with a real GCC:
 | a wrong return and a wrong call count fail their own case | `::test_wrong_return_and_call_count_fail_their_own_case` |
 | what cannot be rendered is refused by name and nothing is written | `::test_what_cannot_be_rendered_is_refused_by_name` |
 | a file changed after generation runs nothing | `::test_cases_changed_after_generation_are_not_run` |
+| edited generated cases run nothing | `::test_edited_generated_cases_are_not_run` |
 | regeneration keeps hand-written tests and refuses an edited case section | `::test_hand_written_tests_run_beside_the_cases`, `::test_an_edited_case_section_is_not_overwritten` |
 
 Limits:

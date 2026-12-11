@@ -38,6 +38,7 @@ from ectt.tcm.datacases import DataDrivenTestCase
 
 __all__ = [
     "HarnessRunResult",
+    "case_section_is_intact",
     "external_direct_callees",
     "write_harness_and_stubs",
 ]
@@ -68,6 +69,24 @@ def _outside_user_regions(text: str) -> str:
     return _USER_REGION.sub(lambda m: m.group(1) + m.group(4), canonical_text(text))
 
 
+def _intact_case_section(outside: str) -> re.Match[str] | None:
+    """The case section in ``outside``, only if it still matches its recorded hash."""
+    match = _CASE_SECTION.search(outside)
+    if match is None:
+        return None
+    body = canonical_text(match.group("body"))
+    if hashlib.sha256(body.encode("utf-8")).hexdigest() != match.group("digest"):
+        return None
+    return match
+
+
+def case_section_is_intact(harness_text: str) -> bool:
+    """True when the harness ends in a case section nobody has edited."""
+    outside = _outside_user_regions(harness_text)
+    match = _intact_case_section(outside)
+    return match is not None and not outside[match.end() :].strip()
+
+
 def _fixed_text(text: str) -> str:
     """What must not differ between the file on disk and a regeneration.
 
@@ -76,12 +95,11 @@ def _fixed_text(text: str) -> str:
     edited section stays in and makes the comparison fail.
     """
     outside = _outside_user_regions(text)
-    match = _CASE_SECTION.search(outside)
+    match = _intact_case_section(outside)
     if match is not None:
-        body = canonical_text(match.group("body"))
-        if hashlib.sha256(body.encode("utf-8")).hexdigest() != match.group("digest"):
-            return outside
         outside = outside[: match.start()] + outside[match.end() :]
+    elif _CASE_SECTION.search(outside) is not None:
+        return outside
     return outside.replace('#include "ectt_stubs.h"\n', "", 1)
 
 

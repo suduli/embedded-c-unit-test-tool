@@ -42,6 +42,7 @@ from ectt.exh.runner import (
     record_build_failure,
     run_isolated,
 )
+from ectt.gen.harness_run import case_section_is_intact
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -75,6 +76,11 @@ def _existing_file(path: Path) -> Path:
 
 def _case_digests(harness: Path, cases: Sequence[GeneratedCase], test_cases: str | None) -> dict[str, str]:
     """The current digest of every case, refused unless the harness has the same ones."""
+    # A digest may stand for a result only while its generated C is untouched.
+    if cases and not case_section_is_intact(harness.read_text(encoding="utf-8")):
+        raise CliError(
+            text_for("cli.build_run.test_cases_edited", path=harness), reason="test_cases_edited"
+        )
     if test_cases is None:
         if cases:
             raise CliError(

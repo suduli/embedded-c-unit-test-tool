@@ -182,6 +182,7 @@ _DEFAULT_MESSAGES = {
     'cli.error_line': 'ectt: error: {exc}',
     'cli.build_run.duplicate_test_name': 'used by both a hand-written test and a test case: {names}',
     'cli.build_run.test_cases_changed': 'the test cases differ from those in the harness ({names}); run generate-harness with --test-cases again',
+    'cli.build_run.test_cases_edited': "the generated test cases in '{path}' were edited; restore them or generate the harness again in a new output root",
     'cli.build_run.test_cases_required': "'{path}' holds generated test cases; pass the .tests file with --test-cases",
     'cli.build_run.harness_defines_no_tests': "'{path}' defines no test; write void ectt_test_<name>(void) functions in its test-cases user region",
     'cli.build_run.must_be_a_json_list': '{option} must be a JSON list of non-empty strings',

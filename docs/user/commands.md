@@ -71,7 +71,7 @@ its tests.
 Tests come from a `.tests` file (see `generate-harness --test-cases`), from
 hand-written C, or both. A case's result carries the case's content digest. If
 the file no longer matches the cases in the harness, nothing runs: generate the
-harness again.
+harness again. Nothing runs either when the generated cases were edited by hand.
 
 ```
 ectt build-run --root . --unit src/calc.c --harness ../ectt-gen/calc --output ../ectt-build
