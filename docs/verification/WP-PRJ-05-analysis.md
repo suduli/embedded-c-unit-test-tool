@@ -27,7 +27,8 @@ territory):
 
 `archive-export` and `archive-verify` (`src/ectt/cli/archive_commands.py`) expose the two
 requirements on the command line; evidence: `tests/cli/test_archive_commands.py`. Limit: one
-test-cases file per record.
+test-cases file per record. The configuration and test-case sections hold the documents as the
+restricted YAML adapter parses them (every scalar a string, ADR-002), not the raw file text.
 
 ## Design notes
 
