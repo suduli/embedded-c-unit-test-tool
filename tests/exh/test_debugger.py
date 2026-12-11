@@ -204,7 +204,9 @@ def test_a_real_gdb_stops_at_the_function_under_test(tmp_path: Path) -> None:
 
     def batch(argv: list[str], *, cwd: str) -> str:
         command = [argv[0], "-batch", "-nx", *argv[1:]]
-        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=60, check=False).stdout
+        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=60, check=False)
+        return done.stdout + done.stderr
 
     output = start_debugger(launch, starter=batch)
-    assert "Breakpoint 1, scale (x=3)" in output, output
+    where = f"gcc={shutil.which('gcc')} gdb={shutil.which('gdb')}"
+    assert "Breakpoint 1, scale (x=3)" in output, f"{where}\n{output}"
