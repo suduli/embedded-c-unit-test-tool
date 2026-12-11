@@ -707,14 +707,15 @@ def dump_test_cases_document(
     """Serialize a :class:`TestCasesFile` to deterministic restricted-YAML text.
 
     Output is UTF-8, LF-ended, every scalar double-quoted, ``schema_version``
-    first; no timestamps or wall-clock values appear. Empty optional
+    first; cases are written in stable id order so concurrent additions land
+    apart (SDD-003 §3, TOOL-PRJ-060). No timestamps or wall-clock values appear. Empty optional
     collections are omitted on write, following the project-file default
     omission pattern.
     """
     yaml_adapter = adapter or RestrictedYamlAdapter()
     data: dict[str, Any] = {
         "schema_version": str(doc.schema_version),
-        "test_cases": [_case_to_dict(case) for case in doc.cases],
+        "test_cases": [_case_to_dict(case) for case in sorted(doc.cases, key=lambda case: case.case_id)],
     }
     data.update(doc.extra)
     return yaml_adapter.dump(

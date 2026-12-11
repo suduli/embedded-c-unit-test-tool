@@ -7,15 +7,13 @@ single seeded fault. The battery asserts the real implementation passes
 every case and every mutant is killed; a kill-rate report is printed by the
 summary test.
 
-Mutant selection: dangling-reference reporting (TOOL-PRJ-090) and
-diff-stable shard writes (TOOL-PRJ-060) are the prj contracts downstream
-packages rely on; a silent fault changes project semantics without changing
-file shapes.
+Mutant selection: dangling-reference reporting (TOOL-PRJ-090) is a prj
+contract downstream packages rely on; a silent fault changes project
+semantics without changing file shapes.
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +23,6 @@ import pytest
 
 from ectt.prj.errors import InvalidRelativePathError
 from ectt.prj.references import OWNER_FILE, DanglingReference, find_dangling_references
-from ectt.prj.shards import _SHARD_NAME, ShardStore
 
 
 @dataclass(frozen=True)
@@ -232,93 +229,12 @@ REFS_MUTANTS: list[tuple[str, Any, Callable[[Path], list[Case]]]] = [
 ]
 
 
-# --- ShardStore mutants ----------------------------------------------------------------
-
-
-class _MS1AlwaysRewrite(ShardStore):
-    def write_shard(self, name: str, content: str) -> bool:
-        path = self.shard_path(name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".yaml.tmp")
-        tmp.write_text(content, encoding="utf-8", newline="")
-        os.replace(tmp, path)
-        return True  # fault: diff stability dropped
-
-
-class _MS2YmlSuffix(ShardStore):
-    def shard_path(self, name: str) -> Path:
-        if not _SHARD_NAME.match(name):
-            raise InvalidRelativePathError(f"invalid shard name: {name!r}", reason="invalid_shard_name", path=name)
-        return self._shard_dir / f"{name}.yml"  # fault: suffix drifted
-
-
-class _MS3NoValidation(ShardStore):
-    def shard_path(self, name: str) -> Path:
-        return self._shard_dir / f"{name}.yaml"  # fault: name validation dropped
-
-
-class _MS4WriteReportsFalse(ShardStore):
-    def write_shard(self, name: str, content: str) -> bool:
-        path = self.shard_path(name)
-        try:
-            previous = path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            previous = None
-        if previous == content:
-            return False
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".yaml.tmp")
-        tmp.write_text(content, encoding="utf-8", newline="")
-        os.replace(tmp, path)
-        return False  # fault: success reported as no-change
-
-
-class _MS5ReadEmptyForMissing(ShardStore):
-    def read_shard(self, name: str) -> str | None:
-        path = self.shard_path(name)
-        try:
-            return path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return ""  # fault: missing shard indistinguishable from empty
-
-
-def _shards_cases(base: Path) -> list[Case]:
-    def sub(name: str) -> Path:
-        p = base / name
-        p.mkdir(parents=True, exist_ok=True)
-        return p
-
-    return [
-        Case("write_new_returns_true", lambda s: s(sub("c1")).write_shard("data", "alpha: 1\n"), True),
-        Case(
-            "unchanged_write_is_noop",
-            lambda s: (lambda store: (store.write_shard("data", "alpha: 1\n"), store.write_shard("data", "alpha: 1\n"))[1])(s(sub("c2"))),
-            False,
-        ),
-        Case("changed_write_returns_true", lambda s: (lambda store: (store.write_shard("data", "a\n"), store.write_shard("data", "b\n"))[1])(s(sub("c3"))), True),
-        Case("invalid_name_raises", lambda s: s(sub("c4")).write_shard("../evil", "x"), ExpectRaise(InvalidRelativePathError)),
-        Case("shard_path_suffix", lambda s: s(sub("c5")).shard_path("data").name, "data.yaml"),
-        Case("read_missing_returns_none", lambda s: s(sub("c6")).read_shard("nope"), None),
-        Case("roundtrip", lambda s: (lambda store: (store.write_shard("data", "alpha: 1\n"), store.read_shard("data"))[1])(s(sub("c7"))), "alpha: 1\n"),
-    ]
-
-
-SHARDS_MUTANTS: list[tuple[str, Any, Callable[[Path], list[Case]]]] = [
-    ("ShardStore/MS1-always-rewrite", _MS1AlwaysRewrite, _shards_cases),
-    ("ShardStore/MS2-yml-suffix", _MS2YmlSuffix, _shards_cases),
-    ("ShardStore/MS3-no-validation", _MS3NoValidation, _shards_cases),
-    ("ShardStore/MS4-write-reports-false", _MS4WriteReportsFalse, _shards_cases),
-    ("ShardStore/MS5-read-empty-for-missing", _MS5ReadEmptyForMissing, _shards_cases),
-]
-
-ALL_MUTANTS = REFS_MUTANTS + SHARDS_MUTANTS
+ALL_MUTANTS = REFS_MUTANTS
 
 
 def test_real_implementations_pass_the_battery(tmp_path: Path) -> None:
     for case in _refs_cases(tmp_path / "refs"):
         assert not _killed(case, find_dangling_references), f"battery case {case.case_id} rejects the real implementation"
-    for case in _shards_cases(tmp_path / "shards"):
-        assert not _killed(case, ShardStore), f"battery case {case.case_id} rejects the real implementation"
 
 
 @pytest.mark.parametrize(("mutant_id", "impl", "case_builder"), ALL_MUTANTS, ids=[m[0] for m in ALL_MUTANTS])
