@@ -61,3 +61,9 @@ GCC 14.4.0 record it cites is `tests/cov/fixtures/gcc14/mcdc.gcov.json`.
   wiring is outside this item's packages).
 - `docs/user/mcdc.md` is a DRAFT; the certification-authority question it
   explicitly refuses to answer is the owner's.
+
+## Update 2026-12-11
+
+`coverage-run` now passes the MC/DC result into `render_html` (`ectt.cli.coverage_run`,
+`tests/cli/test_coverage_run.py`), closing the second point above. The text and PDF reports still
+have no MC/DC section.
