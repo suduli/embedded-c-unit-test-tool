@@ -50,3 +50,16 @@ tool can prove its own installed tree matches what was shipped):
 ## Verification status
 
 Gates re-run after the increment: suite green, ruff/mypy/plan_check/trace_check exit 0.
+
+## Coverage threshold (added 2026-12-11)
+
+- **TOOL-NFR-140:** the threshold is **80% line coverage** of the `ectt` package. CI
+  (`.github/workflows/tests.yml`) measures it on both platforms and fails the run below it.
+  Branch coverage is not gated. Tests that run the tool in a child process do not add to the
+  figure.
+- **TOOL-NFR-170:** not applicable today. The tool has no C components of its own to test with
+  itself; revisit if one is added.
+
+The manifest described above is not evidence for either requirement; it stays as an extra
+integrity facility.
+
