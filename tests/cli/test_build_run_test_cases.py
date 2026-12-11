@@ -1,5 +1,5 @@
-# verifies: TOOL-TCD-020, TOOL-TCD-040, TOOL-EXE-010, TOOL-EXE-020
-"""``.tests`` cases end to end: analyze, generate-harness, host GCC, run (issue #434).
+# verifies: TOOL-TCD-020, TOOL-TCD-040, TOOL-EXE-010, TOOL-EXE-020, TOOL-HAR-040
+"""``.tests`` cases end to end: analyze, generate-harness, host GCC, run (issues #434, #436).
 
 Nothing is faked: the cases are a real ``.tests`` file and the harness and
 programmable stubs are compiled with the host GCC.
@@ -24,7 +24,40 @@ pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc o
 HEADER = """\
 #ifndef CALC_H
 #define CALC_H
+#include <stdbool.h>
+#include <stdint.h>
+typedef enum { MODE_OFF, MODE_ON } mode_t_;
+typedef uint8_t level_t;
+struct pair { int a; int b; };
 extern int calc_total;
+extern uint8_t calc_u8;
+extern volatile uint32_t calc_u32;
+extern long long calc_i64;
+extern float calc_gain;
+extern bool calc_flag;
+extern mode_t_ calc_mode;
+extern const int calc_limit;
+extern int calc_table[2];
+extern int *calc_cursor;
+extern struct pair calc_pair;
+uint8_t r_u8(int a);
+int8_t r_i8(void);
+uint16_t r_u16(void);
+uint32_t r_u32(void);
+int32_t r_i32(void);
+uint64_t r_u64(void);
+int64_t r_i64(void);
+level_t r_level(void);
+char r_char(void);
+signed char r_schar(void);
+unsigned char r_uchar(void);
+short r_short(void);
+unsigned short r_ushort(void);
+long long r_llong(void);
+unsigned long long r_ullong(void);
+bool r_flag(void);
+mode_t_ r_mode(void);
+void calc_step(void);
 int calc_add(int a, int b);
 int calc_scaled(int a);
 void calc_clear(void);
@@ -37,6 +70,45 @@ int sensor_scale(void);
 UNIT = """\
 #include "calc.h"
 int calc_total = 0;
+uint8_t calc_u8 = 0;
+volatile uint32_t calc_u32 = 0;
+long long calc_i64 = 0;
+float calc_gain = 0.0f;
+bool calc_flag = false;
+mode_t_ calc_mode = MODE_OFF;
+const int calc_limit = 7;
+int calc_table[2];
+int *calc_cursor;
+struct pair calc_pair;
+static int calc_hidden = 0;
+uint8_t r_u8(int a) { return (uint8_t)a; }
+int8_t r_i8(void) { return -3; }
+uint16_t r_u16(void) { return 65535u; }
+uint32_t r_u32(void) { return 4294967295u; }
+int32_t r_i32(void) { return -2147483647 - 1; }
+uint64_t r_u64(void) { return 18446744073709551615ull; }
+int64_t r_i64(void) { return -9223372036854775807LL - 1; }
+level_t r_level(void) { return 200u; }
+char r_char(void) { return 'A'; }
+signed char r_schar(void) { return -5; }
+unsigned char r_uchar(void) { return 250u; }
+short r_short(void) { return -1234; }
+unsigned short r_ushort(void) { return 40000u; }
+long long r_llong(void) { return 0x100000001LL; }
+unsigned long long r_ullong(void) { return 0x100000001ULL; }
+bool r_flag(void) { return true; }
+mode_t_ r_mode(void) { return MODE_ON; }
+void calc_step(void)
+{
+    calc_hidden += 1;
+    calc_total -= calc_hidden;
+    calc_u8 = (uint8_t)(calc_u8 + 1u);
+    calc_u32 = calc_u32 - 1u;
+    calc_i64 = calc_i64 * 2;
+    calc_gain = calc_gain * 1.5f;
+    calc_flag = !calc_flag;
+    calc_mode = MODE_ON;
+}
 int calc_add(int a, int b) { return a + b; }
 int calc_scaled(int a) { return a * sensor_scale() + sensor_scale(); }
 void calc_clear(void) { calc_total = 0; }
@@ -93,6 +165,53 @@ PASSING = [
 FAILING = [
     _add("tc.add.wrong", "6"),
     _scaled("tc.scaled.calls", "8", "1", mode="fixed", returns=["2"]),
+]
+
+
+def _returns(function: str, expected: str, case_id: str | None = None) -> dict[str, Any]:
+    return _case(case_id or f"tc.{function}", function, expected={"return": expected})
+
+
+def _step(case_id: str, inits: dict[str, str], finals: dict[str, str], **expected: Any) -> dict[str, Any]:
+    return _case(
+        case_id, "calc_step", inputs={"globals": inits}, expected={"globals": finals, **expected}
+    )
+
+
+INTEGER_RESULTS = [
+    _case("tc.r_u8", "r_u8", inputs={"parameters": {"a": "255"}}, expected={"return": "255"}),
+    _returns("r_i8", "-3"),
+    _returns("r_u16", "65535"),
+    _returns("r_u32", "4294967295u"),
+    _returns("r_i32", "-2147483647 - 1"),
+    _returns("r_u64", "18446744073709551615ull"),
+    _returns("r_i64", "-9223372036854775807LL - 1"),
+    _returns("r_level", "200"),
+    _returns("r_char", "'A'"),
+    _returns("r_schar", "-5"),
+    _returns("r_uchar", "250"),
+    _returns("r_short", "-1234"),
+    _returns("r_ushort", "40000"),
+    _returns("r_llong", "0x100000001LL"),
+    _returns("r_ullong", "0x100000001ULL"),
+    _returns("r_flag", "1"),
+    _returns("r_mode", "MODE_ON"),
+]
+
+#: (case, the actual value the failure must print). Each expectation is one a
+#: converting or truncating comparison would wrongly accept, or a sign to print.
+WRONG_RESULTS = [
+    (_case("tc.r_u8", "r_u8", inputs={"parameters": {"a": "200"}}, expected={"return": "-56"}), "200"),
+    (_returns("r_i8", "253"), "-3"),
+    (_returns("r_u16", "-1"), "65535"),
+    (_returns("r_u32", "-1"), "4294967295"),
+    (_returns("r_i32", "2147483648u"), "-2147483648"),
+    (_returns("r_u64", "-1"), "18446744073709551615"),
+    (_returns("r_i64", "9223372036854775808ull"), "-9223372036854775808"),
+    (_returns("r_level", "-56"), "200"),
+    (_returns("r_short", "64302"), "-1234"),
+    (_returns("r_llong", "1"), "4294967297"),
+    (_returns("r_ullong", "1"), "4294967297"),
 ]
 
 
@@ -188,6 +307,74 @@ def test_wrong_return_and_call_count_fail_their_own_case(base: Path) -> None:
     ]
 
 
+def test_integer_results_of_every_width_and_sign_pass(base: Path) -> None:
+    _generate_cases(base, INTEGER_RESULTS)
+    code, out, err = _build_run(base)
+    assert code == EXIT_SUCCESS, err + out
+    assert {name: r["outcome"] for name, r in _results(out).items()} == {
+        case["id"]: "pass" for case in INTEGER_RESULTS
+    }
+
+
+def test_wrong_integer_results_fail_and_print_the_actual_value(base: Path) -> None:
+    _generate_cases(base, [case for case, _actual in WRONG_RESULTS])
+    code, out, err = _build_run(base)
+    assert code == EXIT_TEST_FAILURE, err + out
+    printed = {
+        name: [(f["assertion"], f["actual"]) for f in r["failures"]] for name, r in _results(out).items()
+    }
+    assert printed == {case["id"]: [("result", actual)] for case, actual in WRONG_RESULTS}
+
+
+def test_global_values_are_set_before_the_call_and_checked_after(base: Path) -> None:
+    inits = {
+        "calc_total": "10", "calc_u8": "255", "calc_u32": "0", "calc_i64": "0x80000000LL",
+        "calc_gain": "2.0f", "calc_flag": "1", "calc_mode": "MODE_OFF",
+    }
+    finals = {
+        "calc_total": "9", "calc_u8": "0", "calc_u32": "4294967295u", "calc_i64": "0x100000000LL",
+        "calc_gain": "3.0", "calc_flag": "0", "calc_mode": "MODE_ON", "calc_limit": "7",
+    }
+    _generate_cases(
+        base,
+        [_step("tc.step", inits, finals, comparison={"calc_gain": {"absolute": "0.001"}})],
+    )
+    code, out, err = _build_run(base)
+    assert code == EXIT_SUCCESS, err + out
+    assert _results(out)["tc.step"]["outcome"] == "pass"
+
+
+def test_wrong_globals_fail_and_print_the_actual_value(base: Path) -> None:
+    _generate_cases(
+        base,
+        [
+            _step(
+                "tc.step.wrong",
+                {"calc_total": "-4", "calc_u32": "0", "calc_gain": "2.0f"},
+                {"calc_total": "0", "calc_u32": "-1", "calc_gain": "4.0"},
+                comparison={"calc_gain": {"absolute": "0.5"}},
+            ),
+        ],
+    )
+    code, out, err = _build_run(base)
+    assert code == EXIT_TEST_FAILURE, err + out
+    assert [(f["assertion"], f["expected"], f["actual"]) for f in _results(out)["tc.step.wrong"]["failures"]] == [
+        ("global.calc_gain", "4.0", "3"),
+        ("global.calc_total", "0", "-5"),
+        ("global.calc_u32", "-1", "4294967295"),
+    ]
+
+
+def test_an_initial_value_the_global_cannot_hold_fails_the_case(base: Path) -> None:
+    _generate_cases(base, [_step("tc.narrow", {"calc_u8": "300", "calc_flag": "2"}, {})])
+    code, out, err = _build_run(base)
+    assert code == EXIT_TEST_FAILURE, err + out
+    assert [(f["assertion"], f["expected"], f["actual"]) for f in _results(out)["tc.narrow"]["failures"]] == [
+        ("global_init.calc_flag", "2", "1"),
+        ("global_init.calc_u8", "300", "44"),
+    ]
+
+
 def test_hand_written_tests_run_beside_the_cases(base: Path) -> None:
     _generate_cases(base, PASSING)
     harness = _harness(base)
@@ -219,7 +406,7 @@ def test_a_harness_can_gain_and_lose_cases(base: Path) -> None:
 def test_an_edited_case_section_is_not_overwritten(base: Path) -> None:
     _generate_cases(base, PASSING)
     harness = _harness(base)
-    edited = harness.read_text(encoding="utf-8").replace("(long)(5)", "(long)(7)")
+    edited = harness.read_text(encoding="utf-8").replace("(unsigned long long)(5)", "(unsigned long long)(7)")
     harness.write_text(edited, encoding="utf-8", newline="\n")
     code, _, err = _generate(base, "--test-cases", str(base / "calc.tests"))
     assert code == EXIT_TOOL_ERROR
@@ -230,7 +417,7 @@ def test_an_edited_case_section_is_not_overwritten(base: Path) -> None:
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        ("(long)(5)", "(long)(7)"),
+        ("(unsigned long long)(5)", "(unsigned long long)(7)"),
         ("/* ectt:case-section sha256 ", "/* removed "),
         ("/* ectt:generated-cases end */", "/* ectt:generated-cases end */\nint added;"),
     ],
@@ -278,8 +465,24 @@ def test_a_case_id_used_by_a_hand_written_test_is_refused(base: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "named"),
     [
-        ({"inputs": {"parameters": {"a": "1", "b": "2"}, "globals": {"calc_total": "1"}}}, "inputs.globals"),
-        ({"expected": {"globals": {"calc_total": "1"}}}, "expected.globals"),
+        ({"expected": {"globals": {"calc_hidden": "1"}}}, "'calc_hidden', which is static"),
+        ({"expected": {"globals": {"elsewhere": "1"}}}, "'elsewhere', which the unit does not define"),
+        ({"expected": {"globals": {"calc_table": "1"}}}, "'calc_table' of type 'int[2]'"),
+        ({"expected": {"globals": {"calc_cursor": "0"}}}, "'calc_cursor' of type 'int *'"),
+        ({"expected": {"globals": {"calc_pair": "0"}}}, "'calc_pair' of type 'struct pair'"),
+        ({"expected": {"globals": {"calc_pair.a": "0"}}}, "'calc_pair.a'"),
+        ({"expected": {"globals": {"calc_table[0]": "0"}}}, "'calc_table[0]'"),
+        ({"inputs": {"parameters": {"a": "1", "b": "2"}, "globals": {"calc_limit": "1"}}}, "const"),
+        ({"inputs": {"parameters": {"a": "1", "b": "2"}, "globals": {"calc_total": "1; abort("}}}, "calc_total"),
+        ({"inputs": {"parameters": {"a": "1", "b": "2"}, "globals": {"calc_total": "1.5"}}}, "calc_total"),
+        ({"expected": {"globals": {"calc_total": '"x"'}}}, "quote"),
+        ({"expected": {"globals": {"calc_gain": "1.0"}}}, "tolerance"),
+        ({"expected": {"return": "5.5"}}, "5.5"),
+        (
+            {"expected": {"globals": {"calc_total": "1"}, "comparison": {"calc_total": {"absolute": "1"}}}},
+            "tolerance",
+        ),
+        ({"expected": {"comparison": {"calc_gain": {"absolute": "1"}}}}, "comparison.calc_gain"),
         ({"expected": {"out_parameters": {"a": "1"}}}, "expected.out_parameters"),
         ({"expected": {"return": {"x": "1"}}}, "composite"),
         ({"expected": {"return": "1", "comparison": {"return": {"relative": "1"}}}}, "comparison.return"),

@@ -31,7 +31,7 @@ Satisfies: TOOL-STB-040, TOOL-STB-050, TOOL-TCD-090.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ectt.ana.model import TypeModel
@@ -45,6 +45,7 @@ __all__ = [
     "GENERATED_FILE_TOKEN",
     "STATE_RESET_REGISTRATION_NAME",
     "CaseSections",
+    "GlobalValue",
     "StubbedCase",
     "TestCaseRender",
     "UutCall",
@@ -52,10 +53,13 @@ __all__ = [
     "render_back_end_sections",
     "render_case_functions",
     "render_case_runner",
+    "render_global_check_lines",
+    "render_global_init_lines",
     "render_harness_interface_header",
     "render_selectable_cases",
     "render_state_reset_registration",
     "render_uut_call_lines",
+    "scalar_kind",
 ]
 
 #: The file token reported for generated expectation failures: the check is
@@ -93,6 +97,17 @@ class UutCall:
 
 
 @dataclass(frozen=True)
+class GlobalValue:
+    """A scalar global with the value a case gives it or expects of it."""
+
+    name: str
+    c_type: str
+    value: str
+    #: Floating expectations only, as ``UutCall.tolerance``.
+    tolerance: str | None = None
+
+
+@dataclass(frozen=True)
 class StubbedCase:
     """One test case, the stub behaviour attached to it and its UUT call."""
 
@@ -102,6 +117,9 @@ class StubbedCase:
     #: Content digest of the authored case. A case that has one can be selected
     #: and run on its own (``render_selectable_cases``).
     digest: str | None = None
+    #: Set before the call, and compared after it.
+    global_inits: tuple[GlobalValue, ...] = ()
+    global_expectations: tuple[GlobalValue, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,36 +146,221 @@ class CaseSections:
     test_invocations: str
 
 
-#: Return types whose result can ride the protocol's number token. The token
-#: is unsigned, so a negative result renders wrapped — the general value
-#: renderer belongs to the data-case compare model, not here.
-_INT_RESULT_TYPES = ("int", "long", "long int", "unsigned", "unsigned int", "unsigned long")
+_INTEGER_WORDS = frozenset({"signed", "unsigned", "char", "short", "int", "long"})
 
-_FLOAT_RESULT_TYPES = ("float", "double")
+_FLOAT_TYPES = ("float", "double")
 
-_ENUM_RESULT = re.compile(r"^enum [A-Za-z_]\w*$")
+_ENUM_TYPE = re.compile(r"^enum [A-Za-z_]\w*$")
 
 _NUMERIC_LITERAL = re.compile(r"^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 
+#: A floating literal inside an expression (decimal or hexadecimal).
+_FLOATING_LITERAL = re.compile(
+    r"(?<![\w.])(\d+\.\d*|\.\d+|\d+[eE][+-]?\d+)|0[xX][0-9A-Fa-f]*(\.|[pP])"
+)
 
-def _result_kind(return_type: str) -> str | None:
-    """Classify a spelled return type for the comparison, or None when refused.
+_VALUE_TOKEN = "ectt_value_token"
 
-    integer scalars ride the unsigned number token (unchanged); ``_Bool`` and
-    enum results compare as ``long`` and print signed; ``float``/``double``
-    compare within a tolerance. Anything else (``long double``, pointers,
-    aggregates, typedef names the harness could not resolve) is refused.
-    """
-    spelled = return_type.strip()
-    if spelled in _INT_RESULT_TYPES:
-        return "integer"
-    if spelled == "_Bool":
-        return "bool"
-    if _ENUM_RESULT.match(spelled):
-        return "enum"
-    if spelled in _FLOAT_RESULT_TYPES:
+#: Prints any integer with its sign. Needs neither <stdio.h> nor a wide ``long``.
+_VALUE_TOKEN_DEFINITION = (
+    f"static const char *{_VALUE_TOKEN}(unsigned long long value, int negative)",
+    "{",
+    "    static char ectt_text[24];",
+    "    char *ectt_at = ectt_text + sizeof ectt_text - 1;",
+    "    unsigned long long rest = negative ? 0ull - value : value;",
+    "    *ectt_at = 0;",
+    "    do {",
+    "        *--ectt_at = (char)('0' + (int)(rest % 10ull));",
+    "        rest /= 10ull;",
+    "    } while (rest != 0ull);",
+    "    if (negative) { *--ectt_at = '-'; }",
+    "    return ectt_at;",
+    "}",
+)
+
+
+def _builtin_kind(spelled: str) -> str | None:
+    if spelled in _FLOAT_TYPES:
         return "float"
-    return None
+    if spelled in ("_Bool", "bool"):
+        return "signed"
+    words = spelled.split()
+    if not words or not set(words) <= _INTEGER_WORDS:
+        return None
+    return "unsigned" if "unsigned" in words else "signed"
+
+
+def scalar_kind(c_type: str, types: Mapping[str, TypeModel] | None = None) -> str | None:
+    """How a spelled type is compared, or None when it cannot be.
+
+    ``"unsigned"`` and ``"signed"`` cover every integer type, ``_Bool`` and
+    enums; ``"float"`` covers float and double. A typedef name is followed
+    through ``types`` to the type it names. Anything else (``long double``,
+    pointers, arrays, aggregates, unknown names) is None.
+    """
+    spelled = " ".join(word for word in c_type.split() if word not in ("const", "volatile"))
+    kind = _builtin_kind(spelled)
+    if kind is not None:
+        return kind
+    if _ENUM_TYPE.match(spelled):
+        return "signed"
+    graph = types or {}
+    model = graph.get(f"type.{spelled}")
+    seen: set[str] = set()
+    while model is not None and model.kind == "typedef" and model.underlying_type:
+        key = model.underlying_type.removeprefix("ref:")
+        if key in seen:
+            return None
+        seen.add(key)
+        model = graph.get(key)
+    if model is None:
+        return None
+    if model.kind == "enum":
+        return "signed"
+    return _builtin_kind(model.name or "") if model.kind == "builtin" else None
+
+
+def _comparison_lines(
+    *,
+    assertion: str,
+    actual: str,
+    expected: str,
+    kind: str,
+    tolerance: str | None,
+    what: str,
+    case_id: str,
+) -> tuple[str, ...]:
+    """The C block that compares ``actual`` with ``expected`` and reports a failure.
+
+    Integers are compared as numbers: the expected value is never converted to
+    the actual's type, so a value the type cannot hold, or one of the other
+    sign, does not match. ``actual`` is read once.
+    """
+    if '"' in expected or "\\" in expected:
+        raise GenError(
+            f"case '{case_id}': the expected value of {what} contains a quote or "
+            "backslash, which cannot travel into the generated string literal",
+            reason="unsafe_uut_expected",
+        )
+    if kind != "float":
+        if tolerance is not None:
+            raise GenError(
+                f"case '{case_id}': a tolerance applies only to float/double values, not to {what}",
+                reason="tolerance_not_applicable",
+            )
+        if _FLOATING_LITERAL.search(expected):
+            raise GenError(
+                f"case '{case_id}': {what} is an integer, but '{expected}' is a floating value",
+                reason="non_integer_expected",
+            )
+        if kind == "unsigned":
+            declaration = f"unsigned long long ectt_actual_value = (unsigned long long)({actual});"
+            negative = "0"
+            same_sign = "!ectt_expected_negative"
+        else:
+            declaration = f"long long ectt_actual_value = (long long)({actual});"
+            negative = "ectt_actual_value < 0"
+            same_sign = "(ectt_actual_value < 0) == ectt_expected_negative"
+        token = f"{_VALUE_TOKEN}((unsigned long long)ectt_actual_value, {negative})"
+        return (
+            "{",
+            f"    {declaration}",
+            f"    int ectt_expected_negative = !(({expected}) > 0 || ({expected}) == 0);",
+            f"    if (!({same_sign} && "
+            f"(unsigned long long)ectt_actual_value == (unsigned long long)({expected}))) {{",
+            f'        ectt_fail("{assertion}", "{expected}", {token}, "{GENERATED_FILE_TOKEN}", 1u);',
+            "    }",
+            "}",
+        )
+    # float / double: explicit tolerance, never exact equality by default.
+    if tolerance is None:
+        raise GenError(
+            f"case '{case_id}': {what} is float/double and needs an explicit tolerance "
+            "(exact equality is never the default)",
+            reason="float_tolerance_required",
+        )
+    if not _NUMERIC_LITERAL.match(tolerance):
+        raise GenError(
+            f"case '{case_id}': tolerance {tolerance!r} is not a numeric literal",
+            reason="invalid_uut_tolerance",
+        )
+    return (
+        "{",
+        f"    double ectt_actual_value = (double)({actual});",
+        f"    double ectt_delta = ectt_actual_value - (double)({expected});",
+        "    if (ectt_delta < 0) {",
+        "        ectt_delta = -ectt_delta;",
+        "    }",
+        f"    if (!(ectt_delta <= (double)({tolerance}))) {{",
+        "        char ectt_actual[40];",
+        '        snprintf(ectt_actual, sizeof ectt_actual, "%.17g", ectt_actual_value);',
+        f'        ectt_fail("{assertion}", "{expected}", ectt_actual, "{GENERATED_FILE_TOKEN}", 1u);',
+        "    }",
+        "}",
+    )
+
+
+def _global_kind(value: GlobalValue, types: Mapping[str, TypeModel] | None, case_id: str) -> str:
+    kind = scalar_kind(value.c_type, types)
+    if kind is None:
+        raise GenError(
+            f"case '{case_id}': global '{value.name}' of type '{value.c_type}' is not a scalar",
+            reason="unsupported_global_type",
+        )
+    return kind
+
+
+def render_global_init_lines(
+    values: Sequence[GlobalValue],
+    types: Mapping[str, TypeModel] | None = None,
+    *,
+    case_id: str = "",
+) -> tuple[str, ...]:
+    """Assign each initial value, then check that an integer global holds it.
+
+    A value the type cannot hold would otherwise be converted silently and the
+    case would run with another input than the one it states.
+    """
+    lines: list[str] = []
+    for value in values:
+        kind = _global_kind(value, types, case_id)
+        lines.append(f"{value.name} = ({value.value});")
+        if kind != "float":
+            lines.extend(
+                _comparison_lines(
+                    assertion=f"global_init.{value.name}",
+                    actual=value.name,
+                    expected=value.value,
+                    kind=kind,
+                    tolerance=None,
+                    what=f"global '{value.name}'",
+                    case_id=case_id,
+                )
+            )
+    return tuple(lines)
+
+
+def render_global_check_lines(
+    values: Sequence[GlobalValue],
+    types: Mapping[str, TypeModel] | None = None,
+    *,
+    case_id: str = "",
+) -> tuple[str, ...]:
+    """Compare each global with its expected final value."""
+    lines: list[str] = []
+    for value in values:
+        lines.extend(
+            _comparison_lines(
+                assertion=f"global.{value.name}",
+                actual=value.name,
+                expected=value.value,
+                kind=_global_kind(value, types, case_id),
+                tolerance=value.tolerance,
+                what=f"global '{value.name}'",
+                case_id=case_id,
+            )
+        )
+    return tuple(lines)
 
 
 def render_uut_call_lines(
@@ -165,20 +368,22 @@ def render_uut_call_lines(
     signature: FunctionSignature,
     *,
     case_id: str = "",
+    types: Mapping[str, TypeModel] | None = None,
 ) -> tuple[str, ...]:
     """The C lines that call the unit under test and compare its result.
 
     ``signature`` is the spelled UUT signature (the harness resolves it from
-    the model). The arguments are C expressions bound in order. The result
-    kinds and their comparison are ``_result_kind``'s: integer scalars ride the
-    unsigned number token (unchanged); ``_Bool`` and enum results compare as
-    ``long`` and print signed through ``snprintf``; ``float``/``double``
-    compare within ``tolerance`` (exact equality is never the default; NaN
-    fails). Anything else is refused by name. A failed comparison is reported
-    through ``ectt_fail`` with the expected and the actual value, so it
-    reaches the host runner as a FAILURE record. ``snprintf`` needs
-    ``<stdio.h>``, which the result protocol includes unless the
-    ``ECTT_STREAM_WRITE`` transport is user-defined.
+    the model) and ``types`` is the model's type graph, through which a typedef
+    result such as ``uint8_t`` is classified (``scalar_kind``). Integer results
+    of every width and sign are compared and printed as numbers;
+    ``float``/``double`` compare within ``tolerance`` (exact equality is never
+    the default; NaN fails). Anything else is refused by name. A failed
+    comparison is reported through ``ectt_fail`` with the expected and the
+    actual value, so it reaches the host runner as a FAILURE record. Integer
+    results print through ``ectt_value_token``, which the case section defines;
+    a float result needs ``snprintf``, so ``<stdio.h>``, which the result
+    protocol includes unless the ``ECTT_STREAM_WRITE`` transport is
+    user-defined.
     """
     for argument in call.argument_expressions:
         if not isinstance(argument, str) or not argument.strip():
@@ -212,7 +417,7 @@ def render_uut_call_lines(
             )
         return (call_line,)
 
-    kind = _result_kind(signature.return_type)
+    kind = scalar_kind(signature.return_type, types)
     if kind is None:
         raise GenError(
             f"case '{case_id}': the UUT call for '{call.function}' returns "
@@ -220,65 +425,17 @@ def render_uut_call_lines(
             "results can be compared here",
             reason="unsupported_uut_result_type",
         )
-    if kind != "float" and call.tolerance is not None:
-        raise GenError(
-            f"case '{case_id}': a tolerance applies only to float/double results, "
-            f"not to '{signature.return_type}'",
-            reason="tolerance_not_applicable",
-        )
-    expected = call.expected_result
-    if kind == "integer":
-        return (
-            call_line,
-            f"if (!((long)ectt_uut_result == (long)({expected}))) {{",
-            f'    ectt_fail("result", "{expected}", '
-            f"ectt_number_token((unsigned long)ectt_uut_result), "
-            f'"{GENERATED_FILE_TOKEN}", 1u);',
-            "}",
-        )
-    if '"' in expected or "\\" in expected:
-        raise GenError(
-            f"case '{case_id}': the expected result for '{call.function}' contains a quote or "
-            "backslash, which cannot travel into the generated string literal",
-            reason="unsafe_uut_expected",
-        )
-    if kind in ("bool", "enum"):
-        return (
-            call_line,
-            "{",
-            "    long ectt_actual_value = (long)ectt_uut_result;",
-            f"    if (!(ectt_actual_value == (long)({expected}))) {{",
-            "        char ectt_actual[24];",
-            '        snprintf(ectt_actual, sizeof ectt_actual, "%ld", ectt_actual_value);',
-            f'        ectt_fail("result", "{expected}", ectt_actual, "{GENERATED_FILE_TOKEN}", 1u);',
-            "    }",
-            "}",
-        )
-    # float / double: explicit tolerance, never exact equality by default.
-    if call.tolerance is None:
-        raise GenError(
-            f"case '{case_id}': a float/double result of '{call.function}' needs an explicit "
-            "tolerance (exact equality is never the default)",
-            reason="float_tolerance_required",
-        )
-    if not _NUMERIC_LITERAL.match(call.tolerance):
-        raise GenError(
-            f"case '{case_id}': tolerance {call.tolerance!r} is not a numeric literal",
-            reason="invalid_uut_tolerance",
-        )
     return (
         call_line,
-        "{",
-        f"    double ectt_delta = (double)ectt_uut_result - (double)({expected});",
-        "    if (ectt_delta < 0) {",
-        "        ectt_delta = -ectt_delta;",
-        "    }",
-        f"    if (!(ectt_delta <= (double)({call.tolerance}))) {{",
-        "        char ectt_actual[40];",
-        '        snprintf(ectt_actual, sizeof ectt_actual, "%.17g", (double)ectt_uut_result);',
-        f'        ectt_fail("result", "{expected}", ectt_actual, "{GENERATED_FILE_TOKEN}", 1u);',
-        "    }",
-        "}",
+        *_comparison_lines(
+            assertion="result",
+            actual="ectt_uut_result",
+            expected=call.expected_result,
+            kind=kind,
+            tolerance=call.tolerance,
+            what=f"the result of '{call.function}'",
+            case_id=case_id,
+        ),
     )
 
 
@@ -391,6 +548,8 @@ def render_case_functions(
     """
     lines: list[str] = ["/* ectt:generated-cases - one function per case; do not edit. */"]
     lines.extend(render_state_reset_registration(stubbed))
+    if any(f"{_VALUE_TOKEN}(" in line for render in renders for line in render.call_lines):
+        lines.extend(_VALUE_TOKEN_DEFINITION)
     for render, name in _assigned_names(renders):
         literal = _c_string_literal(render.case_id, "case id")
         lines.append("")

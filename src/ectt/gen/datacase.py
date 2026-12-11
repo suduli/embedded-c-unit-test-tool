@@ -2,48 +2,98 @@
 """Data-driven test cases (``.tests``) to the generator's ``StubbedCase`` (issue #434).
 
 Only what the generated C can carry out is converted: the parameter values, a
-scalar return expectation (with an absolute tolerance for a floating result)
-and the stub specs. Anything else a case asks for is refused by name, so a
-case never passes because part of it was dropped.
+scalar return expectation, initial and expected values of the unit's scalar
+non-static globals (with an absolute tolerance for a floating expectation) and
+the stub specs. Anything else a case asks for is refused by name, so a case
+never passes because part of it was dropped.
 
 Satisfies: TOOL-TCD-020, TOOL-TCD-040.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 
+from ectt.ana.model import TypeModel
 from ectt.gen.errors import GenError
+from ectt.gen.globals import MECHANISM_NOT_REACHABLE, GlobalExposure
 from ectt.gen.harness import ExposedFunction
 from ectt.gen.stubctl import _checked_value
-from ectt.gen.testbody import StubbedCase, UutCall
+from ectt.gen.testbody import GlobalValue, StubbedCase, UutCall, scalar_kind
 from ectt.tcm.datacases import DataDrivenTestCase
 
 __all__ = ["stubbed_cases"]
 
+_IDENTIFIER = re.compile(r"^[A-Za-z_]\w*$")
+
 
 def _unsupported(case: DataDrivenTestCase) -> list[tuple[str, str]]:
     """(reason, what) for every field of the case that cannot be rendered."""
-    found = [
-        (reason, field)
-        for reason, field, value in (
-            ("unsupported_global_inits", "inputs.globals", case.inputs.global_inits),
-            ("unsupported_global_expectations", "expected.globals", case.expected.global_finals),
-            ("unsupported_out_parameters", "expected.out_parameters", case.expected.out_parameters),
-        )
-        if value
-    ]
+    found: list[tuple[str, str]] = []
+    if case.expected.out_parameters:
+        found.append(("unsupported_out_parameters", "expected.out_parameters"))
     if isinstance(case.expected.return_value, Mapping):
         found.append(("unsupported_composite_return", "a composite expected.return"))
     for target, spec in case.expected.comparison.items():
-        if target != "return" or set(spec) != {"absolute"}:
+        compared = target == "return" or target in case.expected.global_finals
+        if not compared or set(spec) != {"absolute"}:
             found.append(
-                ("unsupported_comparison", f"expected.comparison.{target} (only return: absolute)")
+                (
+                    "unsupported_comparison",
+                    f"expected.comparison.{target} "
+                    "(only absolute, for the return or an expected global)",
+                )
             )
     return found
 
 
-def _convert(case: DataDrivenTestCase, function: ExposedFunction) -> StubbedCase:
+def _unsupported_globals(
+    case: DataDrivenTestCase,
+    variables: Mapping[str, GlobalExposure],
+    types: Mapping[str, TypeModel],
+) -> list[tuple[str, str]]:
+    """(reason, what) for every global of the case that the harness cannot use."""
+    found: list[tuple[str, str]] = []
+    for field, values in (
+        ("inputs.globals", case.inputs.global_inits),
+        ("expected.globals", case.expected.global_finals),
+    ):
+        for name in sorted(values):
+            variable = variables.get(name)
+            if not _IDENTIFIER.match(name):
+                reason, why = "unsupported_global_path", "a member or element; only whole scalars"
+            elif variable is None:
+                reason, why = "unknown_global", "which the unit does not define"
+            elif variable.storage_class == "static":
+                reason, why = "static_global", "which is static, so the harness cannot reach it"
+            elif variable.mechanism == MECHANISM_NOT_REACHABLE:
+                reason, why = "unsupported_global_type", "whose type the analysis did not record"
+            elif scalar_kind(variable.c_type, types) is None:
+                reason, why = "unsupported_global_type", f"of type '{variable.c_type}', not a scalar"
+            elif field == "inputs.globals" and "const" in variable.c_type.split():
+                reason, why = "const_global", "which is const and cannot be set"
+            else:
+                continue
+            # "'name' of type ..." reads without a comma.
+            joiner = " " if why.startswith("of ") else ", "
+            found.append((reason, f"{field} '{name}'{joiner}{why}"))
+    return found
+
+
+def _expected_value(value: str, what: str) -> str:
+    text = _checked_value(value, what)
+    # The expectation is also written into a C string literal.
+    if '"' in text or "\\" in text:
+        raise GenError(f"{what} contains a quote or backslash", reason="unsafe_value")
+    return text
+
+
+def _convert(
+    case: DataDrivenTestCase,
+    function: ExposedFunction,
+    variables: Mapping[str, GlobalExposure],
+) -> StubbedCase:
     names = [name for _type, name in function.parameters]
     given = case.inputs.parameters
     missing = [name for name in names if name not in given]
@@ -59,21 +109,38 @@ def _convert(case: DataDrivenTestCase, function: ExposedFunction) -> StubbedCase
     )
     expected = case.expected.return_value
     if isinstance(expected, str):
-        expected = _checked_value(expected, f"case '{case.case_id}': expected.return")
-        # The expectation is also written into a C string literal.
-        if '"' in expected or "\\" in expected:
-            raise GenError(
-                f"case '{case.case_id}': expected.return contains a quote or backslash",
-                reason="unsafe_value",
-            )
+        expected = _expected_value(expected, f"case '{case.case_id}': expected.return")
     else:
         expected = None
-    tolerance = case.expected.comparison.get("return", {}).get("absolute")
+
+    def tolerance(target: str) -> str | None:
+        return case.expected.comparison.get(target, {}).get("absolute")
+
+    # Sorted: the digest ignores key order, so the generated C must too.
+    inits = tuple(
+        GlobalValue(
+            name,
+            variables[name].c_type,
+            _checked_value(value, f"case '{case.case_id}': inputs.globals '{name}'"),
+        )
+        for name, value in sorted(case.inputs.global_inits.items())
+    )
+    finals = tuple(
+        GlobalValue(
+            name,
+            variables[name].c_type,
+            _expected_value(value, f"case '{case.case_id}': expected.globals '{name}'"),
+            tolerance(name),
+        )
+        for name, value in sorted(case.expected.global_finals.items())
+    )
     return StubbedCase(
         case_id=case.case_id,
         stubs=case.stubs,
-        call=UutCall(function.name, arguments, expected, tolerance),
+        call=UutCall(function.name, arguments, expected, tolerance("return")),
         digest=case.content_digest,
+        global_inits=inits,
+        global_expectations=finals,
     )
 
 
@@ -82,9 +149,16 @@ def stubbed_cases(
     *,
     unit_path: str,
     functions: Sequence[ExposedFunction],
+    variables: Sequence[GlobalExposure] = (),
+    types: Mapping[str, TypeModel] | None = None,
 ) -> tuple[StubbedCase, ...]:
     """Convert the cases of one unit; every unrenderable field is reported at once."""
     exposed = {function.name: function for function in functions}
+    known: dict[str, GlobalExposure] = {}
+    for variable in variables:
+        # An ``extern`` redeclaration of a static variable leaves it static.
+        if variable.name not in known or variable.storage_class == "static":
+            known[variable.name] = variable
     refusals: list[tuple[str, str]] = []
     for case in cases:
         if case.unit != unit_path:
@@ -97,11 +171,12 @@ def stubbed_cases(
                 )
             )
         refusals.extend(
-            (reason, f"case '{case.case_id}' uses {what}") for reason, what in _unsupported(case)
+            (reason, f"case '{case.case_id}' uses {what}")
+            for reason, what in (*_unsupported(case), *_unsupported_globals(case, known, types or {}))
         )
     if refusals:
         raise GenError(
             "cannot render the test cases: " + "; ".join(what for _reason, what in refusals),
             reason=refusals[0][0],
         )
-    return tuple(_convert(case, exposed[case.function]) for case in cases)
+    return tuple(_convert(case, exposed[case.function], known) for case in cases)

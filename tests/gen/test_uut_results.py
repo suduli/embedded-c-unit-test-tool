@@ -1,8 +1,8 @@
 # implements: TOOL-HAR-010, TOOL-TCD-090
-"""UUT call results of _Bool, enum and floating type (WP-GEN-A4).
+"""UUT call results: integer, _Bool, enum and floating types (WP-GEN-A4, #436).
 
-Integer results keep their rendering (see ``test_uut_calls.py``). ``_Bool``
-and enum results compare as ``long`` and print signed. ``float``/``double``
+Integer, ``_Bool`` and enum results, typedef names included, compare as
+numbers and print with their sign. ``float``/``double``
 results compare within an explicit tolerance; exact equality is never the
 default, and NaN fails. Any other result type is refused by name. The
 compiled and run results are recorded in
@@ -31,6 +31,7 @@ from ectt.gen import (
     StubbedCase,
     UutCall,
     render_uut_call_lines,
+    scalar_kind,
 )
 
 
@@ -38,30 +39,21 @@ def _sig(return_type: str) -> FunctionSignature:
     return FunctionSignature(name="uut_f", return_type=return_type, parameters=())
 
 
-def test_a_bool_result_compares_as_long_and_prints_signed() -> None:
-    """verifies: TOOL-HAR-010 - ``_Bool`` results compare 0/1 and print with %ld."""
+def test_a_bool_result_compares_as_a_signed_integer() -> None:
+    """verifies: TOOL-HAR-010 - ``_Bool`` results compare 0/1 and print as numbers."""
     lines = render_uut_call_lines(UutCall("uut_f", (), "1"), _sig("_Bool"), case_id="uut.bool")
-    assert lines == (
-        "_Bool ectt_uut_result = uut_f();",
-        "{",
-        "    long ectt_actual_value = (long)ectt_uut_result;",
-        "    if (!(ectt_actual_value == (long)(1))) {",
-        "        char ectt_actual[24];",
-        '        snprintf(ectt_actual, sizeof ectt_actual, "%ld", ectt_actual_value);',
-        '        ectt_fail("result", "1", ectt_actual, "ectt-generated", 1u);',
-        "    }",
-        "}",
-    )
+    assert lines[0] == "_Bool ectt_uut_result = uut_f();"
+    assert "    long long ectt_actual_value = (long long)(ectt_uut_result);" in lines
 
 
-def test_an_enum_result_compares_as_long_and_prints_signed() -> None:
+def test_an_enum_result_compares_as_a_signed_integer() -> None:
     """verifies: TOOL-HAR-010 - a negative enumerator is printed faithfully, not wrapped."""
     lines = render_uut_call_lines(
         UutCall("uut_f", (), "-2"), _sig("enum level"), case_id="uut.enum"
     )
     assert lines[0] == "enum level ectt_uut_result = uut_f();"
-    assert "    if (!(ectt_actual_value == (long)(-2))) {" in lines
-    assert '"%ld"' in lines[5]
+    assert "    long long ectt_actual_value = (long long)(ectt_uut_result);" in lines
+    assert any("ectt_value_token(" in line and "ectt_actual_value < 0" in line for line in lines)
 
 
 def test_a_float_result_is_compared_within_its_tolerance() -> None:
@@ -70,7 +62,7 @@ def test_a_float_result_is_compared_within_its_tolerance() -> None:
         UutCall("uut_f", (), "0.5", tolerance="1e-6"), _sig("double"), case_id="uut.float"
     )
     assert lines[0] == "double ectt_uut_result = uut_f();"
-    assert "    double ectt_delta = (double)ectt_uut_result - (double)(0.5);" in lines
+    assert "    double ectt_delta = ectt_actual_value - (double)(0.5);" in lines
     assert "    if (!(ectt_delta <= (double)(1e-6))) {" in lines
     assert any('"%.17g"' in line for line in lines)
 
@@ -120,12 +112,72 @@ def test_an_expected_value_with_a_quote_cannot_break_the_string_literal() -> Non
     assert refused.value.reason == "unsafe_uut_expected"
 
 
-def test_an_integer_result_keeps_its_existing_rendering() -> None:
-    """verifies: TOOL-HAR-010 - the integer path is unchanged by this item."""
-    sig = FunctionSignature(name="uut_f", return_type="int", parameters=())
-    lines = render_uut_call_lines(UutCall("uut_f", (), "5"), sig)
-    assert lines[1] == "if (!((long)ectt_uut_result == (long)(5))) {"
-    assert "ectt_number_token((unsigned long)ectt_uut_result)" in lines[2]
+@pytest.mark.parametrize(
+    ("spelled", "kind"),
+    [
+        ("char", "signed"),
+        ("signed char", "signed"),
+        ("short", "signed"),
+        ("long long", "signed"),
+        ("unsigned char", "unsigned"),
+        ("unsigned long long", "unsigned"),
+        ("long unsigned int", "unsigned"),
+        ("const volatile unsigned short", "unsigned"),
+        ("float", "float"),
+        ("long double", None),
+        ("__int128", None),
+        ("int *", None),
+        ("int[4]", None),
+        ("struct pair", None),
+        ("unknown_t", None),
+    ],
+)
+def test_scalar_kind_of_a_spelled_type(spelled: str, kind: str | None) -> None:
+    """verifies: TOOL-HAR-010"""
+    assert scalar_kind(spelled) == kind
+
+
+#: ``uint8_t`` as glibc declares it: two typedefs before the builtin.
+_TYPEDEFS = {
+    "type.uint8_t": TypeModel(kind="typedef", name="uint8_t", underlying_type="ref:type.__uint8_t"),
+    "type.__uint8_t": TypeModel(kind="typedef", name="__uint8_t", underlying_type="ref:type.unsigned_char"),
+    "type.unsigned_char": TypeModel(kind="builtin", name="unsigned char"),
+    "type.state_t": TypeModel(kind="typedef", name="state_t", underlying_type="ref:type.anon"),
+    "type.anon": TypeModel(kind="enum"),
+    "type.pair_t": TypeModel(kind="typedef", name="pair_t", underlying_type="ref:type.pair"),
+    "type.pair": TypeModel(kind="struct", name="pair"),
+    "type.loop_t": TypeModel(kind="typedef", name="loop_t", underlying_type="ref:type.loop_t"),
+}
+
+
+@pytest.mark.parametrize(
+    ("spelled", "kind"),
+    [("uint8_t", "unsigned"), ("state_t", "signed"), ("pair_t", None), ("loop_t", None)],
+)
+def test_a_typedef_name_is_followed_to_the_type_it_names(spelled: str, kind: str | None) -> None:
+    """verifies: TOOL-HAR-010"""
+    assert scalar_kind(spelled, _TYPEDEFS) == kind
+
+
+def test_a_typedef_result_is_compared_as_the_type_it_names() -> None:
+    """verifies: TOOL-HAR-010"""
+    lines = render_uut_call_lines(UutCall("uut_f", (), "200"), _sig("uint8_t"), types=_TYPEDEFS)
+    assert lines[0] == "uint8_t ectt_uut_result = uut_f();"
+    assert "    unsigned long long ectt_actual_value = (unsigned long long)(ectt_uut_result);" in lines
+
+
+@pytest.mark.parametrize("expected", ["5.5", "1e3", ".5", "2 + 0.5", "0x1p4"])
+def test_a_floating_expectation_for_an_integer_is_refused(expected: str) -> None:
+    """verifies: TOOL-HAR-010 - converting it would compare another value."""
+    with pytest.raises(GenError) as refused:
+        render_uut_call_lines(UutCall("uut_f", (), expected), _sig("int"))
+    assert refused.value.reason == "non_integer_expected"
+
+
+@pytest.mark.parametrize("expected", ["0x1E5", "'.'", "10u", "sizeof(x.e1)"])
+def test_integer_text_is_not_mistaken_for_a_floating_literal(expected: str) -> None:
+    """verifies: TOOL-HAR-010"""
+    assert render_uut_call_lines(UutCall("uut_f", (), expected), _sig("int"))
 
 
 def _model_with_enum_and_struct() -> AnalysisModel:
@@ -175,13 +227,14 @@ def test_the_float_compare_takes_the_absolute_difference() -> None:
     assert lines == (
         "double ectt_uut_result = uut_f();",
         "{",
-        "    double ectt_delta = (double)ectt_uut_result - (double)(0.5);",
+        "    double ectt_actual_value = (double)(ectt_uut_result);",
+        "    double ectt_delta = ectt_actual_value - (double)(0.5);",
         "    if (ectt_delta < 0) {",
         "        ectt_delta = -ectt_delta;",
         "    }",
         "    if (!(ectt_delta <= (double)(1e-6))) {",
         "        char ectt_actual[40];",
-        '        snprintf(ectt_actual, sizeof ectt_actual, "%.17g", (double)ectt_uut_result);',
+        '        snprintf(ectt_actual, sizeof ectt_actual, "%.17g", ectt_actual_value);',
         '        ectt_fail("result", "0.5", ectt_actual, "ectt-generated", 1u);',
         "    }",
         "}",
