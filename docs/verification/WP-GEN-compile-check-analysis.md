@@ -265,6 +265,10 @@ harness (the refusal names it).
 
 ## Addendum — 2026-12-05 overnight lane A, item A4 (bool, enum and floating UUT results)
 
+Superseded in part by issue #436: integer, `_Bool` and enum results, typedef
+names included, now compare as numbers and print through `ectt_value_token`;
+the text below records the behaviour as of this addendum.
+
 `UutCall` now compares three more result types. Integer results keep their
 exact text (pinned by `tests/gen/test_uut_calls.py`).
 
