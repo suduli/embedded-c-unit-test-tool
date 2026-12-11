@@ -1,4 +1,4 @@
-# implements: TOOL-REP-070, TOOL-REP-090, TOOL-REP-100
+# implements: TOOL-REP-070, TOOL-REP-090, TOOL-REP-100, TOOL-COV-060
 """Report renderers over the single intermediate model (WP-REP-01, WP-REP-06).
 
 Two formats — plain text and JSON — both consume only the model's
@@ -20,7 +20,11 @@ renderers then show each test's machine-generated/unreviewed mark through
 imported from ``ectt.atg`` — rep takes no other dependency on it. Without
 cases the output is byte-identical to the unmarked report.
 
-Satisfies: TOOL-REP-070, TOOL-REP-090, TOOL-REP-100, TOOL-ATG-070.
+MC/DC (TOOL-COV-060): callers may pass a measured :class:`ectt.cov.mcdc.McdcResult`;
+the report then states the form and mechanism on one line (the per-decision detail
+is the HTML report's). Without it the output is unchanged.
+
+Satisfies: TOOL-REP-070, TOOL-REP-090, TOOL-REP-100, TOOL-ATG-070, TOOL-COV-060.
 """
 
 from __future__ import annotations
@@ -35,9 +39,11 @@ from ectt.rep.model import ReportModel
 from ectt.rep.output_text import refuse_characters
 
 if TYPE_CHECKING:
+    from ectt.cov.mcdc import McdcResult
     from ectt.tcm.datacases import DataDrivenTestCase
 
 __all__ = [
+    "mcdc_statement",
     "render_json",
     "render_text",
 ]
@@ -63,11 +69,27 @@ def _plain(value: str, what: str) -> str:
     return value
 
 
-def render_text(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ()) -> str:
+def mcdc_statement(result: McdcResult) -> str:
+    """The one line every report format carries for MC/DC (TOOL-COV-060).
+
+    It names the form, the compiler mechanism and whether the result was measured.
+    """
+    form = _plain(result.form, "MC/DC form")
+    mechanism = _plain(result.mechanism, "MC/DC mechanism")
+    return f"mcdc: form={form}; mechanism={mechanism}; status={result.status}"
+
+
+def render_text(
+    model: ReportModel,
+    *,
+    cases: Sequence[DataDrivenTestCase] = (),
+    mcdc: McdcResult | None = None,
+) -> str:
     """Render the model as a deterministic plain-text summary.
 
     ``cases`` (optional) carries data-driven test cases whose marks are shown
     per test via :func:`format_mark` and summarised via :func:`report_marks`.
+    ``mcdc`` (optional) adds the MC/DC statement line (:func:`mcdc_statement`).
 
     The text format has no escaping, so every identifier and fact it writes
     verbatim is first refused when it carries a control character a terminal
@@ -102,6 +124,8 @@ def render_text(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ())
             f"marks: machine_generated={marks['machine_generated']}"
             f" unreviewed_expectations={marks['unreviewed_expectations']}"
         )
+    if mcdc is not None:
+        lines.append(mcdc_statement(mcdc))
     lines.append(f"coverage: {len(figures)} units")
     lines.extend(
         f"COVERAGE {_plain(unit, 'coverage unit id')} {figures[unit][0]}/{figures[unit][1]}"
@@ -110,11 +134,17 @@ def render_text(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ())
     return canonical_text("\n".join(lines))
 
 
-def render_json(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ()) -> str:
+def render_json(
+    model: ReportModel,
+    *,
+    cases: Sequence[DataDrivenTestCase] = (),
+    mcdc: McdcResult | None = None,
+) -> str:
     """Render the model as deterministic canonical JSON.
 
     With ``cases`` the marks summary (``report_marks`` shape) is included
     under ``marks``; without cases the document carries no ``marks`` key.
+    With ``mcdc`` the form, mechanism and status are included under ``mcdc``.
     """
     statuses = model.test_statuses()
     figures = model.coverage_figures()
@@ -141,4 +171,6 @@ def render_json(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ())
         view["provenance"] = facts
     if marks["cases"]:
         view["marks"] = marks
+    if mcdc is not None:
+        view["mcdc"] = {"form": mcdc.form, "mechanism": mcdc.mechanism, "status": mcdc.status}
     return canonical_json(view)
