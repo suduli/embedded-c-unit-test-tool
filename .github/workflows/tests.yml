@@ -3,7 +3,8 @@ name: Tests
 # The behaviour suite (pytest) and both design gates (plan_check, trace_check)
 # run on every push and pull request, on both supported platforms. These are
 # exactly the G-FULL commands EXEC-PLAN-001 §5.4 requires before every commit,
-# so CI cannot drift from what contributors must run locally. The SRS/platform
+# so CI cannot drift from what contributors must run locally. CI also enforces the
+# TOOL-NFR-140 coverage threshold on top of them. The SRS/platform
 # counterparts: TOOL-NFR-010 (Linux x86-64) and TOOL-NFR-020 / D-03 (Windows,
 # whose pilot-first-or-Linux-first ordering is an open owner decision — this
 # workflow runs both equally and ranks neither).
@@ -45,7 +46,8 @@ jobs:
       # tracker's meta.tests block explicitly permits.
       - name: Run the behaviour test suite
         # Prints every thread's stack if one test runs longer than 5 minutes.
-        run: python -m pytest -q -p no:cacheprovider -o faulthandler_timeout=300
+        # TOOL-NFR-140: the run fails below 80% line coverage of ectt.
+        run: python -m pytest -q -p no:cacheprovider -o faulthandler_timeout=300 --cov=ectt --cov-report=term --cov-fail-under=80
 
       - name: Lint - ruff
         run: python -m ruff check src tests
