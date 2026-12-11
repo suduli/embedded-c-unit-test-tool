@@ -10,4 +10,9 @@ This project is licensed under the Apache License, Version 2.0 (Apache-2.0). The
 - If you start a patent lawsuit claiming this software infringes your patent, your licence to it ends.
 - The software is provided "as is", without warranty.
 
+## Generated files
+
+The parts of generated files that come from ECTT are licensed under MIT-0
+(LICENSES/MIT-0.txt). ECTT claims no rights over your code or your test data.
+
 For the full terms, see the LICENSE file. More information: https://www.apache.org/licenses/LICENSE-2.0
