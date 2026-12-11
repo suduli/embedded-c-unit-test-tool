@@ -40,6 +40,12 @@ from ectt.ing.errors import (
     ResponseFileError,
     StalenessError,
 )
+from ectt.ing.ide_import import (
+    IdeProjectError,
+    import_eclipse_project,
+    import_iar_project,
+    import_keil_project,
+)
 from ectt.ing.model import (
     CompilationDatabase,
     CompilerInvocation,
@@ -60,6 +66,10 @@ from ectt.ing.staleness import (
 )
 
 __all__ = [
+    "IdeProjectError",
+    "import_eclipse_project",
+    "import_iar_project",
+    "import_keil_project",
     # Errors
     "IngestionError",
     "CompilationDatabaseNotFoundError",
