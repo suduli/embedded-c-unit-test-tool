@@ -157,6 +157,12 @@ verdict is `reproducible`, 1 otherwise (`corrupt_record` or
 Print the tool version, build id, Python version and runtime dependency versions
 as JSON. The build id is `unset` unless the build recorded `ECTT_BUILD_ID`.
 
+## `compiler-check`
+
+Report whether `gcc` and `clang` are on the PATH and which version each states,
+as JSON. Each is `found`, `missing` or `unreadable`. Nothing is built. The exit
+code is 1 when neither is `found`.
+
 ## `operation.cancel`
 
 Request cancellation of a running operation. Running it from the command line
