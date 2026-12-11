@@ -182,8 +182,9 @@ def _write_html_report(
 ) -> Path:
     """Write the HTML report with the per-decision MC/DC detail (TOOL-REP-050).
 
-    The report is the HTML one only: the PDF and text renderers are an
-    owner decision (2026-11-29) and are not touched here. The report model
+    The report is the HTML one only. The text, JSON and PDF renderers accept the
+    result too and state its form and mechanism on one line (owner decision,
+    2026-12-11); this command does not write those formats. The report model
     carries the coverage figure of the unit and the MC/DC result the
     measurement produced — measured with its per-decision tables, unmeasured
     with its reason — so a command-line run can publish the detail that

@@ -18,8 +18,10 @@ from typing import TYPE_CHECKING
 
 from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.rep.model import ReportModel
+from ectt.rep.render import mcdc_statement
 
 if TYPE_CHECKING:
+    from ectt.cov.mcdc import McdcResult
     from ectt.tcm.datacases import DataDrivenTestCase
 
 __all__ = [
@@ -56,7 +58,11 @@ def _fit(text: str) -> str:
     return text[: _MAX_LINE_CHARS - 3] + "..."
 
 
-def _model_lines(model: ReportModel, cases: Sequence[DataDrivenTestCase] = ()) -> list[str]:
+def _model_lines(
+    model: ReportModel,
+    cases: Sequence[DataDrivenTestCase] = (),
+    mcdc: McdcResult | None = None,
+) -> list[str]:
     """All report lines, derived only from the model accessors (REP-090)."""
     marks = report_marks(cases)
     cases_by_id = {case.case_id: case for case in cases}
@@ -89,24 +95,32 @@ def _model_lines(model: ReportModel, cases: Sequence[DataDrivenTestCase] = ()) -
         )
     lines.append("")
     lines.append("COVERAGE")
+    if mcdc is not None:
+        lines.append(mcdc_statement(mcdc))
     lines.extend(
         f"COVERAGE {unit} {figures[unit][0]}/{figures[unit][1]}" for unit in sorted(figures)
     )
     return lines
 
 
-def render_pdf(model: ReportModel, *, cases: Sequence[DataDrivenTestCase] = ()) -> bytes:
+def render_pdf(
+    model: ReportModel,
+    *,
+    cases: Sequence[DataDrivenTestCase] = (),
+    mcdc: McdcResult | None = None,
+) -> bytes:
     """Render the model as a deterministic paginated PDF (TOOL-REP-080).
 
     ``cases`` (optional) adds the machine-generated / unreviewed marks
     (TOOL-ATG-070); without cases the output is byte-identical to the
-    unmarked report.
+    unmarked report. ``mcdc`` (optional) adds the MC/DC statement line
+    (TOOL-COV-060).
 
     Lines flow onto Letter-size pages with fixed margins; every page carries a
     ``Page N of M`` footer. Content streams are uncompressed so the text is
     inspectable and the bytes are stable.
     """
-    body_lines = _model_lines(model, cases)
+    body_lines = _model_lines(model, cases, mcdc)
     lines_per_page = (_PAGE_HEIGHT - 2 * _MARGIN) // _LINE_HEIGHT
     pages: list[list[str]] = []
     for start in range(0, max(len(body_lines), 1), lines_per_page - 1):
