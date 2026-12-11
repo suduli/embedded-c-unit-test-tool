@@ -67,3 +67,9 @@ GCC 14.4.0 record it cites is `tests/cov/fixtures/gcc14/mcdc.gcov.json`.
 `coverage-run` now passes the MC/DC result into `render_html` (`ectt.cli.coverage_run`,
 `tests/cli/test_coverage_run.py`), closing the second point above. The text and PDF reports still
 have no MC/DC section.
+
+## Update 2026-12-11 (incomplete results)
+
+A certification report no longer makes the `mcdc_measured` claim from an incomplete MC/DC result: one
+with a non-constant decision that has no record, or with no known decision list. The report says why.
+Constant decisions do not count. I have not measured how often `-O2` builds lose records on real code.

@@ -625,6 +625,13 @@ def _unsupported_reason(claim: str, inputs: CertificationInputs) -> str | None:
         if inputs.mcdc.status != _MEASURED:
             reason = inputs.mcdc.reason or "the result states no reason"
             return f"the supplied MC/DC result is unmeasured: {reason}"
+        # An incomplete result cannot support the claim (owner decision, 2026-12-11):
+        # a decision with no record has not been measured. Constant decisions do not count.
+        if not inputs.mcdc.decisions_known:
+            return "the supplied MC/DC result is incomplete: the decisions are not known, so a missing record cannot be found"
+        missing = [u for u in inputs.mcdc.unmeasured if u.reason != "constant_decision"]
+        if missing:
+            return f"the supplied MC/DC result is incomplete: {len(missing)} decision(s) have no record"
         return None
     raise AssertionError(f"unknown claim {claim!r}")  # unreachable: claims are checked first
 
