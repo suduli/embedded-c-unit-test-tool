@@ -87,6 +87,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
     from ectt.cli import (
         analyze_command,
         archive_commands,
+        build_run,
         commands,
         compiler_check_command,
         coverage_run,
@@ -103,6 +104,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         **archive_commands.HANDLERS,
         **project_commands.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,
+        build_run.BUILD_RUN_COMMAND: build_run.run_build_run_command,
         generate_harness.GENERATE_HARNESS_COMMAND: generate_harness.execute_generate_harness,
     }
     dispatcher = Dispatcher()
