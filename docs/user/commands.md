@@ -152,6 +152,11 @@ verdict is `reproducible`, 1 otherwise (`corrupt_record` or
 |---|---|---|
 | `--archive` | yes | archive record file to check |
 
+## `version`
+
+Print the tool version, build id, Python version and runtime dependency versions
+as JSON. The build id is `unset` unless the build recorded `ECTT_BUILD_ID`.
+
 ## `operation.cancel`
 
 Request cancellation of a running operation. Running it from the command line

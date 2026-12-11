@@ -113,6 +113,7 @@ _DEFAULT_MESSAGES = {
         "Diagnostic bundle written ({entries} documented entries)."
     ),
     # Command-line surface (ectt.cli and the operation catalogue).
+    'cli.op.version.summary': 'report tool, build and dependency versions',
     'cli.arg.archive_export.coverage': 'JSON file: list of {{unit, covered, total}}',
     'cli.arg.archive_export.out': 'archive record file to write',
     'cli.arg.archive_export.results': 'result set JSON file',

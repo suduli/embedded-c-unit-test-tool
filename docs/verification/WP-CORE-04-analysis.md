@@ -58,3 +58,11 @@ trace_check). The in-scope embedding remainder is closed: the report artifact (t
 artifact producer inside this item's allowed paths) embeds and digest-verifies the core
 provenance record since WP-REP-06 (f21c2fc), and the reproduction check exists. Out-of-scope
 artifact families are listed in the matrix and SECOND_PASS rather than edited here.
+
+## Version command (added 2026-12-11)
+
+TOOL-INS-110 is now answerable from the command line: `version` passes the declared runtime
+dependencies to `version_report` (`src/ectt/cli/version_command.py`,
+`tests/cli/test_version_command.py`). This supersedes "Dependency versions are the caller's
+job" for the version request only; the provenance blocks listed above are unchanged.
+
