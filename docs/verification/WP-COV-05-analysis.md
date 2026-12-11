@@ -46,7 +46,10 @@ including the nested and masking-versus-unique-cause cases), HTML rendering and 
 `ectt.bld.crossbuild`) and the command-line path (`ectt.cli.coverage_run`) now exist.
 `tests/tch`, `tests/bld`, `tests/cov`, `tests/rep`: 846 passed, 2 skipped on Windows.
 
-Still open: no MC/DC threshold or project setting; condition-index order is observed, not
+Correction (same day): an MC/DC threshold and project setting **do** exist
+(`ectt.cov.thresholds`, metric `mcdc`); an earlier version of this update said otherwise.
+
+Still open: condition-index order is observed, not
 documented by GCC; negated-ternary direction reports unknown; polarity verified at -O0 only
 unless the `gcc14-o2` fixtures say otherwise.
 
