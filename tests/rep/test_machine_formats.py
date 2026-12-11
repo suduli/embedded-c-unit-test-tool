@@ -50,11 +50,16 @@ def test_junit_document_is_well_formed_and_counts_statuses() -> None:
     assert by_name["t.epsilon"].find("skipped") is not None
 
 
-def test_junit_testcase_carries_definition_digest() -> None:
+def test_junit_carries_the_definition_digest_as_a_suite_property() -> None:
+    """The digest is a property of the suite, listed before the testcases; the JUnit
+    schemas allow no attribute for it on a testcase."""
     doc = ElementTree.fromstring(render_junit(_mixed_model()))
     suite = doc.find("testsuite")
-    by_name = {tc.get("name"): tc for tc in suite.findall("testcase")}
-    assert by_name["t.beta"].get("hostname") == "db" * 32
+    assert suite is not None
+    assert suite[0].tag == "properties"
+    properties = {p.get("name"): p.get("value") for p in suite[0].findall("property")}
+    assert properties["definition-digest:t.beta"] == "db" * 32
+    assert all(tc.get("hostname") is None for tc in suite.findall("testcase"))
 
 
 def test_junit_rendering_is_byte_identical_and_excludes_timestamps() -> None:

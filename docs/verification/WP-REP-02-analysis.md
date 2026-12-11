@@ -47,3 +47,11 @@ Out of scope, recorded: **LCOV** per-line tracefile output. TOOL-REP-020 reads
 tracefile (which requires per-line `DA:` records) cannot be produced honestly from
 the model. Per-line coverage lands with the annotated-source work (WP-REP-03),
 which must introduce per-line data; LCOV is flagged there and in the lane ledger.
+
+## Update 2026-12-11 (definition digest)
+
+The JUnit report no longer writes the definition digest in the `hostname` attribute of `testcase`: neither
+the Jenkins `junit-10` schema nor the Ant-style schema allows it there. Each digest is now a `property`
+named `definition-digest:<test id>` in a suite-level `properties` element, listed first in the suite.
+The output was not validated against either schema file; only their text was read. The Ant-style schema
+also requires a `time` on every testcase and `hostname` on the suite, which this report does not write.

@@ -82,6 +82,11 @@ def render_junit(model: ReportModel) -> str:
     status vocabulary: ``tests`` all tests, ``failures`` the ``fail`` entries,
     ``errors`` the ``error`` and ``timeout`` entries, ``skipped`` the
     ``not_run`` entries.
+
+    A test's definition digest is written as one ``property`` of a suite-level
+    ``properties`` element, named ``definition-digest:<test id>``. The JUnit
+    schemas allow no attribute for it on ``testcase`` (``hostname`` belongs to
+    ``testsuite``), and ``properties`` comes first in the suite, as they require.
     """
     statuses = model.test_statuses()
     counts = _element_counts(statuses)
@@ -97,14 +102,21 @@ def render_junit(model: ReportModel) -> str:
         ),
     ]
     digests = {entry.test_id: entry.digest for entry in model.tests}
+    digested = [test_id for test_id in sorted(statuses) if digests.get(test_id)]
+    if digested:
+        lines.append("    <properties>")
+        for test_id in digested:
+            id_what = f"test id {describe(test_id)}"
+            lines.append(
+                f"      <property name={_attr(f'definition-digest:{test_id}', id_what)}"
+                f" value={_attr(digests[test_id], f'digest of {id_what}')}/>"
+            )
+        lines.append("    </properties>")
     for test_id in sorted(statuses):
         status = statuses[test_id]
         id_what = f"test id {describe(test_id)}"
-        digest_attr = (
-            f" hostname={_attr(digests[test_id], f'digest of {id_what}')}" if digests.get(test_id) else ""
-        )
         lines.append(
-            f"    <testcase name={_attr(test_id, id_what)} classname={_attr(suite_name, run_what)}{digest_attr}>"
+            f"    <testcase name={_attr(test_id, id_what)} classname={_attr(suite_name, run_what)}>"
         )
         element = _JUNIT_STATUS_ELEMENTS.get(status)
         if element == "failure":
