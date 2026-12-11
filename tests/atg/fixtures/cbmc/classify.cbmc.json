@@ -1,0 +1,3097 @@
+[
+  {
+    "program": "CBMC 6.11.0 (cbmc-6.11.0)"
+  },
+  {
+    "messageText": "--cover is incompatible with --unwinding-assertions, so unwinding-assertions will be defaulted to false",
+    "messageType": "WARNING"
+  },
+  {
+    "messageText": "**** WARNING: Use --unwinding-assertions to obtain sound verification results",
+    "messageType": "WARNING"
+  },
+  {
+    "messageText": "CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Type-checking ectt_cbmc_driver",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Generating GOTO Program",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Adding CPROVER library (x86_64)",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Removal of function pointers and virtual functions",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Generic Property Instrumentation",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Rewriting existing assertions as assumptions",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Starting Bounded Model Checking",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Passing problem to propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "converting SSA",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Running propositional reduction",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "SAT checker: instance is SATISFIABLE",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "messageText": "Building error trace",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "goals": [
+      {
+        "description": "decision/condition 'overflow(\"+\", signed int, return_value_sensor_read, return_value_sensor_read$0)' false",
+        "goal": "classify.coverage.1",
+        "sourceLocation": {
+          "comment": "decision/condition 'overflow(\"+\", signed int, return_value_sensor_read, return_value_sensor_read$0)' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "16",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check", "checked:memory-leak-check", "checked:memory-cleanup-check", "checked:float-div-by-zero-check", "checked:enum-range-check", "checked:unsigned-overflow-check", "checked:pointer-overflow-check", "checked:conversion-check", "checked:float-overflow-check", "checked:nan-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "decision/condition 'overflow(\"+\", signed int, return_value_sensor_read, return_value_sensor_read$0)' true",
+        "goal": "classify.coverage.2",
+        "sourceLocation": {
+          "comment": "decision/condition 'overflow(\"+\", signed int, return_value_sensor_read, return_value_sensor_read$0)' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "16",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check", "checked:memory-leak-check", "checked:memory-cleanup-check", "checked:float-div-by-zero-check", "checked:enum-range-check", "checked:unsigned-overflow-check", "checked:pointer-overflow-check", "checked:conversion-check", "checked:float-overflow-check", "checked:nan-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.2",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition '!(s > cfg.low) && a > 0'",
+        "goal": "classify.coverage.3",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition '!(s > cfg.low) && a > 0'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.3",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 's > cfg.low && !(a > 0)'",
+        "goal": "classify.coverage.4",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 's > cfg.low && !(a > 0)'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.4",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 's > cfg.low && a > 0'",
+        "goal": "classify.coverage.5",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 's > cfg.low && a > 0'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.5",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "decision 's > cfg.low && a > 0' false",
+        "goal": "classify.coverage.6",
+        "sourceLocation": {
+          "comment": "decision 's > cfg.low && a > 0' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.6",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "decision 's > cfg.low && a > 0' true",
+        "goal": "classify.coverage.7",
+        "sourceLocation": {
+          "comment": "decision 's > cfg.low && a > 0' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.7",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 'a > 0' false",
+        "goal": "classify.coverage.8",
+        "sourceLocation": {
+          "comment": "condition 'a > 0' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.8",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 'a > 0' true",
+        "goal": "classify.coverage.9",
+        "sourceLocation": {
+          "comment": "condition 'a > 0' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.9",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 's > cfg.low' false",
+        "goal": "classify.coverage.10",
+        "sourceLocation": {
+          "comment": "condition 's > cfg.low' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.10",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 's > cfg.low' true",
+        "goal": "classify.coverage.11",
+        "sourceLocation": {
+          "comment": "condition 's > cfg.low' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "17",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.11",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 'armed != FALSE && !((signed int)m == 5) && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+        "goal": "classify.coverage.12",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 'armed != FALSE && !((signed int)m == 5) && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.12",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && !((signed int)key == 122) && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+        "goal": "classify.coverage.13",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && !((signed int)key == 122) && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.13",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && !((signed int)cfg.flags[(signed long int)1] == 9) && table[(signed long int)1] == 6'",
+        "goal": "classify.coverage.14",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && !((signed int)cfg.flags[(signed long int)1] == 9) && table[(signed long int)1] == 6'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.14",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && !(table[(signed long int)1] == 6)'",
+        "goal": "classify.coverage.15",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && !(table[(signed long int)1] == 6)'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.15",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+        "goal": "classify.coverage.16",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.16",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "MC/DC independence condition '!(armed != FALSE) && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+        "goal": "classify.coverage.17",
+        "sourceLocation": {
+          "comment": "MC/DC independence condition '!(armed != FALSE) && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6'",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.17",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 'armed != FALSE' false",
+        "goal": "classify.coverage.18",
+        "sourceLocation": {
+          "comment": "condition 'armed != FALSE' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.18",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 'armed != FALSE' true",
+        "goal": "classify.coverage.19",
+        "sourceLocation": {
+          "comment": "condition 'armed != FALSE' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.19",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "decision 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6' false",
+        "goal": "classify.coverage.20",
+        "sourceLocation": {
+          "comment": "decision 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.20",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "decision 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6' true",
+        "goal": "classify.coverage.21",
+        "sourceLocation": {
+          "comment": "decision 'armed != FALSE && (signed int)m == 5 && (signed int)key == 122 && (signed int)cfg.flags[(signed long int)1] == 9 && table[(signed long int)1] == 6' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.21",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition '(signed int)key == 122' false",
+        "goal": "classify.coverage.22",
+        "sourceLocation": {
+          "comment": "condition '(signed int)key == 122' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.22",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition '(signed int)key == 122' true",
+        "goal": "classify.coverage.23",
+        "sourceLocation": {
+          "comment": "condition '(signed int)key == 122' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.23",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition '(signed int)m == 5' false",
+        "goal": "classify.coverage.24",
+        "sourceLocation": {
+          "comment": "condition '(signed int)m == 5' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.24",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition '(signed int)m == 5' true",
+        "goal": "classify.coverage.25",
+        "sourceLocation": {
+          "comment": "condition '(signed int)m == 5' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.25",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition '(signed int)cfg.flags[(signed long int)1] == 9' false",
+        "goal": "classify.coverage.26",
+        "sourceLocation": {
+          "comment": "condition '(signed int)cfg.flags[(signed long int)1] == 9' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.26",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition '(signed int)cfg.flags[(signed long int)1] == 9' true",
+        "goal": "classify.coverage.27",
+        "sourceLocation": {
+          "comment": "condition '(signed int)cfg.flags[(signed long int)1] == 9' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.27",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 'table[(signed long int)1] == 6' false",
+        "goal": "classify.coverage.28",
+        "sourceLocation": {
+          "comment": "condition 'table[(signed long int)1] == 6' false",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.28",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "condition 'table[(signed long int)1] == 6' true",
+        "goal": "classify.coverage.29",
+        "sourceLocation": {
+          "comment": "condition 'table[(signed long int)1] == 6' true",
+          "file": "/w/unit.c",
+          "function": "classify",
+          "line": "21",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "classify.coverage.29",
+          "workingDirectory": "/w"
+        },
+        "status": "satisfied"
+      },
+      {
+        "description": "decision/condition 'x > 1.25f' false",
+        "goal": "scale.coverage.1",
+        "sourceLocation": {
+          "comment": "decision/condition 'x > 1.25f' false",
+          "file": "/w/unit.c",
+          "function": "scale",
+          "line": "43",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "scale.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'x > 1.25f' true",
+        "goal": "scale.coverage.2",
+        "sourceLocation": {
+          "comment": "decision/condition 'x > 1.25f' true",
+          "file": "/w/unit.c",
+          "function": "scale",
+          "line": "43",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "scale.coverage.2",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'i < n' false",
+        "goal": "spin.coverage.1",
+        "sourceLocation": {
+          "comment": "decision/condition 'i < n' false",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "32",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.1",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'i < n' true",
+        "goal": "spin.coverage.2",
+        "sourceLocation": {
+          "comment": "decision/condition 'i < n' true",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "32",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.2",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'overflow(\"+\", signed int, seen, 1)' false",
+        "goal": "spin.coverage.3",
+        "sourceLocation": {
+          "comment": "decision/condition 'overflow(\"+\", signed int, seen, 1)' false",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "33",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check", "checked:memory-leak-check", "checked:memory-cleanup-check", "checked:float-div-by-zero-check", "checked:enum-range-check", "checked:unsigned-overflow-check", "checked:pointer-overflow-check", "checked:conversion-check", "checked:float-overflow-check", "checked:nan-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.3",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'overflow(\"+\", signed int, seen, 1)' true",
+        "goal": "spin.coverage.4",
+        "sourceLocation": {
+          "comment": "decision/condition 'overflow(\"+\", signed int, seen, 1)' true",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "33",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check", "checked:memory-leak-check", "checked:memory-cleanup-check", "checked:float-div-by-zero-check", "checked:enum-range-check", "checked:unsigned-overflow-check", "checked:pointer-overflow-check", "checked:conversion-check", "checked:float-overflow-check", "checked:nan-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.4",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'overflow(\"+\", signed int, i, 1)' false",
+        "goal": "spin.coverage.5",
+        "sourceLocation": {
+          "comment": "decision/condition 'overflow(\"+\", signed int, i, 1)' false",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "32",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check", "checked:memory-leak-check", "checked:memory-cleanup-check", "checked:float-div-by-zero-check", "checked:enum-range-check", "checked:unsigned-overflow-check", "checked:pointer-overflow-check", "checked:conversion-check", "checked:float-overflow-check", "checked:nan-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.5",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'overflow(\"+\", signed int, i, 1)' true",
+        "goal": "spin.coverage.6",
+        "sourceLocation": {
+          "comment": "decision/condition 'overflow(\"+\", signed int, i, 1)' true",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "32",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check", "checked:memory-leak-check", "checked:memory-cleanup-check", "checked:float-div-by-zero-check", "checked:enum-range-check", "checked:unsigned-overflow-check", "checked:pointer-overflow-check", "checked:conversion-check", "checked:float-overflow-check", "checked:nan-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.6",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'seen == 50' false",
+        "goal": "spin.coverage.7",
+        "sourceLocation": {
+          "comment": "decision/condition 'seen == 50' false",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "35",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.7",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      },
+      {
+        "description": "decision/condition 'seen == 50' true",
+        "goal": "spin.coverage.8",
+        "sourceLocation": {
+          "comment": "decision/condition 'seen == 50' true",
+          "file": "/w/unit.c",
+          "function": "spin",
+          "line": "35",
+          "pragma": [ "checked:bounds-check", "checked:pointer-check", "checked:div-by-zero-check", "checked:signed-overflow-check", "checked:undefined-shift-check", "checked:pointer-primitive-check" ],
+          "propertyClass": "coverage",
+          "propertyId": "spin.coverage.8",
+          "workingDirectory": "/w"
+        },
+        "status": "failed"
+      }
+    ],
+    "goalsCovered": 29,
+    "totalGoals": 39
+  },
+  {
+    "messageText": "** 29 of 39 covered (74.4%)",
+    "messageType": "STATUS-MESSAGE"
+  },
+  {
+    "tests": [
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.4", "classify.coverage.6", "classify.coverage.8", "classify.coverage.11", "classify.coverage.17", "classify.coverage.18", "classify.coverage.20", "classify.coverage.23", "classify.coverage.25", "classify.coverage.27", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "00000000",
+              "data": "FALSE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "10000000000000000000000000000000",
+                    "data": "-2147483648",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.6", "classify.coverage.8", "classify.coverage.10", "classify.coverage.17", "classify.coverage.18", "classify.coverage.20", "classify.coverage.23", "classify.coverage.25", "classify.coverage.27", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "00000000",
+              "data": "FALSE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.6", "classify.coverage.8", "classify.coverage.10", "classify.coverage.18", "classify.coverage.20", "classify.coverage.23", "classify.coverage.25", "classify.coverage.26", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "00000000",
+              "data": "FALSE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.6", "classify.coverage.8", "classify.coverage.10", "classify.coverage.18", "classify.coverage.20", "classify.coverage.22", "classify.coverage.25", "classify.coverage.26", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "00000000",
+              "data": "FALSE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01110010",
+              "data": "'r'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.6", "classify.coverage.8", "classify.coverage.10", "classify.coverage.18", "classify.coverage.20", "classify.coverage.22", "classify.coverage.24", "classify.coverage.26", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "00000000",
+              "data": "FALSE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01110010",
+              "data": "'r'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.6", "classify.coverage.8", "classify.coverage.10", "classify.coverage.19", "classify.coverage.20", "classify.coverage.22", "classify.coverage.24", "classify.coverage.26", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01110010",
+              "data": "'r'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.6", "classify.coverage.8", "classify.coverage.10", "classify.coverage.19", "classify.coverage.20", "classify.coverage.22", "classify.coverage.24", "classify.coverage.26", "classify.coverage.28" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01110010",
+              "data": "'r'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "10000000000000000000000000000110",
+              "data": "-2147483642",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.3", "classify.coverage.6", "classify.coverage.9", "classify.coverage.10", "classify.coverage.19", "classify.coverage.20", "classify.coverage.22", "classify.coverage.24", "classify.coverage.26", "classify.coverage.28" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01110010",
+              "data": "'r'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "10000000000000000000000000000110",
+              "data": "-2147483642",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.3", "classify.coverage.6", "classify.coverage.9", "classify.coverage.10", "classify.coverage.15", "classify.coverage.19", "classify.coverage.20", "classify.coverage.23", "classify.coverage.25", "classify.coverage.27", "classify.coverage.28" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "10000000000000000000000000000110",
+              "data": "-2147483642",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.3", "classify.coverage.6", "classify.coverage.9", "classify.coverage.10", "classify.coverage.14", "classify.coverage.19", "classify.coverage.20", "classify.coverage.23", "classify.coverage.25", "classify.coverage.26", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00101001",
+                          "data": "41",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.3", "classify.coverage.6", "classify.coverage.9", "classify.coverage.10", "classify.coverage.13", "classify.coverage.19", "classify.coverage.20", "classify.coverage.22", "classify.coverage.25", "classify.coverage.27", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01110010",
+              "data": "'r'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.3", "classify.coverage.6", "classify.coverage.9", "classify.coverage.10", "classify.coverage.12", "classify.coverage.19", "classify.coverage.20", "classify.coverage.23", "classify.coverage.24", "classify.coverage.27", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.2" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "10000000000000000000000000000000",
+              "data": "-2147483648",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "10000000000000000000000000000010",
+              "data": "-2147483646",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.5", "classify.coverage.7", "classify.coverage.9", "classify.coverage.11" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000001000000000000101",
+              "data": "/*enum*/32773",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "10000000000000000000000000000000",
+                    "data": "-2147483648",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      },
+      {
+        "coveredGoals": [ "classify.coverage.1", "classify.coverage.3", "classify.coverage.6", "classify.coverage.9", "classify.coverage.10", "classify.coverage.16", "classify.coverage.19", "classify.coverage.21", "classify.coverage.23", "classify.coverage.25", "classify.coverage.27", "classify.coverage.29" ],
+        "inputs": [
+          {
+            "id": "param:a",
+            "value": {
+              "binary": "00100000001000010000100000000001",
+              "data": "539035649",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:armed",
+            "value": {
+              "binary": "01000000",
+              "data": "TRUE",
+              "name": "integer",
+              "type": "_Bool",
+              "width": 8
+            }
+          },
+          {
+            "id": "param:m",
+            "value": {
+              "binary": "00000000000000000000000000000101",
+              "data": "/*enum*/ON",
+              "name": "integer",
+              "type": "enum",
+              "width": 32
+            }
+          },
+          {
+            "id": "param:key",
+            "value": {
+              "binary": "01111010",
+              "data": "'z'",
+              "name": "integer",
+              "type": "char",
+              "width": 8
+            }
+          },
+          {
+            "id": "global:cfg",
+            "value": {
+              "members": [
+                {
+                  "name": "low",
+                  "value": {
+                    "binary": "01000010000100000000010000000010",
+                    "data": "1108345858",
+                    "name": "integer",
+                    "type": "signed int",
+                    "width": 32
+                  }
+                },
+                {
+                  "name": "flags",
+                  "value": {
+                    "elements": [
+                      {
+                        "index": 0,
+                        "value": {
+                          "binary": "00000000",
+                          "data": "0",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      },
+                      {
+                        "index": 1,
+                        "value": {
+                          "binary": "00001001",
+                          "data": "9",
+                          "name": "integer",
+                          "type": "unsigned char",
+                          "width": 8
+                        }
+                      }
+                    ],
+                    "name": "array"
+                  }
+                },
+                {
+                  "name": "$pad2",
+                  "value": {
+                    "binary": "0000000000000000",
+                    "data": "0",
+                    "name": "integer",
+                    "type": "unsigned short int",
+                    "width": 16
+                  }
+                }
+              ],
+              "name": "struct"
+            }
+          },
+          {
+            "id": "global:table[0]",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:table[1]",
+            "value": {
+              "binary": "00000000000000000000000000000110",
+              "data": "6",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "global:total",
+            "value": {
+              "binary": "00000000001010000010110001010111",
+              "data": "2632791u",
+              "name": "integer",
+              "type": "unsigned int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000000",
+              "data": "0",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          },
+          {
+            "id": "stub:sensor_read",
+            "value": {
+              "binary": "00000000000000000000000000000010",
+              "data": "2",
+              "name": "integer",
+              "type": "signed int",
+              "width": 32
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
