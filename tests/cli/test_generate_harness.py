@@ -224,3 +224,42 @@ def test_an_external_callee_without_a_signature_is_reported_unstubbed(tmp_path: 
     summary = json.loads(stdout)
     assert summary["stubbed"] == ["ext_a"]
     assert summary["unstubbed"] == ["ext_b"]
+
+
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_second_artifact_write_rolls_back(
+    model_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    existing: bool, cancelled: bool,
+) -> None:
+    """verifies: TOOL-HAR-040 - a failed or cancelled second write leaves the output as it was
+    (root setup markers may remain)."""
+    import os
+
+    from ectt.core.errors import CancelledError
+    output = tmp_path / "transaction-out"
+    if existing:
+        assert _run(_args(model_path, output))[0] == EXIT_SUCCESS
+        harness = output / "uut" / "harness.c"
+        harness.write_bytes(harness.read_bytes().replace(b"\n", b"\r\n"))
+        (output / "unrelated.txt").write_bytes(b"untouched")
+    before = {p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()}
+    real_replace = os.replace
+    injected = []
+    def replace(src, dst, *args, **kwargs):
+        if Path(dst).name == "stubs.c":
+            injected.append(str(dst))
+            if cancelled:
+                raise CancelledError("injected second-write cancellation")
+            raise OSError("injected second-write failure")
+        return real_replace(src, dst, *args, **kwargs)
+    monkeypatch.setattr(os, "replace", replace)
+    code, stdout, stderr = _run(_args(model_path, output, "--stubs", STUB_SPEC))
+    assert len(injected) == 1
+    assert code == EXIT_TOOL_ERROR and not stdout and "injected second-write" in stderr
+    after = {p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()}
+    if existing:
+        assert after == before
+    else:
+        assert {p.as_posix() for p in after} == {".ectt-marker", ".gitignore"}
+        assert not (output / "uut").exists()
