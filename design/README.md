@@ -21,6 +21,7 @@ Architecture diagrams: [specifications](diagrams) · published at [the documenta
 | [`SDD-003-data-model.md`](SDD-003-data-model.md) | What is written to disk: the project/output tree split, file granularity, diff stability, schema migration, archival records |
 | [`SDD-004-traceability-architecture.md`](SDD-004-traceability-architecture.md) | The trace meta-model, id rules, link types, checker, CI gate, and extension to code and tests |
 | [`SDD-005-external-integration.md`](SDD-005-external-integration.md) | The third-party projects the tool orchestrates — frameworks, front-end, coverage, target execution, supply chain — with version floors, and the linked-vs-subprocess licence rule |
+| [`ATG-cbmc-adapter-proposal.md`](ATG-cbmc-adapter-proposal.md) | **Proposed, not approved.** How automatic test generation would use CBMC (ADR-003) |
 | [`oss-integration.archify.json`](oss-integration.archify.json) | **Authored, unchecked.** The integration dependency map. Sits beside [`doc-map.archify.json`](doc-map.archify.json) rather than in [`diagrams/`](diagrams/) because it draws third-party projects, which are deliberately not register components — see SDD-005 §9 |
 
 ## Trace artifacts
