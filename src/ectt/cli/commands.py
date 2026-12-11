@@ -165,7 +165,10 @@ def run_minimize_command(args: argparse.Namespace, stdout: TextIO) -> int:
     coverage_data = _load_json(args.coverage)
     if not isinstance(coverage_data, dict):
         raise ValueError(text_for("cli.commands.coverage_must_be_a_json"))
-    coverage = {str(k): tuple(str(c) for c in v) for k, v in coverage_data.items()}
+    for test_id, constructs in coverage_data.items():
+        if not isinstance(constructs, list) or not all(isinstance(c, str) for c in constructs):
+            raise ValueError(text_for("cli.commands.coverage_entry_invalid", test_id=test_id))
+    coverage = {str(k): tuple(v) for k, v in coverage_data.items()}
     minimization = minimize_suite(coverage)
     _print_json(minimized_suite_view(minimization, coverage), stdout)
     return 0
