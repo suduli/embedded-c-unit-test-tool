@@ -416,8 +416,8 @@ def run_isolated(
       attributed a distinct ``timeout`` record (TOOL-EXE-040, RV-02 F-11) —
       neither pass nor fail;
     - a test whose process terminates abnormally or silently without a
-      RESULT record — segfault, ``abort()``, non-zero exit with no protocol
-      output — is attributed an ``error`` record (TOOL-EXE-030).
+      RESULT record — segfault, ``abort()``, an early exit, with or without
+      FAILURE lines before it — is attributed an ``error`` record (TOOL-EXE-030).
 
     The remaining tests still execute: a crash costs one result, not the run.
     Protocol violations of the RESULT/FAILURE stream still surface as named
@@ -460,6 +460,7 @@ def run_isolated(
                 [*argv_prefix, str(executable_path), _TEST_SELECT_FLAG, test_id],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 check=False,
                 timeout=timeout_seconds,
                 cwd=None if cwd is None else str(cwd),
@@ -475,16 +476,15 @@ def run_isolated(
                 path=executable_path,
             ) from exc
         test_ids = frozenset({test_id})
-        parsed = _parse_result_stream(completed.stdout, test_ids, digests_by_test)
-        if not parsed:
-            # Abnormal or silent termination with no protocol record — the
-            # case in flight is attributed an error (DSN-EXH-020). exit(0)
+        if not any(line.split()[:1] == ["RESULT"] for line in completed.stdout.splitlines()):
+            # The test never finished (it may have printed FAILURE lines first):
+            # the case in flight is attributed an error (DSN-EXH-020). exit(0)
             # alone is abnormal (NR-18): no finalized record exists either.
             records.append(
                 finalize_result(test_id, "error", digests_by_test[test_id])
             )
             continue
-        records.extend(parsed)
+        records.extend(_parse_result_stream(completed.stdout, test_ids, digests_by_test))
     return _assemble_run(attempt, tuple(records), binding.stale)
 
 

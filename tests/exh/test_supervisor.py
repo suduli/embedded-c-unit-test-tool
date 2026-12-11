@@ -230,3 +230,23 @@ def test_nonpositive_timeout_is_rejected(tmp_path) -> None:
             timeout_seconds=0,
             argv_prefix=(sys.executable,),
         )
+
+
+def test_a_failure_then_a_crash_costs_only_that_result(tmp_path) -> None:
+    body = ISOLATED_HARNESS.replace(
+        "os.abort()",
+        "print('FAILURE tc.abort a b c f 1', flush=True); os._exit(3)",
+    )
+    executed = run_isolated_stub(tmp_path, body, timeout_seconds=2.0)
+    records = by_id(executed)
+    assert records["tc.abort"].outcome == "error"
+    assert records["tc.ok"].outcome == "pass"
+
+
+def test_undecodable_output_does_not_lose_the_run(tmp_path) -> None:
+    body = ISOLATED_HARNESS.replace(
+        "os.abort()",
+        "sys.stdout.buffer.write(bytes([255, 254, 10])); sys.stdout.buffer.write(b'RESULT tc.abort pass')",
+    )
+    executed = run_isolated_stub(tmp_path, body, timeout_seconds=2.0)
+    assert by_id(executed)["tc.abort"].outcome == "pass"
