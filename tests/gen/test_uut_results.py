@@ -74,7 +74,7 @@ def test_a_float_result_without_tolerance_is_refused() -> None:
     assert refused.value.reason == "float_tolerance_required"
 
 
-@pytest.mark.parametrize("tolerance", ["abc", "1e-6; evil()", "-1", ""])
+@pytest.mark.parametrize("tolerance", ["abc", "1e-6; evil()", "-1", "", "1e999", "999e999"])
 def test_a_non_literal_tolerance_is_refused(tolerance: str) -> None:
     """verifies: TOOL-HAR-010 - the tolerance is a numeric literal, never code."""
     with pytest.raises(GenError) as refused:
@@ -239,3 +239,10 @@ def test_the_float_compare_takes_the_absolute_difference() -> None:
         "    }",
         "}",
     )
+
+
+def test_the_largest_finite_tolerances_are_still_accepted() -> None:
+    """verifies: TOOL-HAR-010 - only a value a double cannot hold is refused."""
+    for tolerance in ("1e308", "0", "1e-999", "0.5"):
+        lines = render_uut_call_lines(UutCall("uut_f", (), "0.5", tolerance=tolerance), _sig("double"))
+        assert any(tolerance in line for line in lines)
