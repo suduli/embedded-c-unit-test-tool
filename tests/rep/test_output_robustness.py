@@ -245,7 +245,7 @@ def test_junit_test_id_is_carried_or_refused(hostile: str) -> None:
 
 
 @pytest.mark.parametrize("hostile", _CLASSES)
-def test_junit_digest_attribute_is_carried_or_refused(hostile: str) -> None:
+def test_junit_digest_property_is_carried_or_refused(hostile: str) -> None:
     """The digest is free text: a tab or a line break in it must read back unchanged."""
     text, expected = HOSTILE[hostile], _XML_MODELLED_FREE_TEXT[hostile]
     if expected == MODEL_SURROGATE:
@@ -254,7 +254,7 @@ def test_junit_digest_attribute_is_carried_or_refused(hostile: str) -> None:
     output, reason = _render(lambda: render_junit(_model(digest=text)), _XML_REFUSALS)
     _check(output, reason, expected)
     if output is not None:
-        assert [case.get("hostname") for case in ET.fromstring(output).iter("testcase")] == [text]
+        assert [prop.get("value") for prop in ET.fromstring(output).iter("property")] == [text]
 
 
 # --- Cobertura ---------------------------------------------------------------------------------
