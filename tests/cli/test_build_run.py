@@ -18,6 +18,7 @@ import pytest
 
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
+from ectt.prj.project import Project
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
 
@@ -142,6 +143,13 @@ def test_passing_tests_exit_zero_and_write_the_result_set(project: Path) -> None
         {"outcome": "pass", "test_digest": digest, "test_id": "stubbed"},
     ]
     assert stored["partial"] is False
+    # The documented hand-over to the archive takes the file as written.
+    Project.create(project / "my project", name="calc", source_roots=["src"])
+    code, _, err = _cli(
+        "archive-export", "--root", str(project / "my project"), "--out", str(project / "run.rec"),
+        "--results", str(project / "build out" / "results.json"),
+    )
+    assert code == EXIT_SUCCESS, err
 
 
 def test_failure_and_crash_are_reported_per_test(project: Path) -> None:
