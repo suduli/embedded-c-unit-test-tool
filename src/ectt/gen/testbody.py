@@ -30,6 +30,7 @@ Satisfies: TOOL-STB-040, TOOL-STB-050, TOOL-TCD-090.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -220,6 +221,15 @@ def scalar_kind(c_type: str, types: Mapping[str, TypeModel] | None = None) -> st
     return _builtin_kind(model.name or "") if model.kind == "builtin" else None
 
 
+def _is_finite_number(literal: str) -> bool:
+    """Whether a numeric literal is finite as a C double (hex floats are judged as C reads them)."""
+    try:
+        value = float.fromhex(literal) if literal.lower().lstrip("+-").startswith("0x") else float(literal.rstrip("fFlL"))
+    except (ValueError, OverflowError):
+        return False
+    return math.isfinite(value)
+
+
 def _comparison_lines(
     *,
     assertion: str,
@@ -282,6 +292,12 @@ def _comparison_lines(
     if not _NUMERIC_LITERAL.match(tolerance):
         raise GenError(
             f"case '{case_id}': tolerance {tolerance!r} is not a numeric literal",
+            reason="invalid_uut_tolerance",
+        )
+    # A tolerance that overflows double (1e999) is infinity in C, and every result is within it.
+    if not _is_finite_number(tolerance):
+        raise GenError(
+            f"case '{case_id}': tolerance {tolerance!r} is not a finite number a double can hold",
             reason="invalid_uut_tolerance",
         )
     return (
