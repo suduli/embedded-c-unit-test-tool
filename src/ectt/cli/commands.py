@@ -241,7 +241,7 @@ def cbt_catalogue_extensions(catalogue: Catalogue | None = None) -> Catalogue:
     return catalogue if catalogue is not None else default_catalogue()
 
 
-_HANDLERS = {
+HANDLERS = {
     "cbt-impact": run_impact_command,
     "cbt-minimize-suite": run_minimize_command,
     "cbt-subset-run": run_subset_command,
@@ -272,7 +272,7 @@ def run_cbt_commands(
     if namespace.operation is None:
         parser.print_usage(file=err)
         return 2
-    handler = _HANDLERS.get(namespace.operation)
+    handler = HANDLERS.get(namespace.operation)
     if handler is None:
         print(f"ectt: error: no executor for operation: {namespace.operation}", file=err)
         return exit_code_for_category("api")
