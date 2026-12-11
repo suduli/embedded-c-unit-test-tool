@@ -113,6 +113,15 @@ _DEFAULT_MESSAGES = {
         "Diagnostic bundle written ({entries} documented entries)."
     ),
     # Command-line surface (ectt.cli and the operation catalogue).
+    'cli.arg.verbosity.help': 'how much of its own log the tool prints to standard error: quiet, normal, verbose or debug (default normal, prints nothing)',
+    'cli.arg.diagnostic_bundle.help': 'write a diagnostic bundle (version, options, log, command, exit status) to this file when the command ends',
+    'cli.log.line': 'ectt: log: {line}',
+    'cli.log.started': 'command started: {operation}',
+    'cli.log.options': 'options: {names}',
+    'cli.log.option_value': 'option {name} = {value}',
+    'cli.log.failed': 'command failed: {detail}',
+    'cli.log.finished': 'command finished: exit status {code}',
+    'cli.bundle.write_failed': 'cannot write the diagnostic bundle {path}: {exc}',
     'cli.op.compiler-check.summary': 'report the host compilers found and their versions',
     'cli.op.environment-check.summary': 'check the toolchain and features this tool needs and report what is missing',
     'cli.arg.analyze.compdb': 'compile_commands.json to read',

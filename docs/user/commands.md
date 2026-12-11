@@ -36,6 +36,19 @@ The parts of generated files that come from ECTT are licensed under
 | 10 | tests ran and at least one failed |
 | 11 | coverage threshold not met |
 
+## Logging and the diagnostic bundle
+
+Two options go **before** the command name and apply to every command:
+
+| option | value |
+|---|---|
+| `--verbosity` | `quiet`, `normal` (default), `verbose` or `debug`. The tool logs when a command starts, its options, how it ended and why it failed. The log is printed to standard error only at `verbose` and `debug`; `debug` adds option values. `quiet` records nothing. |
+| `--diagnostic-bundle PATH` | write a JSON bundle to `PATH` when the command ends, **whether or not it failed**: the tool version, the options you gave (values cut at 200 characters), the log, the command, its exit status and the list of what a bundle contains. It holds no source code. A bundle that cannot be written is reported and makes a successful command exit 1. |
+
+Example: `python -m ectt.cli --diagnostic-bundle bundle.json generate-harness ...`. Without
+`--diagnostic-bundle` no bundle is written, even after a failure. The log covers commands, not the
+inner steps of the tool.
+
 ## `generate-harness`
 
 Write a unit's harness and external stubs into an output root.

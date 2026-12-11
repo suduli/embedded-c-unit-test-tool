@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 
 from ectt.api.catalogue import Catalogue, Operation
+from ectt.cli.diagnostics import add_diagnostic_options
 from ectt.core.text import message as text_for
 
 __all__ = [
@@ -62,6 +63,7 @@ def build_parser(catalogue: Catalogue) -> argparse.ArgumentParser:
         action="store_true",
         help=text_for("cli.generator.print_the_catalogue_operation_names"),
     )
+    add_diagnostic_options(parser)
     subparsers = parser.add_subparsers(dest="operation", metavar="OPERATION")
     for name in catalogue.names():
         operation = catalogue.get(name)
