@@ -210,6 +210,19 @@ _PROJECT_CHECK_ARGUMENTS = (
 )
 
 
+_ARCHIVE_EXPORT_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.archive_export.root")),
+    Argument("--out", required=True, help=text_for("cli.arg.archive_export.out")),
+    Argument("--results", help=text_for("cli.arg.archive_export.results")),
+    Argument("--test-cases", help=text_for("cli.arg.archive_export.test_cases")),
+    Argument("--coverage", help=text_for("cli.arg.archive_export.coverage")),
+)
+
+_ARCHIVE_VERIFY_ARGUMENTS = (
+    Argument("--archive", required=True, help=text_for("cli.arg.archive_verify.archive")),
+)
+
+
 def default_catalogue() -> Catalogue:
     """Build the catalogue with the protocol-level operations of SDD-002 §9.2.
 
@@ -290,6 +303,22 @@ def default_catalogue() -> Catalogue:
             summary=text_for("cli.op.project-check.summary"),
             cli_equivalent="ectt project-check",
             arguments=_PROJECT_CHECK_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="archive-export",
+            summary=text_for("cli.op.archive-export.summary"),
+            cli_equivalent="ectt archive-export",
+            arguments=_ARCHIVE_EXPORT_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="archive-verify",
+            summary=text_for("cli.op.archive-verify.summary"),
+            cli_equivalent="ectt archive-verify",
+            arguments=_ARCHIVE_VERIFY_ARGUMENTS,
         )
     )
     return catalogue

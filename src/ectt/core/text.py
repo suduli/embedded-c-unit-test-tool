@@ -113,6 +113,15 @@ _DEFAULT_MESSAGES = {
         "Diagnostic bundle written ({entries} documented entries)."
     ),
     # Command-line surface (ectt.cli and the operation catalogue).
+    'cli.arg.archive_export.coverage': 'JSON file: list of {{unit, covered, total}}',
+    'cli.arg.archive_export.out': 'archive record file to write',
+    'cli.arg.archive_export.results': 'result set JSON file',
+    'cli.arg.archive_export.root': 'project root directory (its manifest is the configuration)',
+    'cli.arg.archive_export.test_cases': 'test cases YAML file',
+    'cli.arg.archive_verify.archive': 'archive record file to check',
+    'cli.archive.coverage_must_be_a_list': 'coverage must be a JSON list of objects',
+    'cli.op.archive-export.summary': 'write a self-contained record of one verification run',
+    'cli.op.archive-verify.summary': 'report whether this tool version can reproduce a record',
     'cli.arg.project_check.root': 'project root directory',
     'cli.op.project-check.summary': 'report stored references that no longer resolve',
     'cli.arg.cbt_compare.baseline': 'JSON object of test id -> outcome',

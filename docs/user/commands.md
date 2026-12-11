@@ -127,6 +127,31 @@ printed either way. Checking requirement and configuration references is
 |---|---|---|
 | `--root` | yes | project root directory |
 
+## `archive-export`
+
+Write a self-contained record of one verification run and print its id. The
+project manifest is the configuration section; the other sections are included
+when you pass them. One test-cases file per record; collecting a whole project's
+cases is **not yet available**.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--out` | yes | archive record file to write |
+| `--results` | no | result set JSON file |
+| `--test-cases` | no | test cases YAML file |
+| `--coverage` | no | JSON file: list of `{unit, covered, total}` |
+
+## `archive-verify`
+
+Report whether this tool version can reproduce a record. Exit code 0 when the
+verdict is `reproducible`, 1 otherwise (`corrupt_record` or
+`tool_version_mismatch`); the verdict is printed either way.
+
+| option | required | value |
+|---|---|---|
+| `--archive` | yes | archive record file to check |
+
 ## `operation.cancel`
 
 Request cancellation of a running operation. Running it from the command line
