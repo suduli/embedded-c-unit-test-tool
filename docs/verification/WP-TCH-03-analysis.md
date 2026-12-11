@@ -41,3 +41,12 @@ owner-correctable without code changes.
 WP-TCH-03 is recorded as **PARTIAL** in the ledger: TOOL-TCH-050 and TOOL-TCH-040 are
 covered with test evidence; TOOL-TCH-030's shipped configurations are in place but its
 against-real-toolchains verification is pending a runtime-evidence run.
+
+## Update 2026-12-11 — real cross-compilers in CI (TOOL-TCH-030)
+
+The Linux CI job installs `arm-none-eabi-gcc` and `riscv64-unknown-elf-gcc` from the Ubuntu
+packages and compiles a generated harness, a stub and the unit with each, using the shipped
+configurations (`tests/tch/test_cross_compile_real.py`). This supersedes the "pending
+runtime-evidence run" statements above for compilation. Still not shown: linking for a target
+and running on one. The compiler versions are whatever the runner image provides.
+
