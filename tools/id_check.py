@@ -57,7 +57,7 @@ def check(root: Path, files: list[str]) -> tuple[list[str], list[str]]:
     defined: dict[str, set[str]] = {}
     duplicates: list[str] = []
     for kind, (sources, pattern) in DEFINITIONS.items():
-        found = Counter(match for name in sources for match in re.findall(pattern, texts.get(name, ""), re.M))
+        found = Counter(match for name in sources for match in re.findall(pattern, texts.get(name, ""), re.MULTILINE))
         defined[kind] = set(found)
         duplicates += [f"{key} is defined {count} times" for key, count in found.items() if count > 1]
     defined["WP"] |= SPIKES
@@ -67,7 +67,7 @@ def check(root: Path, files: list[str]) -> tuple[list[str], list[str]]:
         key
         for name, text in texts.items()
         if name.startswith("ADR-")
-        for key in re.findall(r"^#{1,4} (ADR-\d{3})\b", text, re.M)
+        for key in re.findall(r"^#{1,4} (ADR-\d{3})\b", text, re.MULTILINE)
     }
     where: dict[str, set[str]] = {}
     for name, text in texts.items():
