@@ -8,7 +8,7 @@ recorded for the bundle and echoed to standard error only at ``verbose`` and
 PATH`` writes the bundle (version, configuration, log, command, exit status and
 the documented manifest) after the command ends, whether or not it failed.
 
-Option values appear in the bundle, cut at 200 characters; option names are
+Option values appear in the bundle, cut at 200 characters (inline JSON only as a size); option names are
 logged at ``verbose`` and values only at ``debug``. Nothing here reads a
 source file, so nothing quotes source (TOOL-SEC-120).
 
@@ -56,10 +56,22 @@ def add_diagnostic_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _shown(value: object) -> str:
+    """An option value as the bundle records it.
+
+    Inline JSON (``--stubs``, ``--headers``, ``--coverage`` ...) can carry text taken from the
+    user's source, so only its size is recorded (TOOL-SEC-120).
+    """
+    text = str(value)
+    if text.lstrip()[:1] in ("{", "["):
+        return text_for("cli.log.inline_json", size=len(text))
+    return text[:_VALUE_LIMIT]
+
+
 def _options(namespace: argparse.Namespace) -> dict[str, str]:
     """The options the user gave, by their command-line spelling."""
     given = {
-        "--" + key.replace("_", "-"): str(value)[:_VALUE_LIMIT]
+        "--" + key.replace("_", "-"): _shown(value)
         for key, value in vars(namespace).items()
         if key not in _NOT_OPTIONS and value is not None
     }

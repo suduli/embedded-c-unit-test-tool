@@ -32,8 +32,9 @@ def test_verbose_prints_the_log_to_standard_error() -> None:
 
 def test_debug_adds_option_values() -> None:
     """verifies: TOOL-NFR-130 - debug is the most detailed level."""
-    _, _, err = _run(["--verbosity", "debug", "cbt-minimize-suite", "--coverage", "{}"])
-    assert "option --coverage = {}" in err
+    _, _, err = _run(["--verbosity", "debug", "cbt-minimize-suite", "--coverage", "{}", "--target-id", "abc"])
+    assert "option --target-id = abc" in err
+    assert "option --coverage = <inline JSON, 2 characters>" in err
 
 
 def test_the_bundle_is_written_on_request(tmp_path: Path) -> None:
@@ -76,6 +77,60 @@ def test_quiet_records_nothing() -> None:
     """verifies: TOOL-NFR-130 - quiet keeps the log empty."""
     _, _, err = _run(["--verbosity", "quiet", "version"])
     assert err == ""
+
+
+SECRET = 'int secret_computation(int proprietary_value) { return proprietary_value * 7919; }'
+ANALYSIS = Path(__file__).parents[1] / "e2e" / "expected" / "analysis.json"
+
+
+def test_inline_json_values_are_recorded_by_size_only(tmp_path: Path) -> None:
+    """verifies: TOOL-SEC-120 - text from the user's source never reaches the bundle through an option."""
+    target = tmp_path / "bundle.json"
+    stubs = '[{"name": "' + SECRET + '"'
+    code, _, _ = _run(
+        [
+            "--verbosity",
+            "debug",
+            "--diagnostic-bundle",
+            str(target),
+            "generate-harness",
+            "--analysis",
+            str(ANALYSIS),
+            "--unit",
+            "unit.c",
+            "--output",
+            str(tmp_path / "gen"),
+            "--stubs",
+            stubs,
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code != 0 and "proprietary_value" not in text
+    assert "<inline JSON, " in text
+
+
+def test_a_malformed_tests_file_is_not_quoted_in_the_bundle(tmp_path: Path) -> None:
+    """verifies: TOOL-SEC-120 - an error about a project file names the path and line, not its text."""
+    bad = tmp_path / "bad.tests"
+    bad.write_text("name: x\n" + SECRET + "\n  : : bad\n", encoding="utf-8")
+    target = tmp_path / "bundle.json"
+    code, _, err = _run(
+        [
+            "--diagnostic-bundle",
+            str(target),
+            "generate-harness",
+            "--analysis",
+            str(ANALYSIS),
+            "--unit",
+            "unit.c",
+            "--output",
+            str(tmp_path / "gen"),
+            "--test-cases",
+            str(bad),
+        ]
+    )
+    assert code != 0 and "proprietary_value" not in err
+    assert "proprietary_value" not in target.read_text(encoding="utf-8")
 
 
 def test_a_bundle_that_cannot_be_written_is_not_a_success(tmp_path: Path) -> None:
