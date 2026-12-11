@@ -122,6 +122,29 @@ regenerated or removed (§3.1).
 File extensions are indicative; the surface syntax follows ADR-002 and is confined
 to one serialisation adapter (DSN-PRJ-010, DSN-TCM-020).
 
+### 2.2 Link plan files
+
+One authored file per scope, `link-plans/<scope>.yaml`, in the restricted syntax of
+ADR-002 (every scalar is a string). All fields are required; any other top-level or
+input key is refused.
+
+| field | value |
+|---|---|
+| `schema_version` | `"1"` |
+| `scope` | the scope name; must match the file name |
+| `toolchain` | `gcc`, `clang` or `msvc` |
+| `linker.identity` | linker identity as authored; recorded, not checked against the installed linker |
+| `runtime` | runtime identity as authored; recorded, not checked |
+| `entry_point` | entry symbol |
+| `link_command` | non-empty list of arguments; recorded, not executed from the plan |
+| `inputs` | non-empty ordered list of `{kind, path, identity}` |
+
+For each input, `kind` is `object`, `archive` or `library`; `path` is relative to the
+project and may not leave it; `identity` is the lowercase hex SHA-256 of the file and
+must match the file on disk. A plan with any violation is refused whole, and every
+violation is reported (TOOL-ING-200, DSN-ING-120). Changing this format needs a new
+`schema_version`.
+
 ---
 
 ## 3. Granularity: why one file per thing
