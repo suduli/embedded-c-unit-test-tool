@@ -21,6 +21,11 @@ addresses); only `operation.cancel` has a use for it.
 Where an option says JSON, pass the JSON text itself as the argument. Where it
 says path, pass a file path. Results are printed as JSON.
 
+## Licence of generated files
+
+The parts of generated files that come from ECTT are licensed under
+[MIT-0](../../LICENSES/MIT-0.txt). ECTT claims no rights over your code or your test data.
+
 ## Exit codes
 
 | code | meaning |

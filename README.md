@@ -166,6 +166,11 @@ package in [`docs/verification/`](docs/verification/). Live status is on
 [LICENSEES](LICENSEES) for a plain-language summary: use, modify and distribute
 freely, keep the notices, and contributors grant a patent licence.
 
+### Generated files
+
+The parts of generated files that come from ECTT are licensed under
+[MIT-0](LICENSES/MIT-0.txt). ECTT claims no rights over your code or your test data.
+
 ## Contributing
 
 Work is tracked as GitHub issues. The [developer guide](docs/developer-guide.md)
