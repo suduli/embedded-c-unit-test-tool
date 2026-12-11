@@ -364,6 +364,13 @@ def default_catalogue() -> Catalogue:
     )
     catalogue.register(
         Operation(
+            name="environment-check",
+            summary=text_for("cli.op.environment-check.summary"),
+            cli_equivalent="ectt environment-check",
+        )
+    )
+    catalogue.register(
+        Operation(
             name="analyze",
             summary=text_for("cli.op.analyze.summary"),
             cli_equivalent="ectt analyze",
