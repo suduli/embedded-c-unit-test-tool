@@ -1,6 +1,6 @@
 # Design: run `.tests` cases with `build-run` (issue #434)
 
-Proposed on 2026-12-11 and built as written; the owner has not approved it yet.
+Approved by the owner on 2026-12-11 (relayed by the session that started this work).
 
 ## Commands
 
