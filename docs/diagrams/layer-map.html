@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="archify 2.16.0-dev.0">
+  <meta name="description" content="Layer Map — Embedded C Unit Test Tool Diagram: design documentation for the Embedded C Unit Test Tool.">
   <title>Layer Map — Embedded C Unit Test Tool Diagram</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
@@ -33,12 +34,6 @@
   </script>
   <!-- Async font load: a blackholed network must not block first paint.
        The body font stack falls back to system monospace until it lands. -->
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-        rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  </noscript>
   <style>
     /* ==========================================================
        THEME VARIABLES — switch by toggling [data-theme] on <html>
@@ -51,7 +46,7 @@
       --text-muted: #94a3b8;
       --text-dim: #475569;
       /* UI chrome and menu hints need more contrast than SVG .t-dim accents */
-      --text-faint: #7d8da1;
+      --text-faint: #8192a7;
 
       --panel: rgba(15, 23, 42, 0.5);
       --panel-border: #1e293b;
@@ -5421,7 +5416,7 @@
       <div class="card">
         <div class="card-header">
           <div class="card-dot cyan"></div>
-          <h3>How to read it</h3>
+          <h3 aria-level="2">How to read it</h3>
         </div>
         <ul>
           <li>&bull; An arrow means at least one component in the source layer depends on a component in the target layer.</li>
