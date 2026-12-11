@@ -84,10 +84,17 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
     The command modules are imported here so that building the parser stays
     free of engine imports.
     """
-    from ectt.cli import commands, coverage_run, generate_harness, project_commands
+    from ectt.cli import (
+    archive_commands,
+    commands,
+    coverage_run,
+    generate_harness,
+    project_commands,
+)
 
     handlers: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
         **commands.HANDLERS,
+        **archive_commands.HANDLERS,
         **project_commands.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,
         generate_harness.GENERATE_HARNESS_COMMAND: generate_harness.execute_generate_harness,
