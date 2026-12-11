@@ -11,6 +11,8 @@ without a call render byte-identically to before.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -61,14 +63,14 @@ def test_the_call_and_comparison_are_golden() -> None:
 def test_a_call_without_an_expectation_compares_nothing() -> None:
     """verifies: TOOL-HAR-010 — honest about checking nothing."""
     lines = render_uut_call_lines(UutCall("hal_add", ("2", "3")), _ADD_SIGNATURE)
-    assert lines == ("int ectt_uut_result = hal_add(2, 3);",)
+    assert lines == ("(void)hal_add(2, 3);",)
 
 
 def test_a_void_call_takes_no_arguments() -> None:
     """verifies: TOOL-HAR-010"""
     signature = FunctionSignature(name="reset", return_type="unsigned", parameters=())
     lines = render_uut_call_lines(UutCall("reset"), signature)
-    assert lines == ("unsigned ectt_uut_result = reset();",)
+    assert lines == ("(void)reset();",)
 
 
 def test_a_void_function_is_called_without_a_result() -> None:
@@ -182,3 +184,16 @@ def test_the_captured_gcc_run_shows_the_pass_and_the_fail() -> None:
     assert failure.location.file == "ectt-generated"
     assert failure.location.line == 1
     assert failures["uut.pass"] == ()
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
+def test_a_call_without_an_expectation_compiles_under_werror(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-010 - no unused variable, so -Wall -Wextra -Werror accepts the case."""
+    lines = render_uut_call_lines(UutCall("hal_add", ("2", "3")), _ADD_SIGNATURE)
+    source = "int hal_add(int a, int b);\nvoid t(void)\n{\n" + "\n".join(lines) + "\n}\n"
+    (tmp_path / "t.c").write_text(source, encoding="utf-8")
+    done = subprocess.run(
+        ["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-c", "t.c", "-o", "t.o"],
+        cwd=tmp_path, capture_output=True, text=True, check=False,
+    )
+    assert done.returncode == 0, done.stderr

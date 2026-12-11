@@ -406,16 +406,18 @@ def render_uut_call_lines(
             reason="invalid_uut_expected",
         )
     arguments = ", ".join(call.argument_expressions)
-    call_line = f"{call.function}({arguments});"
-    if signature.return_type.strip() != "void":
-        call_line = f"{signature.return_type} ectt_uut_result = {call_line}"
+    invocation = f"{call.function}({arguments});"
+    returns_value = signature.return_type.strip() != "void"
     if call.expected_result is None:
         if call.tolerance is not None:
             raise GenError(
                 f"case '{case_id}': a tolerance is given for '{call.function}' without an expected result",
                 reason="tolerance_without_expected",
             )
-        return (call_line,)
+        # Nothing reads the result, so no variable holds it: an unused variable is a
+        # warning that -Werror turns into a failed build.
+        return (f"(void){invocation}" if returns_value else invocation,)
+    call_line = f"{signature.return_type} ectt_uut_result = {invocation}" if returns_value else invocation
 
     kind = scalar_kind(signature.return_type, types)
     if kind is None:
