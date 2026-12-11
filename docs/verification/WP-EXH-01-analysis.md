@@ -94,5 +94,27 @@ Limits:
   `pass` is still a pass.
 - `ectt_register_setup` and `ectt_register_teardown` have no call site before
   the first test; a test calls its own set-up.
-- Not covered: `.tests` data files, cases generated into the harness, coverage,
-  cross compilers.
+- Not covered: coverage, cross compilers. (`.tests` data files: see below.)
+
+## `.tests` cases (issue #434)
+
+Added 2026-12-11. `ectt.gen.datacase` converts data-driven cases to generated C;
+`build-run` runs each one and binds its result to the case's content digest.
+All evidence is in `tests/cli/test_build_run_test_cases.py`, with a real GCC:
+
+| Claim | Test |
+|---|---|
+| parameters, return, float tolerance, `void` and no-argument calls, programmed stubs; each result carries the case's content digest | `::test_cases_pass_and_bind_to_their_content_digests` |
+| a wrong return and a wrong call count fail their own case | `::test_wrong_return_and_call_count_fail_their_own_case` |
+| what cannot be rendered is refused by name and nothing is written | `::test_what_cannot_be_rendered_is_refused_by_name` |
+| a file changed after generation runs nothing | `::test_cases_changed_after_generation_are_not_run` |
+| regeneration keeps hand-written tests and refuses an edited case section | `::test_hand_written_tests_run_beside_the_cases`, `::test_an_edited_case_section_is_not_overwritten` |
+
+Limits:
+
+- Global values, output parameters, composite returns and relative tolerances
+  are refused. So are results spelled as typedef names (`uint8_t`) or narrow
+  integer types, which the generator cannot compare yet.
+- A case whose recorded digest is missing or outdated is listed by
+  `generate-harness` but still runs.
+- The digest covers the case only, not callbacks it names in the harness.

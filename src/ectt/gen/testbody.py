@@ -31,6 +31,7 @@ Satisfies: TOOL-STB-040, TOOL-STB-050, TOOL-TCD-090.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ectt.ana.model import TypeModel
@@ -52,6 +53,7 @@ __all__ = [
     "render_case_functions",
     "render_case_runner",
     "render_harness_interface_header",
+    "render_selectable_cases",
     "render_state_reset_registration",
     "render_uut_call_lines",
 ]
@@ -97,6 +99,9 @@ class StubbedCase:
     case_id: str
     stubs: tuple[StubSpec, ...] = ()
     call: UutCall | None = None
+    #: Content digest of the authored case. A case that has one can be selected
+    #: and run on its own (``render_selectable_cases``).
+    digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -196,7 +201,9 @@ def render_uut_call_lines(
             reason="invalid_uut_expected",
         )
     arguments = ", ".join(call.argument_expressions)
-    call_line = f"{signature.return_type} ectt_uut_result = {call.function}({arguments or 'void'});"
+    call_line = f"{call.function}({arguments});"
+    if signature.return_type.strip() != "void":
+        call_line = f"{signature.return_type} ectt_uut_result = {call_line}"
     if call.expected_result is None:
         if call.tolerance is not None:
             raise GenError(
@@ -335,8 +342,11 @@ def case_render(
                 f"case '{case.case_id}' programs stub '{spec.name}', which is not in the stub set",
                 reason="unknown_stub",
             )
-        setup.extend(render_stub_setup(signature, spec, types=types))
-        expressions.extend(render_stub_expectations(signature, spec))
+        try:
+            setup.extend(render_stub_setup(signature, spec, types=types))
+            expressions.extend(render_stub_expectations(signature, spec))
+        except GenError as exc:
+            raise GenError(f"case '{case.case_id}': {exc.message}", reason=exc.reason) from exc
     return TestCaseRender(
         case_id=case.case_id,
         setup_lines=tuple(setup),
@@ -425,6 +435,31 @@ def render_case_runner(renders: tuple[TestCaseRender, ...], *, stubbed: bool) ->
         lines += ["    ectt_run_setup();", f"    {name}();", "    ectt_run_teardown();"]
     lines += ["}", ""]
     return "\n".join(lines)
+
+
+def render_selectable_cases(cases: Sequence[StubbedCase], *, stubbed: bool) -> str:
+    """A marker and a callable entry point per case that carries a digest.
+
+    The marker ``/* ectt:case <id> <function> <digest> */`` is what the host
+    build reads to list the cases and bind their results (``ectt.bld``). The
+    entry point opens and closes no test: the case function does that itself.
+    """
+    renders = tuple(TestCaseRender(case.case_id, (), ()) for case in cases)
+    lines: list[str] = []
+    for case, (_render, name) in zip(cases, _assigned_names(renders), strict=True):
+        if case.digest is None:
+            continue
+        entry = name.replace("ectt_case_", "ectt_run_case_", 1)
+        lines += [
+            f"/* ectt:case {case.case_id} {entry} {case.digest} */",
+            f"void {entry}(void);",
+            f"void {entry}(void)",
+            "{",
+        ]
+        if stubbed:
+            lines.append(f"    {STATE_RESET_REGISTRATION_NAME}();")
+        lines += [f"    {name}();", "}"]
+    return "".join(f"{line}\n" for line in lines)
 
 
 def render_harness_interface_header(stubbed: bool) -> str:

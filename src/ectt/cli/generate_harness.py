@@ -32,6 +32,7 @@ from ectt.core.text import message as text_for
 from ectt.gen.errors import GenError
 from ectt.gen.harness_run import write_harness_and_stubs
 from ectt.gen.stubs import FunctionSignature
+from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
     "GENERATE_HARNESS_COMMAND",
@@ -134,6 +135,7 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
     model = read_analysis_model(analysis)
     stubs = _signatures(namespace.stubs)
     headers = _headers(namespace.headers)
+    cases = () if namespace.test_cases is None else load_test_cases_file(namespace.test_cases).cases
     output = OutputRoot(namespace.output, source_roots=[analysis.resolve().parent])
     result = write_harness_and_stubs(
         model,
@@ -141,6 +143,7 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
         output=output,
         stubs=stubs,
         headers=headers,
+        cases=cases,
     )
     summary = {
         "directory": result.directory,
@@ -150,6 +153,9 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
         "unstubbed": list(result.unstubbed),
         "written": list(result.written),
     }
+    if namespace.test_cases is not None:
+        summary["cases"] = list(result.cases)
+        summary["stale_digests"] = list(result.stale_digests)
     print(json.dumps(summary, sort_keys=True, indent=1), file=stdout)
     return EXIT_SUCCESS
 

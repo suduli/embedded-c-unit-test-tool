@@ -20,6 +20,7 @@ Satisfies: TOOL-HAR-040, TOOL-STB-010, TOOL-STB-020.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,10 +28,13 @@ from pathlib import Path
 from ectt.ana.model import AnalysisModel, AnalysisUnit
 from ectt.core.determinism import canonical_text
 from ectt.core.fs import OutputRoot
+from ectt.gen.datacase import stubbed_cases
 from ectt.gen.errors import GenError
 from ectt.gen.harness import HarnessGenerator
 from ectt.gen.regen import STATUS_CONFLICT, regenerate
+from ectt.gen.stubctl import generate_programmable_stubs
 from ectt.gen.stubs import FunctionSignature, generate_stubs
+from ectt.tcm.datacases import DataDrivenTestCase
 
 __all__ = [
     "HarnessRunResult",
@@ -40,6 +44,7 @@ __all__ = [
 
 HARNESS_FILE = "harness.c"
 STUBS_FILE = "stubs.c"
+STUBS_HEADER_FILE = "ectt_stubs.h"
 
 _USER_REGION = re.compile(
     r"(/\* ectt:user-region: (?P<name>\S+) begin \*/\n)"
@@ -49,9 +54,35 @@ _USER_REGION = re.compile(
 )
 
 
+_CASE_SECTION = re.compile(
+    r"\n/\* ectt:generated-cases begin \*/\n"
+    r"/\* ectt:case-section sha256 (?P<digest>[0-9a-f]{64}) \*/\n"
+    r"(?P<body>.*?\n)"
+    r"/\* ectt:generated-cases end \*/",
+    re.DOTALL,
+)
+
+
 def _outside_user_regions(text: str) -> str:
     """The text with every user-region body emptied: what the generator owns."""
     return _USER_REGION.sub(lambda m: m.group(1) + m.group(4), canonical_text(text))
+
+
+def _fixed_text(text: str) -> str:
+    """What must not differ between the file on disk and a regeneration.
+
+    An unedited case section (its recorded hash still matches) follows the test
+    cases, with the stub include that comes with it, so both are left out. An
+    edited section stays in and makes the comparison fail.
+    """
+    outside = _outside_user_regions(text)
+    match = _CASE_SECTION.search(outside)
+    if match is not None:
+        body = canonical_text(match.group("body"))
+        if hashlib.sha256(body.encode("utf-8")).hexdigest() != match.group("digest"):
+            return outside
+        outside = outside[: match.start()] + outside[match.end() :]
+    return outside.replace('#include "ectt_stubs.h"\n', "", 1)
 
 
 @dataclass(frozen=True)
@@ -64,6 +95,9 @@ class HarnessRunResult:
     harness_regenerated: bool
     stubbed: tuple[str, ...] = ()
     unstubbed: tuple[str, ...] = ()
+    cases: tuple[str, ...] = ()
+    #: Cases whose recorded digest is missing or no longer matches the content.
+    stale_digests: tuple[str, ...] = ()
 
 
 def external_direct_callees(model: AnalysisModel, unit_path: str) -> tuple[str, ...]:
@@ -96,8 +130,13 @@ def write_harness_and_stubs(
     stubs: tuple[FunctionSignature, ...] = (),
     headers: tuple[str, ...] = (),
     tool_version: str = "0.1.0",
+    cases: tuple[DataDrivenTestCase, ...] = (),
 ) -> HarnessRunResult:
     """Write ``<stem>/harness.c`` and, when stubs are requested, ``<stem>/stubs.c``.
+
+    ``cases`` are rendered into the harness. When any of them sets stub
+    behaviour the stubs are the programmable ones and ``<stem>/ectt_stubs.h``
+    is written beside them.
 
     Nothing is written when any check fails: every check runs before the first
     write, so a refusal leaves the output root as it was.
@@ -117,15 +156,36 @@ def write_harness_and_stubs(
     stubs_rel = f"{directory}/{STUBS_FILE}"
 
     harness = HarnessGenerator(model, uut_path=unit_path, tool_version=tool_version).generate()
+    ordered_stubs = tuple(sorted(stubs, key=lambda s: s.name))
+    programmable = any(case.stubs for case in cases)
+    if cases:
+        harness = HarnessGenerator(
+            model,
+            uut_path=unit_path,
+            tool_version=tool_version,
+            cases=stubbed_cases(cases, unit_path=unit_path, functions=harness.functions),
+            stub_signatures={s.name: s for s in ordered_stubs} if programmable else None,
+            stub_types=model.types,
+        ).generate()
+
+    def plain_stubs() -> str:
+        return canonical_text(generate_stubs(ordered_stubs, types=model.types, headers=headers).source)
+
     stub_text: str | None = None
-    if stubs:
-        stub_text = canonical_text(
-            generate_stubs(
-                tuple(sorted(stubs, key=lambda s: s.name)),
-                types=model.types,
-                headers=headers,
-            ).source
-        )
+    header_text: str | None = None
+    other_stub_text = None
+    if stubs and programmable:
+        unit = generate_programmable_stubs(ordered_stubs, types=model.types, headers=headers)
+        stub_text = canonical_text(unit.source)
+        header_text = canonical_text(unit.header)
+        other_stub_text = plain_stubs
+    elif stubs:
+        stub_text = plain_stubs()
+
+        def other_stub_text() -> str:
+            return canonical_text(
+                generate_programmable_stubs(ordered_stubs, types=model.types, headers=headers).source
+            )
 
     # Checks first: nothing is written unless every file passes.
     harness_text = harness.source
@@ -141,7 +201,7 @@ def write_harness_and_stubs(
             )
         # The contract keeps user regions; anything else the user changed
         # would be lost by the rewrite, so it is refused instead.
-        if _outside_user_regions(existing) != _outside_user_regions(result.text):
+        if _fixed_text(existing) != _fixed_text(result.text):
             raise GenError(
                 f"'{harness_rel}' was edited outside its user regions; "
                 "refusing to overwrite",
@@ -150,22 +210,28 @@ def write_harness_and_stubs(
         harness_text = result.text
         preserved_harness = True
 
-    if (
-        stub_text is not None
-        and output.exists(stubs_rel)
-        and canonical_text(output.read_text(stubs_rel)) != stub_text
-    ):
-        raise GenError(
-            f"'{stubs_rel}' exists and differs from the generated stubs "
-            "(user edits?); refusing to overwrite",
-            reason="existing_edited_file",
-        )
+    # An unedited file of the other stub form is replaced; anything else that
+    # differs is refused.
+    header_rel = f"{directory}/{STUBS_HEADER_FILE}"
+    for relpath, text, other in ((stubs_rel, stub_text, other_stub_text), (header_rel, header_text, None)):
+        if text is None or not output.exists(relpath):
+            continue
+        existing_text = canonical_text(output.read_text(relpath))
+        if existing_text != text and (other is None or existing_text != other()):
+            raise GenError(
+                f"'{relpath}' exists and differs from the generated stubs "
+                "(user edits?); refusing to overwrite",
+                reason="existing_edited_file",
+            )
 
     written: list[str] = [harness_rel]
     output.write_text(harness_rel, harness_text)
     if stub_text is not None:
         output.write_text(stubs_rel, stub_text)
         written.append(stubs_rel)
+    if header_text is not None:
+        output.write_text(header_rel, header_text)
+        written.append(header_rel)
 
     return HarnessRunResult(
         unit=unit_path,
@@ -174,4 +240,6 @@ def write_harness_and_stubs(
         harness_regenerated=preserved_harness,
         stubbed=tuple(sorted(signature.name for signature in stubs)),
         unstubbed=tuple(sorted(externals - {signature.name for signature in stubs})),
+        cases=tuple(case.case_id for case in cases),
+        stale_digests=tuple(case.case_id for case in cases if case.stale),
     )

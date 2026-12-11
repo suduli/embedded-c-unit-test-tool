@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from ectt.ana.model import AnalysisModel, AnalysisUnit, ParameterModel, TypeModel
+from ectt.core.determinism import canonical_text
 from ectt.gen.errors import (
     AmbiguousUnitError,
     GenError,
@@ -51,6 +52,7 @@ from ectt.gen.testbody import (
     case_render,
     render_case_functions,
     render_case_runner,
+    render_selectable_cases,
     render_uut_call_lines,
 )
 
@@ -379,7 +381,12 @@ class HarnessGenerator:
             )
         stubbed = bool(self._stub_signatures)
         functions_text = render_case_functions(tuple(renders), stubbed=stubbed)
-        return functions_text + "\n" + render_case_runner(tuple(renders), stubbed=stubbed)
+        return (
+            functions_text
+            + "\n"
+            + render_case_runner(tuple(renders), stubbed=stubbed)
+            + render_selectable_cases(self._cases, stubbed=stubbed)
+        )
 
     def _render(
         self,
@@ -434,7 +441,11 @@ class HarnessGenerator:
             # per-case functions are tool output, never user text, so
             # regeneration keeps treating the user slots as the only
             # user-owned text.
+            body = case_section.rstrip("\n")
+            body_digest = hashlib.sha256(canonical_text(body).encode("utf-8")).hexdigest()
             lines.append("/* ectt:generated-cases begin */")
-            lines.append(case_section.rstrip("\n"))
+            # Regeneration replaces the section only while this still matches.
+            lines.append(f"/* ectt:case-section sha256 {body_digest} */")
+            lines.append(body)
             lines.append("/* ectt:generated-cases end */")
         return "\n".join(lines)

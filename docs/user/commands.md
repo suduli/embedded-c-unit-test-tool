@@ -42,11 +42,36 @@ Write a unit's harness and external stubs into an output root.
 | `--output` | yes | output root directory (confined, marked, regenerable) |
 | `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
+| `--test-cases` | no | a `.tests` file whose cases are written into the harness |
+
+With `--test-cases`, each case becomes generated C in `harness.c`. A case can
+set:
+
+- `inputs.parameters`: every parameter of the function, by name;
+- `expected.return`: an integer, `_Bool`, enum or float/double value;
+- `expected.comparison`: `return: {absolute: "0.001"}`, required for a
+  float/double return;
+- `stubs`: behaviour and `expect_calls` for functions listed in `--stubs`.
+
+When any case sets `stubs`, `stubs.c` is the programmable form and
+`ectt_stubs.h` is written beside it.
+
+Anything else is refused by name and nothing is written: global values, output
+parameters, a composite return, other comparisons, a `unit` other than
+`--unit`, and return types spelled as typedef names (such as `uint8_t`).
+
+The output lists `stale_digests`: cases whose recorded `digest` is missing or
+does not match their content. They still run.
 
 ## `build-run`
 
 Build a generated harness together with its unit using the host `gcc`, and run
 its tests.
+
+Tests come from a `.tests` file (see `generate-harness --test-cases`), from
+hand-written C, or both. A case's result carries the case's content digest. If
+the file no longer matches the cases in the harness, nothing runs: generate the
+harness again.
 
 ```
 ectt build-run --root . --unit src/calc.c --harness ../ectt-gen/calc --output ../ectt-build
@@ -77,8 +102,7 @@ Exit code 0 when every test passed, 10 when a test failed, crashed or timed out,
 1 for a build failure, a harness with no tests or bad input.
 
 The authored link plan is **not yet available** here: the link is the files named
-on the command line. Tests authored as `.tests` data files, coverage and cross
-compilers are also **not yet available**.
+on the command line. Coverage and cross compilers are also **not yet available**.
 
 | option | required | value |
 |---|---|---|
@@ -87,6 +111,7 @@ compilers are also **not yet available**.
 | `--harness` | yes | directory holding `harness.c` from `generate-harness` |
 | `--output` | yes | build directory outside the project |
 | `--sources` | no | JSON list of further C sources, relative to the root |
+| `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
 | `--cflags` | no | JSON list of extra compiler flags |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 
