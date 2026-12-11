@@ -19,6 +19,7 @@ from ectt.exh.errors import (
     UnknownTestResultError,
 )
 from ectt.exh.runner import _parse_result_stream
+from ectt.tcm.compare import ValueParseError, _parse_int_text
 
 DIGEST = "ab" * 32
 NAMED = (MalformedResultStreamError, UnknownTestResultError, DuplicateTestResultError, InvalidResultRecordError)
@@ -115,11 +116,18 @@ def test_a_stream_cut_before_any_result_yields_no_records() -> None:
     assert _parse("framework chatter only\n") == ()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="defect: str.isdigit() accepts '²' but int() rejects it, so a FAILURE line "
-    "with a superscript digit raises ValueError instead of a named protocol error",
-)
 def test_superscript_digit_line_number_is_a_named_protocol_error() -> None:
     with pytest.raises(MalformedResultStreamError):
         _parse("RESULT t.alpha fail\nFAILURE t.alpha a e a f.c \u00b2\n")
+
+
+def test_a_line_number_too_long_to_convert_is_a_named_protocol_error() -> None:
+    with pytest.raises(MalformedResultStreamError):
+        _parse("RESULT t.alpha fail\nFAILURE t.alpha a e a f.c " + "9" * 5000 + "\n")
+
+
+def test_the_comparison_engine_names_a_superscript_digit_too() -> None:
+    """The same str.isdigit() trap in integer value text."""
+    with pytest.raises(ValueParseError):
+        _parse_int_text("\u00b2", path="x")
+

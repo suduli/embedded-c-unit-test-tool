@@ -203,7 +203,7 @@ def _parse_int_text(text: str, *, path: str) -> int:
         digits = body[2:]
         if digits and all(c in "0123456789abcdefABCDEF" for c in digits):
             return int(stripped, 16)
-    elif body.isdigit():
+    elif body.isascii() and body.isdigit():
         if len(body) > 1 and body[0] == "0":
             raise ValueParseError(
                 f"'{text}' at '{path}' looks like C octal text; leading-zero "

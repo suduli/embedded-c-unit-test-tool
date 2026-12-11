@@ -263,7 +263,8 @@ def _parse_result_stream(
                 raise UnknownTestResultError(
                     f"harness reported a failure for unallocated test '{test_id}'"
                 )
-            if not line.isdigit() or int(line) < 1:
+            # ASCII digits only, and bounded: int() raises on '\u00b2' and on huge text.
+            if not (line.isascii() and line.isdigit() and len(line) <= 100) or int(line) < 1:
                 raise MalformedResultStreamError(
                     f"FAILURE line for '{test_id}' has a non-positive line number: '{raw_line}'"
                 )
