@@ -29,3 +29,11 @@ loader and its fail-closed guarantees are complete and tested; remaining: (1) wi
 `load_link_plan` into the harness-build step (the build step itself does not exist yet —
 CMP-BLD/CMP-GEN), (2) SDD-003 amendment for the proposed plan field schema, (3) toolchain-adapter
 verification of linker/runtime identities.
+
+## Update 2026-12-11
+
+Two items listed above are closed. The harness-build step loads and validates the plan before
+building (`ectt.bld.harness_build.build_harness_suite`, `tests/bld/test_harness_build.py`). The
+plan format is now written down in SDD-003 section 2.2 (owner decision). Still open: linker and
+runtime identities are recorded, not verified against the installed toolchain.
+
