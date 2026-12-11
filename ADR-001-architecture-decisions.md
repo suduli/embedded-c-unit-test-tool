@@ -281,6 +281,14 @@ ADR-001 deliberately covers three coupled decisions. The following remain open a
 **Recommendation, stated here because it is low-controversy:** Apache-2.0.
 **Bearing on other decisions:** interacts with LIC-020 and the Qt/LGPL analysis in §3.4; Apache-2.0 and LGPL-dynamic-linking coexist without difficulty.
 
+**Consequence — no import of findings material (adopted by the owner, 2026-12-11).** The tool's source code
+shall not reproduce any string, SQL statement or identifier recovered from third-party binaries held in the
+reverse-engineering findings (`vcast-findings/`). Those assets are read-only inputs to a conformance check:
+never copied into the repository, vendored or imported. The check is `tests/core/test_no_vcast_import.py`,
+run locally with `ECTT_VCAST_FINDINGS` pointing at the findings. **CI does not enforce it**: the findings
+are not in the repository, so the real scan is skipped there. It finds exact matches of 16 characters or
+more only. Design: `docs/proposals/T-02-no-import-rule-draft.md`.
+
 ### ADR-006 — Fork UTBotCpp or build fresh
 **Question:** whether to fork UnitTestBot/UTBotCpp as a foundation.
 **Why it matters:** it is the closest existing open-source analog and it solves real problems — KLEE integration, stub synthesis with symbolic return values, automatic project configuration. But it is host-Linux-oriented, C++-implemented, and generates GoogleTest output — all three of which conflict with the recommendations in §2 and §3 and with SRS HAR-060.

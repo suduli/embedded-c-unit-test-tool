@@ -1,6 +1,6 @@
 # T-02 draft: no-import rule for vcast-findings material (2026-11-18)
 
-**Status: DRAFT. Not adopted.** This proposal depends on owner decision **D-01** (licence posture, ADR-005). The rule's consequence anchor is ADR-005, and it must not be adopted before D-01 is answered. Nothing here changes a requirement, an ADR or a decision state. See `docs/proposals/decision-memos-20261117.md` for D-01.
+**Status: adopted 2026-12-11 as a consequence note under ADR-005 (local check; no requirement ID added).** Text below is the draft as written. This proposal depends on owner decision **D-01** (licence posture, ADR-005). The rule's consequence anchor is ADR-005, and it must not be adopted before D-01 is answered. Nothing here changes a requirement, an ADR or a decision state. See `docs/proposals/decision-memos-20261117.md` for D-01.
 
 Prepared under TASK-015 of EXEC-PLAN-001. The prototype check is `tests/core/test_no_vcast_import.py`.
 
