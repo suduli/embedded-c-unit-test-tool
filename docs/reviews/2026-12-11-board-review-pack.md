@@ -22,16 +22,21 @@ overnight queue; token counts and discard commands do not apply and are left out
 - No command builds and runs a user's tests end to end.
 - CBMC is not run in CI, and its adapter has never run on Windows.
 - Nothing has run on a simulator or on hardware.
+- The debugger launch does not stop in the function with the `gdb` on GitHub's Windows runner, which
+  splits quoted arguments; the test skips there and the defect is not fixed.
+- Accepted verification notes cite `TOOL-TCM-050` and `TOOL-TCM-130`, which the SRS does not define
+  (`docs/id-check-baseline.md`).
 - `PLAN-001` still lists ADR-003 as open.
 
 ## Still open
 
 | Items | State |
 |---|---|
-| #15, #19 | in Review, waiting for the owner |
-| #304 (TASK-016) | not decided |
+| #304 (TASK-016) | deferred by the owner |
 | #17, #18, #29, #44, #45, #46 and the deferred packages | deferred by the owner |
-| #48 | CBMC increment 1 merged; the rest deferred |
+| #48 | In Progress: CBMC increment 1 merged, the rest deferred |
+| Epics and component stories with a deferred child (E08 and #278 among them) | left open for that reason |
+| #313 | its pull request, 428, was still waiting on CI when this was written |
 | #208 | not started: marked "Do not start" |
 | #395, #396 | outside the epics; not touched |
 
