@@ -228,8 +228,8 @@ def test_pre_1_5_document_still_loads() -> None:
     assert model.units[0].global_variables == ()
 
 
-def test_current_version_constant_is_1_7() -> None:
-    assert SCHEMA_VERSION_CURRENT == "1.7"
+def test_current_version_constant_is_1_8() -> None:
+    assert SCHEMA_VERSION_CURRENT == "1.8"
 
 
 # --- 5. Fail-closed reader rules for present 1.5 fields ----------------------

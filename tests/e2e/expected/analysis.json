@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.7",
+  "schema_version": "1.8",
   "capabilities": {
     "cfg": false
   },
@@ -87,6 +87,7 @@
       "functions": [
         {
           "calls": [],
+          "complexity": 4,
           "end_line": 11,
           "globals": [
             {
@@ -126,6 +127,7 @@
               "via": "direct"
             }
           ],
+          "complexity": 3,
           "end_line": 20,
           "globals": [
             {
@@ -209,6 +211,7 @@
       "functions": [
         {
           "calls": [],
+          "complexity": 3,
           "end_line": 10,
           "globals": [],
           "linkage": "external",
@@ -260,6 +263,7 @@
               "via": "direct"
             }
           ],
+          "complexity": 1,
           "end_line": 16,
           "globals": [],
           "linkage": "external",

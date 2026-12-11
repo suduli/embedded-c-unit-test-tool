@@ -27,7 +27,7 @@ from ectt.ana.persist import assemble_analysis_model, write_analysis_model
 from ectt.core.determinism import FixedClock
 from ectt.core.fs import OutputRoot
 
-SCHEMA_RESOURCE = "analysis-model-1.7.schema.json"
+SCHEMA_RESOURCE = "analysis-model-1.8.schema.json"
 
 HEADER = """\
 typedef unsigned short u16;
@@ -145,6 +145,7 @@ def test_emitted_model_validates_against_previous_1_6_schema(emitted_doc: dict[s
             variable.pop("is_const", None)
             variable.pop("is_volatile", None)
         for fn in unit["functions"]:
+            fn.pop("complexity", None)  # schema 1.8
             for parameter in fn.get("parameters", ()):
                 parameter.pop("is_const", None)
                 parameter.pop("is_volatile", None)
@@ -169,6 +170,7 @@ def test_emitted_model_validates_against_previous_1_4_schema(emitted_doc: dict[s
         for fn in unit["functions"]:
             fn.pop("start_line", None)
             fn.pop("end_line", None)
+            fn.pop("complexity", None)  # schema 1.8
             for parameter in fn.get("parameters", ()):
                 parameter.pop("is_const", None)  # schema 1.7
                 parameter.pop("is_volatile", None)
