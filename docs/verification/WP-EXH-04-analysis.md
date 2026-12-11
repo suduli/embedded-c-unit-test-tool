@@ -60,6 +60,10 @@ The command set the entry breakpoint but never ran the program, so gdb stopped a
 not at the function under test. `-ex run` was added. Confirmed with gdb 15.2 (MinGW):
 `test_a_real_gdb_stops_at_the_function_under_test` reaches `Breakpoint 1, scale (x=3)`.
 
+On GitHub's Windows runner (`C:\mingw64\bin\gdb.exe`) the quoted command `break scale` arrived
+as a bare `break`; the test skips a gdb that splits such an argument, and a user with that gdb
+would see the same.
+
 Still open: the library has no command; the generated harness does not itself read
 `--ectt-select`, so selecting one test case depends on the harness providing it.
 

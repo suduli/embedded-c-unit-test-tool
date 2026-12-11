@@ -190,6 +190,11 @@ def test_a_refused_launch_never_starts(tmp_path: Path) -> None:
 @pytest.mark.skipif(shutil.which("gcc") is None or shutil.which("gdb") is None, reason="gcc or gdb is not installed")
 def test_a_real_gdb_stops_at_the_function_under_test(tmp_path: Path) -> None:
     """verifies: TOOL-EXE-070 - execution stops at entry, not merely a breakpoint set."""
+    probe = subprocess.run(
+        ["gdb", "-batch", "-nx", "-ex", "echo ectt probe"], capture_output=True, text=True, timeout=60, check=False
+    )
+    if "ectt probe" not in probe.stdout:
+        pytest.skip("this gdb splits an argument that contains a space (seen with a MinGW wrapper)")
     (tmp_path / "h.c").write_text(
         "int scale(int x) { return x * 2; }\nint main(void) { return scale(3) == 6 ? 0 : 1; }\n", encoding="utf-8"
     )
