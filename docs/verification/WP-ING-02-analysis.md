@@ -47,3 +47,21 @@ WP-ING-02 is recorded as **PARTIAL** in the ledger: TOOL-ING-060 implemented wit
 tests; TOOL-ING-210 claimed with its pre-existing green test evidence; TOOL-ING-050
 documented as a demonstration path; TOOL-ING-080 (Keil/IAR/Eclipse importers) remains
 open.
+
+## Update 2026-12-11 — IDE project import (TOOL-ING-080)
+
+This supersedes the "not covered" statements above. `src/ectt/ing/ide_import.py` imports Keil
+uVision (`.uvprojx`), IAR EW (`.ewp`) and Eclipse/STM32CubeIDE (`.cproject` + `.project`)
+projects into the compilation-database model. Evidence: `tests/ing/test_ide_import.py`.
+
+**Check against vendor files (analysis, not repeatable in CI):** the four project files of
+`STMicroelectronics/STM32CubeF4`, `Projects/STM32446E-Nucleo/Templates` (not committed). All
+three importers returned the same 68 C sources, the same two project defines and the same
+include paths; Eclipse additionally lists `DEBUG` and `CMSIS/Include`, as its file does.
+
+**Limits:** per-file or per-group compiler options, linked folders, wildcard exclusions and
+unknown path variables are refused by name, not imported. Include paths added by the IDE itself
+(Keil run-time environment packs, toolchain headers) are not in the project file. Only one
+vendor project per format was checked. There is no command-line entry point, as for the other
+ingestion paths.
+
