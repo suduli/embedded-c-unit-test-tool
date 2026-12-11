@@ -114,6 +114,7 @@ _DEFAULT_MESSAGES = {
     ),
     # Command-line surface (ectt.cli and the operation catalogue).
     'cli.op.compiler-check.summary': 'report the host compilers found and their versions',
+    'cli.op.environment-check.summary': 'check the toolchain and features this tool needs and report what is missing',
     'cli.arg.analyze.compdb': 'compile_commands.json to read',
     'cli.arg.analyze.root': 'project root; every source must be inside it',
     'cli.arg.analyze.output': 'directory outside the project to write analysis.json into',

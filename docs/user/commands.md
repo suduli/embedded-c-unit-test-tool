@@ -290,6 +290,14 @@ Report whether `gcc` and `clang` are on the PATH and which version each states,
 as JSON. Each is `found`, `missing` or `unreadable`. Nothing is built. The exit
 code is 1 when neither is `found`.
 
+## `environment-check`
+
+Check what this machine provides and say what is missing, as JSON: `gcc`, `clang`, `gcov`,
+`gdb`, a loadable `libclang`, and MC/DC support (GCC 14 or later). To run the tool you need one
+host compiler that states its version and a loadable `libclang`; the exit code is 1 when either is
+missing, and `missing_required` names it. `gcov`, `gdb` and MC/DC are reported only. It runs only when
+you ask: the tool does not check on its own on first run yet.
+
 ## `operation.cancel`
 
 Request cancellation of a running operation. Running it from the command line

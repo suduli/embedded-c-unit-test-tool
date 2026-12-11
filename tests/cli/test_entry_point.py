@@ -27,9 +27,9 @@ def _run(argv: list[str]) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-# ``version`` and ``compiler-check`` take no input, so neither can be made to fail by one;
+# ``version``, ``compiler-check`` and ``environment-check`` take no input, so neither can be made to fail by one;
 # test_version_command and tests/tch/test_detect.py run them.
-@pytest.mark.parametrize("name", [n for n in default_catalogue().names() if n not in ("operation.cancel", "version", "compiler-check")])
+@pytest.mark.parametrize("name", [n for n in default_catalogue().names() if n not in ("operation.cancel", "version", "compiler-check", "environment-check")])
 def test_every_published_command_has_an_executor(name: str) -> None:
     """Given well-formed but useless values, a command fails on them, not as unwired."""
     argv = [name]
