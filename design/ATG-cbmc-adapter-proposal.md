@@ -1,6 +1,7 @@
 # Proposal: CBMC adapter for automatic test generation
 
-**Status: Proposed, awaiting owner approval.** No engine code exists and nothing is installed.
+**Status: Approved by the owner on 2026-12-11, with the choices in section 6.** No engine code
+exists yet and nothing is installed.
 Tracked on issue #48 (also #49, #50). Written 2026-12-11.
 
 The engine is already decided: ADR-003, accepted 2026-11-21, chose CBMC
@@ -68,15 +69,19 @@ components. That is a separate piece of work and the larger risk.
 
 ## 5. Proposed increments
 
-1. Driver generator, output parser and capability declaration, library only. A Linux CI job
-   installs CBMC from the Ubuntu package and runs one real function through steps 1 to 3.
+1. Driver generator with symbolic stubs, output parser and capability declaration, library
+   only, for Linux and Windows. CI does not install CBMC: the tests read output recorded from a
+   real, named CBMC version.
 2. Real validation-port binding.
 3. `ectt generate-tests` command, then targeted generation (#50).
 
-## 6. Decisions asked of the owner
+## 6. Owner decisions (2026-12-11)
 
-| # | Question | Proposed |
+| # | Question | Decision |
 |---|---|---|
-| 1 | Platform for the first increment | Linux only; Windows later |
-| 2 | Functions that call external code | Refuse them in increment 1 and report why; symbolic stubs later |
-| 3 | CI | Install CBMC from the Ubuntu package in the Linux job |
+| 1 | Platforms for the first increment | Linux and Windows |
+| 2 | Functions that call external code | Symbolic stubs in increment 1: each external callee returns a non-deterministic value, mapped to the test case's stub return values |
+| 3 | CBMC in CI | No. Tests use recorded output |
+
+Consequences: without CBMC in CI, a change in CBMC's output format is only caught when the
+recordings are renewed; and the Windows path needs `cl.exe` to be exercised by hand.
