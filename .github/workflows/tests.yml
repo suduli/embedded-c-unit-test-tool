@@ -3,7 +3,8 @@ name: Tests
 # The behaviour suite (pytest) and both design gates (plan_check, trace_check)
 # run on every push and pull request, on both supported platforms. These are
 # exactly the G-FULL commands EXEC-PLAN-001 §5.4 requires before every commit,
-# so CI cannot drift from what contributors must run locally. The SRS/platform
+# so CI cannot drift from what contributors must run locally. CI also enforces the
+# TOOL-NFR-140 coverage threshold on top of them. The SRS/platform
 # counterparts: TOOL-NFR-010 (Linux x86-64) and TOOL-NFR-020 / D-03 (Windows,
 # whose pilot-first-or-Linux-first ordering is an open owner decision — this
 # workflow runs both equally and ranks neither).
