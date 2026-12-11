@@ -113,6 +113,8 @@ _DEFAULT_MESSAGES = {
         "Diagnostic bundle written ({entries} documented entries)."
     ),
     # Command-line surface (ectt.cli and the operation catalogue).
+    'cli.arg.project_check.root': 'project root directory',
+    'cli.op.project-check.summary': 'report stored references that no longer resolve',
     'cli.arg.cbt_compare.baseline': 'JSON object of test id -> outcome',
     'cli.arg.cbt_compare.coverage_baseline': 'JSON metric -> {{covered, total}} for the baseline',
     'cli.arg.cbt_compare.coverage_current': 'JSON metric -> {{covered, total}} for the current run',

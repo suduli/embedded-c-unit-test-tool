@@ -205,6 +205,11 @@ _GENERATE_HARNESS_ARGUMENTS = (
 )
 
 
+_PROJECT_CHECK_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+)
+
+
 def default_catalogue() -> Catalogue:
     """Build the catalogue with the protocol-level operations of SDD-002 §9.2.
 
@@ -277,6 +282,14 @@ def default_catalogue() -> Catalogue:
             summary=text_for("cli.op.generate-harness.summary"),
             cli_equivalent="ectt generate-harness",
             arguments=_GENERATE_HARNESS_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="project-check",
+            summary=text_for("cli.op.project-check.summary"),
+            cli_equivalent="ectt project-check",
+            arguments=_PROJECT_CHECK_ARGUMENTS,
         )
     )
     return catalogue
