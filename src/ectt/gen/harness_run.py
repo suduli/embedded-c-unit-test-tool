@@ -181,7 +181,13 @@ def write_harness_and_stubs(
             model,
             uut_path=unit_path,
             tool_version=tool_version,
-            cases=stubbed_cases(cases, unit_path=unit_path, functions=harness.functions),
+            cases=stubbed_cases(
+                cases,
+                unit_path=unit_path,
+                functions=harness.functions,
+                variables=harness.global_exposures,
+                types=model.types,
+            ),
             stub_signatures={s.name: s for s in ordered_stubs} if programmable else None,
             stub_types=model.types,
         ).generate()

@@ -45,9 +45,15 @@ def test_the_call_and_comparison_are_golden() -> None:
     )
     assert lines == (
         "int ectt_uut_result = hal_add(2, 3);",
-        "if (!((long)ectt_uut_result == (long)(5))) {",
-        '    ectt_fail("result", "5", ectt_number_token((unsigned long)ectt_uut_result), '
+        "{",
+        "    long long ectt_actual_value = (long long)(ectt_uut_result);",
+        "    int ectt_expected_negative = !((5) > 0 || (5) == 0);",
+        "    if (!((ectt_actual_value < 0) == ectt_expected_negative && "
+        "(unsigned long long)ectt_actual_value == (unsigned long long)(5))) {",
+        '        ectt_fail("result", "5", '
+        'ectt_value_token((unsigned long long)ectt_actual_value, ectt_actual_value < 0), '
         '"ectt-generated", 1u);',
+        "    }",
         "}",
     )
 
@@ -85,7 +91,7 @@ def test_argument_and_expected_refusals() -> None:
 
 
 def test_a_non_integer_result_is_refused_by_name() -> None:
-    """verifies: TOOL-HAR-010 — the number token carries integer scalars only."""
+    """verifies: TOOL-HAR-010 — an aggregate has no value to compare."""
     signature = FunctionSignature(name="f", return_type="struct point", parameters=())
     with pytest.raises(GenError) as refused:
         render_uut_call_lines(UutCall("f", (), "5"), signature)
@@ -128,9 +134,9 @@ def test_the_harness_case_calls_the_uut_between_setup_and_expectations() -> None
     source = HarnessGenerator(_model(), cases=cases).generate().source
     pass_block = source.split("static void ectt_case_uut_pass(void)")[1].split("ectt_end_test();")[0]
     assert "int ectt_uut_result = hal_add(2, 3);" in pass_block
-    assert "(long)(5)" in pass_block
+    assert "(unsigned long long)(5)" in pass_block
     fail_block = source.split("static void ectt_case_uut_fail(void)")[1].split("ectt_end_test();")[0]
-    assert "(long)(99)" in fail_block
+    assert "(unsigned long long)(99)" in fail_block
     # The comparison precedes the case close: a failed check reaches ectt_end_test.
     assert fail_block.index("ectt_uut_result") < fail_block.index('ectt_fail("result"')
 

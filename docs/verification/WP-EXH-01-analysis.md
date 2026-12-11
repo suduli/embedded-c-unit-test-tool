@@ -105,6 +105,8 @@ All evidence is in `tests/cli/test_build_run_test_cases.py`, with a real GCC:
 | Claim | Test |
 |---|---|
 | parameters, return, float tolerance, `void` and no-argument calls, programmed stubs; each result carries the case's content digest | `::test_cases_pass_and_bind_to_their_content_digests` |
+| integer results of every width and sign, typedef names included, compare and print as numbers (issue #436) | `::test_integer_results_of_every_width_and_sign_pass`, `::test_wrong_integer_results_fail_and_print_the_actual_value` |
+| scalar globals are set before the call and checked after it; a value a global cannot hold fails the case (issue #436) | `::test_global_values_are_set_before_the_call_and_checked_after`, `::test_wrong_globals_fail_and_print_the_actual_value`, `::test_an_initial_value_the_global_cannot_hold_fails_the_case` |
 | a wrong return and a wrong call count fail their own case | `::test_wrong_return_and_call_count_fail_their_own_case` |
 | what cannot be rendered is refused by name and nothing is written | `::test_what_cannot_be_rendered_is_refused_by_name` |
 | a file changed after generation runs nothing | `::test_cases_changed_after_generation_are_not_run` |
@@ -113,9 +115,8 @@ All evidence is in `tests/cli/test_build_run_test_cases.py`, with a real GCC:
 
 Limits:
 
-- Global values, output parameters, composite returns and relative tolerances
-  are refused. So are results spelled as typedef names (`uint8_t`) or narrow
-  integer types, which the generator cannot compare yet.
+- Output parameters, composite returns and relative tolerances are refused. So
+  are static, array, pointer, struct and union globals.
 - A case whose recorded digest is missing or outdated is listed by
   `generate-harness` but still runs.
 - The digest covers the case only, not callbacks it names in the harness.

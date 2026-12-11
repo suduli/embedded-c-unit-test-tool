@@ -124,6 +124,7 @@ from ectt.gen.testbody import (
     GENERATED_FILE_TOKEN,
     STATE_RESET_REGISTRATION_NAME,
     CaseSections,
+    GlobalValue,
     StubbedCase,
     TestCaseRender,
     UutCall,
@@ -133,6 +134,7 @@ from ectt.gen.testbody import (
     render_harness_interface_header,
     render_state_reset_registration,
     render_uut_call_lines,
+    scalar_kind,
 )
 
 __all__ = [
@@ -167,6 +169,7 @@ __all__ = [
     "GENERATED_FILE_TOKEN",
     "STATE_RESET_REGISTRATION_NAME",
     "CaseSections",
+    "GlobalValue",
     "StubbedCase",
     "TestCaseRender",
     "UutCall",
@@ -176,6 +179,7 @@ __all__ = [
     "render_harness_interface_header",
     "render_state_reset_registration",
     "render_uut_call_lines",
+    "scalar_kind",
     # Errors
     "GenError",
     "NoUnitError",

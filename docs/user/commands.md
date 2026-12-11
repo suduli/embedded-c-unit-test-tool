@@ -48,17 +48,44 @@ With `--test-cases`, each case becomes generated C in `harness.c`. A case can
 set:
 
 - `inputs.parameters`: every parameter of the function, by name;
-- `expected.return`: an integer, `_Bool`, enum or float/double value;
-- `expected.comparison`: `return: {absolute: "0.001"}`, required for a
-  float/double return;
+- `inputs.globals`: values given to globals before the call;
+- `expected.return`: the value the function must return;
+- `expected.globals`: values globals must have after the call;
+- `expected.comparison`: `<target>: {absolute: "0.001"}`, where the target is
+  `return` or a name in `expected.globals`; required for every float/double
+  expectation and allowed for nothing else;
 - `stubs`: behaviour and `expect_calls` for functions listed in `--stubs`.
+
+```yaml
+inputs:
+  globals: {"g_count": "255"}
+expected:
+  return: "0"
+  globals: {"g_count": "0", "g_gain": "1.5"}
+  comparison: {"g_gain": {"absolute": "0.001"}}
+```
+
+A return value or global can be any integer type, `_Bool`, an enum, `float` or
+`double`, spelled directly or through a typedef (`uint8_t`, `int32_t`).
+Integers are compared as numbers: the expected value is not converted to the
+type, so `-1` does not match a `uint32_t` holding 4294967295, and `256` does not
+match a `uint8_t` holding 0. An initial value that an integer global cannot hold
+(`300` for a `uint8_t`) fails the case instead of running it with another value.
+Failures are reported as `result`, `global.<name>` or `global_init.<name>`.
+
+A global must be defined or declared in the unit's source file and not be
+`static`; a `const` global can be expected but not set. Globals keep what a case
+leaves in them, so give every global the function reads an initial value if you
+call the cases yourself in one process (`build-run` starts a process per case).
 
 When any case sets `stubs`, `stubs.c` is the programmable form and
 `ectt_stubs.h` is written beside it.
 
-Anything else is refused by name and nothing is written: global values, output
-parameters, a composite return, other comparisons, a `unit` other than
-`--unit`, and return types spelled as typedef names (such as `uint8_t`).
+Anything else is refused by name and nothing is written: globals that are
+static, arrays, pointers, structs or unions, members or elements
+(`g_frame.len`, `g_buf[2]`), output parameters, a composite return, return types
+other than those above (`long double`, pointers, structs), a floating value
+expected of an integer, other comparisons, and a `unit` other than `--unit`.
 
 The output lists `stale_digests`: cases whose recorded `digest` is missing or
 does not match their content. They still run.
