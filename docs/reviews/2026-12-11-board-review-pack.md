@@ -24,7 +24,8 @@ overnight queue; token counts and discard commands do not apply and are left out
 - Nothing has run on a simulator or on hardware.
 - The debugger launch does not stop in the function with the `gdb` on GitHub's Windows runner, which
   splits quoted arguments; the test skips there and the defect is not fixed.
-- Accepted verification notes cite `TOOL-TCM-050` and `TOOL-TCM-130`, which the SRS does not define
+- Accepted verification notes cited two mistyped ids (`TCM-050`, `TCM-130`; corrected later the same
+  day), which the SRS does not define
   (`docs/id-check-baseline.md`).
 - `PLAN-001` still lists ADR-003 as open.
 
