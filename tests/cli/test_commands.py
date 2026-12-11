@@ -277,3 +277,13 @@ def test_impact_still_accepts_a_valid_range(capsys: pytest.CaptureFixture[str]) 
     diff = json.dumps([{"path": "a.c", "old_digest": "x", "new_digest": "y", "ranges": [[1, 2]]}])
     code, out, _ = _run(["cbt-impact", "--diff", diff, "--extents", '{"a.c": {"f": [1, 5]}}'], capsys)
     assert code == 0 and "f" in json.loads(out)["impacts"][0]["functions"]
+
+
+@pytest.mark.parametrize("entry", ["5", "[1]", '"abc"', '["a", 2]'])
+def test_minimize_names_a_coverage_entry_of_the_wrong_shape(
+    entry: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """verifies: TOOL-CBT-050 - a malformed coverage entry is named, not accepted or crashed on."""
+    code, out, err = _run(["cbt-minimize-suite", "--coverage", '{"t1": ' + entry + "}"], capsys)
+    assert code != 0 and out == ""
+    assert "--coverage['t1'] must be a JSON list of construct strings" in err

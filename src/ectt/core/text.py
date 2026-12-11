@@ -176,6 +176,7 @@ _DEFAULT_MESSAGES = {
     'cli.arg.generate_harness.stubs': 'JSON list of {{"name", "return_type", "parameters": [[type, name], ...]}} for external direct callees of the unit',
     'cli.arg.host_run.host_plan': 'JSON: {{case_digests, generated_code_digest, config}}',
     'cli.arg.host_run.profile': 'path to the stored host profile JSON',
+    'cli.commands.coverage_entry_invalid': '--coverage[{test_id!r}] must be a JSON list of construct strings',
     'cli.commands.coverage_must_be_a_json': '--coverage must be a JSON object of test id -> list of constructs',
     'cli.commands.diff_must_be_a_json': '--diff must be a JSON list of {{path, old_digest, new_digest, ranges}}',
     'cli.commands.ectt_error_no_executor_for': 'ectt: error: no executor for operation: {operation}',
