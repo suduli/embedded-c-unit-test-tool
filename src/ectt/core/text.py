@@ -119,6 +119,7 @@ _DEFAULT_MESSAGES = {
     'cli.log.started': 'command started: {operation}',
     'cli.log.options': 'options: {names}',
     'cli.log.option_value': 'option {name} = {value}',
+    'cli.log.inline_json': '<inline JSON, {size} characters>',
     'cli.log.failed': 'command failed: {detail}',
     'cli.log.finished': 'command finished: exit status {code}',
     'cli.bundle.write_failed': 'cannot write the diagnostic bundle {path}: {exc}',
