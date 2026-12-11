@@ -37,3 +37,16 @@ decision reads `no_condition_record`.
   analyzer's `negated` flag. A ternary with a negated condition reports unknown
   direction, because GCC may swap its arms. Verified at -O0 only
   (`tests/cov/test_mcdc_polarity.py`).
+
+## Update 2026-12-11 — most of "Not done" has since been delivered
+
+Supersedes the list above where it differs. The known-answer corpus (`tests/cov/corpus/`,
+including the nested and masking-versus-unique-cause cases), HTML rendering and `docs/user/mcdc.md`
+(WP-REP-04 / WP-COV-10), the MC/DC build flags behind the GCC 14 gate (`ectt.tch.mcdc`,
+`ectt.bld.crossbuild`) and the command-line path (`ectt.cli.coverage_run`) now exist.
+`tests/tch`, `tests/bld`, `tests/cov`, `tests/rep`: 846 passed, 2 skipped on Windows.
+
+Still open: no MC/DC threshold or project setting; condition-index order is observed, not
+documented by GCC; negated-ternary direction reports unknown; polarity verified at -O0 only
+unless the `gcc14-o2` fixtures say otherwise.
+
