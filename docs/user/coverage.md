@@ -76,8 +76,7 @@ match no source decision). The findings and the open owner options are in
 
 ## Not yet available
 
-- CLI operations for coverage. The engine surface is the Python API;
-  `ectt.cli.coverage_run` exists in code but is not wired into the CLI
-  catalogue, whose only operation today is `operation.cancel`.
+- A CLI operation that runs the build and collects coverage itself.
+  `ectt coverage-run` plans the flags and measures a captured gcov document.
 - A certification-report consumer guide (the certification report exists and
   carries coverage; this page does not walk its JSON).

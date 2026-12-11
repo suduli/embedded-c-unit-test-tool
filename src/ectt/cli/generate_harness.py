@@ -35,6 +35,7 @@ from ectt.gen.stubs import FunctionSignature
 __all__ = [
     "GENERATE_HARNESS_COMMAND",
     "build_generate_harness_parser",
+    "execute_generate_harness",
     "run_generate_harness_command",
 ]
 
@@ -117,7 +118,7 @@ def run_generate_harness_command(
         parser.print_usage(file=err)
         return EXIT_USAGE
     try:
-        return _run(namespace, out)
+        return execute_generate_harness(namespace, out)
     except EcttError as exc:
         print(f"ectt: error: {exc}", file=err)
         return exit_code_for_category(exc.category)
@@ -126,7 +127,8 @@ def run_generate_harness_command(
         return exit_code_for_category("api")
 
 
-def _run(namespace: argparse.Namespace, out: TextIO) -> int:
+def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> int:
+    """Run a parsed ``generate-harness`` command and print its summary."""
     analysis = Path(namespace.analysis)
     model = read_analysis_model(analysis)
     stubs = _signatures(namespace.stubs)
@@ -147,7 +149,7 @@ def _run(namespace: argparse.Namespace, out: TextIO) -> int:
         "unstubbed": list(result.unstubbed),
         "written": list(result.written),
     }
-    print(json.dumps(summary, sort_keys=True, indent=1), file=out)
+    print(json.dumps(summary, sort_keys=True, indent=1), file=stdout)
     return EXIT_SUCCESS
 
 

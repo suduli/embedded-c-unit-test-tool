@@ -12,6 +12,7 @@ Satisfies: TOOL-CIC-010, TOOL-CIC-020.
 from __future__ import annotations
 
 import argparse
+import functools
 import sys
 from collections.abc import Callable
 from typing import TextIO
@@ -25,6 +26,7 @@ from ectt.core.errors import EcttError
 __all__ = [
     "Dispatcher",
     "OperationNotAvailable",
+    "default_dispatcher",
     "run",
 ]
 
@@ -70,6 +72,31 @@ class Dispatcher:
         return handler(namespace)
 
 
+def _bound(
+    handler: Callable[[argparse.Namespace, TextIO], int], stdout: TextIO, namespace: argparse.Namespace
+) -> int:
+    return handler(namespace, stdout)
+
+
+def default_dispatcher(stdout: TextIO) -> Dispatcher:
+    """The dispatcher with every executor this build ships, writing to ``stdout``.
+
+    The command modules are imported here so that building the parser stays
+    free of engine imports.
+    """
+    from ectt.cli import commands, coverage_run, generate_harness
+
+    handlers: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
+        **commands.HANDLERS,
+        coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,
+        generate_harness.GENERATE_HARNESS_COMMAND: generate_harness.execute_generate_harness,
+    }
+    dispatcher = Dispatcher()
+    for name, handler in handlers.items():
+        dispatcher.register(name, functools.partial(_bound, handler, stdout))
+    return dispatcher
+
+
 def run(
     argv: list[str] | None = None,
     *,
@@ -84,7 +111,6 @@ def run(
     on plain stdio with no display server (TOOL-CIC-020).
     """
     catalogue = catalogue if catalogue is not None else default_catalogue()
-    dispatcher = dispatcher if dispatcher is not None else Dispatcher()
     stdout = stdout if stdout is not None else sys.stdout
     stderr = stderr if stderr is not None else sys.stderr
 
@@ -101,6 +127,7 @@ def run(
         return EXIT_USAGE
 
     try:
+        dispatcher = dispatcher if dispatcher is not None else default_dispatcher(stdout)
         return dispatcher.dispatch(namespace)
     except EcttError as exc:
         # Every ectt exception category maps onto the stable documented
@@ -108,3 +135,7 @@ def run(
         # non-zero, never faking success (TOOL-NFR-090, WP-CORE-02).
         print(f"ectt: error: {exc}", file=stderr)
         return exit_code_for_category(exc.category)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        # Unreadable or malformed input, as the command runners report it.
+        print(f"ectt: error: {exc}", file=stderr)
+        return exit_code_for_category("api")
