@@ -255,13 +255,16 @@ def write_harness_and_stubs(
             )
 
     written: list[str] = [harness_rel]
-    output.write_text(harness_rel, harness_text)
-    if stub_text is not None:
-        output.write_text(stubs_rel, stub_text)
-        written.append(stubs_rel)
-    if header_text is not None:
-        output.write_text(header_rel, header_text)
-        written.append(header_rel)
+    # All or nothing: a write that fails (or is cancelled) after the first leaves the
+    # output root as it was, not half a harness.
+    with output.transaction():
+        output.write_text(harness_rel, harness_text)
+        if stub_text is not None:
+            output.write_text(stubs_rel, stub_text)
+            written.append(stubs_rel)
+        if header_text is not None:
+            output.write_text(header_rel, header_text)
+            written.append(header_rel)
 
     return HarnessRunResult(
         unit=unit_path,
