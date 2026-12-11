@@ -4,6 +4,7 @@
 - **Inventory source:** PLAN-001 §5.5 register (188 work packages · 638 person-weeks) and SRS-001 (338 unique requirement IDs: 336 allocated + 2 future; the former "323" prose is retired — see T-03 evidence), parsed at HEAD `b5786e0`
 - **Review deltas:** 29 proposed requirements (NR-01..29) and 22 tasks (T-01..22) from the [vcast-findings review](2026-11-06-vcast-findings-review-tracker.md) (evidence files RV-01..06)
 - **Status (updated 2026-11-17):** 16 of 22 review tasks landed (T-03, T-07..T-13, T-16 on 2026-11-07; T-15, T-17..T-22 on 2026-11-17 — evidence sections below); **both gates green** at HEAD (plan_check exit 0: 346 requirements / 344 allocations / 191 packages; trace_check exit 0: 344/344 allocated); baseline merged to `main` via PR #7. **All decision-free review tasks are landed.** Four user decisions pending — see the [Decision queue](#decision-queue-awaiting-user); T-14 is blocked by D-02 (identity model), T-01 by D-01 (licence), and T-02 waits on ADR-005 (the no-import rule is its consequence). Landing anything else requires the change process and approval
+- **Work-package statuses refreshed 2026-12-11** from GitHub Project #5 (188 rows: Accepted 109, Complete 6, Deferred 69, In progress 1, In review 2, Planned 1). **Accepted** = accepted by the owner, mostly on library-level evidence; it is not a claim that the PLAN-001 exit criterion is met. **Complete** rows are unchanged from earlier. T-xx and D-xx statuses are unchanged.
 - **Implemented at HEAD:** WP-CORE-01, WP-PRJ-01, WP-ING-01, WP-ANA-01, WP-ANA-02, WP-ANA-04 (+ spikes WP-SPIKE-01..03 recorded in ADR-001)
 - **Companion:** [HTML tracker](2026-11-07-subsystem-task-tracker.html) (filterable) · [subsystem work map](diagrams/subsystem-workmap.html) · [§ Repository hosting](#9-repository-hosting-decision) · [§ Decision queue](#decision-queue-awaiting-user)
 
@@ -15,22 +16,22 @@
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
 | `WP-CORE-01` | Determinism, source immutability and output confinement | P1 | 3w | NFR-060 NFR-070 NFR-080 PRJ-050 PRJ-080 | **Complete** |
-| `WP-CORE-02` | Structured error model, fail-safe termination and cancellation | P1 | 3w | NFR-090 NFR-180 | Planned |
-| `WP-CORE-03` | Platform baseline and offline guarantee | P1 | 2w | NFR-010 NFR-020 NFR-100 | Planned |
-| `WP-CORE-04` | Provenance record and version identification | P2 | 2w | QUA-060 INS-110 | Planned |
-| `WP-CORE-05` | Performance, scale and memory envelope | P2 | 4w | NFR-030 NFR-040 NFR-050 NFR-150 | Planned |
-| `WP-CORE-06` | Logging and diagnostic bundle | P2 | 2w | NFR-130 NFR-160 | Planned |
-| `WP-CORE-07` | User documentation and text externalisation | P2 | 4w | NFR-120 NFR-190 | Planned |
-| `WP-CORE-08` | Self-verification of the tool's own source | P2 | 3w | NFR-140 NFR-170 | Planned |
+| `WP-CORE-02` | Structured error model, fail-safe termination and cancellation | P1 | 3w | NFR-090 NFR-180 | Accepted |
+| `WP-CORE-03` | Platform baseline and offline guarantee | P1 | 2w | NFR-010 NFR-020 NFR-100 | In review |
+| `WP-CORE-04` | Provenance record and version identification | P2 | 2w | QUA-060 INS-110 | Accepted |
+| `WP-CORE-05` | Performance, scale and memory envelope | P2 | 4w | NFR-030 NFR-040 NFR-050 NFR-150 | Deferred |
+| `WP-CORE-06` | Logging and diagnostic bundle | P2 | 2w | NFR-130 NFR-160 | Deferred |
+| `WP-CORE-07` | User documentation and text externalisation | P2 | 4w | NFR-120 NFR-190 | In review |
+| `WP-CORE-08` | Self-verification of the tool's own source | P2 | 3w | NFR-140 NFR-170 | Accepted |
 
 ### CMP-PRJ — 5 WPs · 15 pw · 11 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
 | `WP-PRJ-01` | Plain-text schema-versioned project store | P1 | 4w | PRJ-010 PRJ-020 PRJ-070 UIX-320 CIC-080 | **Complete** |
-| `WP-PRJ-02` | Diff-stable sharded storage for concurrent edit | P2 | 3w | PRJ-030 PRJ-060 | Planned |
-| `WP-PRJ-03` | Schema migration with explicit confirmation | P2 | 3w | PRJ-040 | Planned |
-| `WP-PRJ-04` | Dangling reference detection | P3 | 1w | PRJ-090 | Planned |
-| `WP-PRJ-05` | Archival export and reproduction verification | P4 | 4w | PRJ-100 PRJ-110 | Planned |
+| `WP-PRJ-02` | Diff-stable sharded storage for concurrent edit | P2 | 3w | PRJ-030 PRJ-060 | Accepted |
+| `WP-PRJ-03` | Schema migration with explicit confirmation | P2 | 3w | PRJ-040 | Accepted |
+| `WP-PRJ-04` | Dangling reference detection | P3 | 1w | PRJ-090 | Accepted |
+| `WP-PRJ-05` | Archival export and reproduction verification | P4 | 4w | PRJ-100 PRJ-110 | Accepted |
 
 ### Review-derived requirements
 
@@ -52,36 +53,36 @@
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
 | `WP-ING-01` | Compilation database ingestion | P1 | 3w | ING-010 ING-020 ING-030 ING-040 | **Complete** |
-| `WP-ING-02` | Alternative ingestion paths | P2 | 3w | ING-050 ING-060 ING-080 ING-210 | Planned |
-| `WP-ING-03` | Ingestion diagnostics, persistence and staleness | P2 | 3w | ING-070 ING-090 ING-100 ING-220 | Planned |
-| `WP-ING-04` | Test scope model and resolution | P2 | 5w | ING-120 ING-130 ING-140 ING-150 ING-190 | Planned |
-| `WP-ING-05` | Scope conflict detection and external dependency reporting | P2 | 3w | ING-160 ING-170 ING-180 | Planned |
-| `WP-ING-06` | Multi-toolchain ingestion | P3 | 2w | ING-110 | Planned |
-| `WP-ING-07` | Authored link plan ingestion and validation | P2 | 2w | ING-200 | Planned |
+| `WP-ING-02` | Alternative ingestion paths | P2 | 3w | ING-050 ING-060 ING-080 ING-210 | Accepted |
+| `WP-ING-03` | Ingestion diagnostics, persistence and staleness | P2 | 3w | ING-070 ING-090 ING-100 ING-220 | Accepted |
+| `WP-ING-04` | Test scope model and resolution | P2 | 5w | ING-120 ING-130 ING-140 ING-150 ING-190 | Accepted |
+| `WP-ING-05` | Scope conflict detection and external dependency reporting | P2 | 3w | ING-160 ING-170 ING-180 | Accepted |
+| `WP-ING-06` | Multi-toolchain ingestion | P3 | 2w | ING-110 | Accepted |
+| `WP-ING-07` | Authored link plan ingestion and validation | P2 | 2w | ING-200 | Accepted |
 
 ### CMP-ANA — 9 WPs · 29 pw · 17 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
 | `WP-ANA-01` | C front-end binding and dialect support | P1 | 4w | PAR-010 PAR-020 | **Complete** |
 | `WP-ANA-02` | Interface and type extraction | P1 | 5w | PAR-030 PAR-040 PAR-050 | **Complete** |
-| `WP-ANA-03` | Call graph and scope classification | P2 | 3w | PAR-060 | Planned |
+| `WP-ANA-03` | Call graph and scope classification | P2 | 3w | PAR-060 | Accepted |
 | `WP-ANA-04` | Analysis model persistence and schema versioning | P1 | 3w | PAR-100 PAR-110 | **Complete** |
-| `WP-ANA-05` | Control flow graph capability | P2 | 6w | PAR-070 PAR-120 | Planned |
-| `WP-ANA-06` | Static function testability and macro resolution | P2 | 4w | PAR-080 PAR-090 PAR-170 | Planned |
-| `WP-ANA-07` | Partial-failure resilience | P2 | 2w | PAR-130 PAR-140 | Planned |
-| `WP-ANA-08` | Analysis model decision inventory | P2 | 1w | PAR-150 | Planned |
-| `WP-ANA-09` | Value ranges and dimension metadata in the analysis model | P2 | 1w | PAR-160 | Planned |
+| `WP-ANA-05` | Control flow graph capability | P2 | 6w | PAR-070 PAR-120 | Accepted |
+| `WP-ANA-06` | Static function testability and macro resolution | P2 | 4w | PAR-080 PAR-090 PAR-170 | Deferred |
+| `WP-ANA-07` | Partial-failure resilience | P2 | 2w | PAR-130 PAR-140 | Accepted |
+| `WP-ANA-08` | Analysis model decision inventory | P2 | 1w | PAR-150 | Accepted |
+| `WP-ANA-09` | Value ranges and dimension metadata in the analysis model | P2 | 1w | PAR-160 | Accepted |
 
 ### CMP-TCH — 7 WPs · 22 pw · 12 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-TCH-01` | Declarative compiler configuration format | P1 | 3w | TCH-020 PLG-020 | Planned |
-| `WP-TCH-02` | Host compiler support: GCC and Clang | P1 | 2w | TCH-010 | Planned |
-| `WP-TCH-03` | Cross-toolchain support and shipped configurations | P3 | 5w | TCH-030 TCH-040 TCH-050 | Planned |
-| `WP-TCH-04` | Capability declaration and compiler version gating | P3 | 3w | TCH-060 TCH-070 | Planned |
-| `WP-TCH-05` | Multi-toolchain builds and reproducible containers | P3 | 3w | TCH-080 TCH-090 | Planned |
-| `WP-TCH-06` | Proprietary compiler support | P3 | 4w | TCH-100 | Planned |
-| `WP-TCH-07` | First-run environment verification | P2 | 2w | INS-080 | Planned |
+| `WP-TCH-01` | Declarative compiler configuration format | P1 | 3w | TCH-020 PLG-020 | Accepted |
+| `WP-TCH-02` | Host compiler support: GCC and Clang | P1 | 2w | TCH-010 | Accepted |
+| `WP-TCH-03` | Cross-toolchain support and shipped configurations | P3 | 5w | TCH-030 TCH-040 TCH-050 | Accepted |
+| `WP-TCH-04` | Capability declaration and compiler version gating | P3 | 3w | TCH-060 TCH-070 | Accepted |
+| `WP-TCH-05` | Multi-toolchain builds and reproducible containers | P3 | 3w | TCH-080 TCH-090 | Deferred |
+| `WP-TCH-06` | Proprietary compiler support | P3 | 4w | TCH-100 | Deferred |
+| `WP-TCH-07` | First-run environment verification | P2 | 2w | INS-080 | Deferred |
 
 ### Review-derived requirements
 
@@ -114,37 +115,37 @@
 ### CMP-GEN — 11 WPs · 43 pw · 29 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-GEN-01` | Harness generation core | P1 | 5w | HAR-010 HAR-020 HAR-040 HAR-050 | Planned |
-| `WP-GEN-02` | Framework back-ends: Unity and cmocka | P2 | 4w | HAR-060 HAR-070 PLG-030 | Planned |
-| `WP-GEN-03` | Static exposure and integration-scope harness | P2 | 4w | HAR-030 HAR-080 | Planned |
-| `WP-GEN-04` | Regeneration contract and conflict reporting | P2 | 5w | HAR-090 HAR-100 HAR-110 CBT-070 | Planned |
-| `WP-GEN-05` | Link closure and unresolved reference reporting | P2 | 2w | HAR-120 | Planned |
-| `WP-GEN-06` | Stub generation core | P2 | 4w | STB-010 STB-020 STB-030 | Planned |
-| `WP-GEN-07` | Stub behaviour programming | P2 | 5w | STB-040 STB-050 STB-060 STB-070 | Planned |
-| `WP-GEN-08` | Stub scope control and indirect-call stubbing | P2 | 4w | STB-080 STB-100 STB-140 | Planned |
-| `WP-GEN-09` | Stub regeneration and unsupported-construct flagging | P2 | 4w | STB-110 STB-120 STB-130 | Planned |
-| `WP-GEN-10` | GoogleTest back-end (host only) | P3 | 3w | HAR-065 | Planned |
-| `WP-GEN-11` | Call wrapping of intra-unit calls | P3 | 3w | STB-090 | Planned |
+| `WP-GEN-01` | Harness generation core | P1 | 5w | HAR-010 HAR-020 HAR-040 HAR-050 | Accepted |
+| `WP-GEN-02` | Framework back-ends: Unity and cmocka | P2 | 4w | HAR-060 HAR-070 PLG-030 | Accepted |
+| `WP-GEN-03` | Static exposure and integration-scope harness | P2 | 4w | HAR-030 HAR-080 | Accepted |
+| `WP-GEN-04` | Regeneration contract and conflict reporting | P2 | 5w | HAR-090 HAR-100 HAR-110 CBT-070 | Accepted |
+| `WP-GEN-05` | Link closure and unresolved reference reporting | P2 | 2w | HAR-120 | Accepted |
+| `WP-GEN-06` | Stub generation core | P2 | 4w | STB-010 STB-020 STB-030 | Accepted |
+| `WP-GEN-07` | Stub behaviour programming | P2 | 5w | STB-040 STB-050 STB-060 STB-070 | Accepted |
+| `WP-GEN-08` | Stub scope control and indirect-call stubbing | P2 | 4w | STB-080 STB-100 STB-140 | Accepted |
+| `WP-GEN-09` | Stub regeneration and unsupported-construct flagging | P2 | 4w | STB-110 STB-120 STB-130 | Accepted |
+| `WP-GEN-10` | GoogleTest back-end (host only) | P3 | 3w | HAR-065 | Accepted |
+| `WP-GEN-11` | Call wrapping of intra-unit calls | P3 | 3w | STB-090 | Accepted |
 
 ### CMP-TCM — 7 WPs · 25 pw · 14 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-TCM-01` | Test cases authored in C | P1 | 2w | TCD-010 | Planned |
-| `WP-TCM-02` | Data-driven test case model and on-disk format | P2 | 5w | TCD-020 TCD-030 TCD-040 TCD-140 | Planned |
-| `WP-TCM-03` | Expected-value comparison engine | P2 | 4w | TCD-050 TCD-060 | Planned |
-| `WP-TCM-04` | Suites, selective execution and test independence | P2 | 3w | TCD-080 TCD-090 | Planned |
-| `WP-TCM-05` | Ranged and robustness input generation | P2 | 3w | TCD-070 TCD-130 | Planned |
-| `WP-TCM-06` | Test case interchange import and export | P2 | 3w | TCD-100 | Planned |
-| `WP-TCM-07` | Boundary, equivalence and classification-tree derivation | P3 | 5w | TCD-110 TCD-120 | Planned |
+| `WP-TCM-01` | Test cases authored in C | P1 | 2w | TCD-010 | Accepted |
+| `WP-TCM-02` | Data-driven test case model and on-disk format | P2 | 5w | TCD-020 TCD-030 TCD-040 TCD-140 | Accepted |
+| `WP-TCM-03` | Expected-value comparison engine | P2 | 4w | TCD-050 TCD-060 | Accepted |
+| `WP-TCM-04` | Suites, selective execution and test independence | P2 | 3w | TCD-080 TCD-090 | Accepted |
+| `WP-TCM-05` | Ranged and robustness input generation | P2 | 3w | TCD-070 TCD-130 | Accepted |
+| `WP-TCM-06` | Test case interchange import and export | P2 | 3w | TCD-100 | Accepted |
+| `WP-TCM-07` | Boundary, equivalence and classification-tree derivation | P3 | 5w | TCD-110 TCD-120 | Accepted |
 
 ### CMP-ATG — 5 WPs · 24 pw · 11 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-ATG-01` | Validation port and generated-case lifecycle | P3 | 4w | ATG-040 ATG-050 ATG-070 ATG-080 | Planned |
-| `WP-ATG-02` | Symbolic execution engine adapter | P3 | 8w | ATG-010 ATG-020 | Planned |
-| `WP-ATG-03` | Bounded model checking engine | P3 | 5w | ATG-030 | Planned |
-| `WP-ATG-04` | Targeted generation against uncovered constructs | P3 | 4w | ATG-090 | Planned |
-| `WP-ATG-05` | Generation reporting, bounds and capability limits | P3 | 3w | ATG-060 ATG-100 ATG-110 | Planned |
+| `WP-ATG-01` | Validation port and generated-case lifecycle | P3 | 4w | ATG-040 ATG-050 ATG-070 ATG-080 | Accepted |
+| `WP-ATG-02` | Symbolic execution engine adapter | P3 | 8w | ATG-010 ATG-020 | In progress |
+| `WP-ATG-03` | Bounded model checking engine | P3 | 5w | ATG-030 | Deferred |
+| `WP-ATG-04` | Targeted generation against uncovered constructs | P3 | 4w | ATG-090 | Deferred |
+| `WP-ATG-05` | Generation reporting, bounds and capability limits | P3 | 3w | ATG-060 ATG-100 ATG-110 | Accepted |
 
 ### Review-derived requirements
 
@@ -166,28 +167,28 @@
 ### CMP-BLD — 3 WPs · 9 pw · 3 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-BLD-01` | Host build orchestration and incremental rebuild | P1 | 4w | EXE-080 | Planned |
-| `WP-BLD-02` | Sanitizer integration | P2 | 2w | EXE-090 | Planned |
-| `WP-BLD-03` | Cross-compiled target build | P3 | 3w | TGT-010 | Planned |
+| `WP-BLD-01` | Host build orchestration and incremental rebuild | P1 | 4w | EXE-080 | Accepted |
+| `WP-BLD-02` | Sanitizer integration | P2 | 2w | EXE-090 | Accepted |
+| `WP-BLD-03` | Cross-compiled target build | P3 | 3w | TGT-010 | Deferred |
 
 ### CMP-EXH — 4 WPs · 13 pw · 7 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-EXH-01` | Host execution and per-test result reporting | P1 | 4w | EXE-010 EXE-020 | Planned |
-| `WP-EXH-02` | Crash isolation, timeout and process exit status | P1 | 3w | EXE-030 EXE-040 EXE-060 | Planned |
-| `WP-EXH-03` | Parallel test execution | P1 | 2w | EXE-050 | Planned |
-| `WP-EXH-04` | Debugger launch with entry breakpoint | P2 | 4w | EXE-070 | Planned |
+| `WP-EXH-01` | Host execution and per-test result reporting | P1 | 4w | EXE-010 EXE-020 | Accepted |
+| `WP-EXH-02` | Crash isolation, timeout and process exit status | P1 | 3w | EXE-030 EXE-040 EXE-060 | Accepted |
+| `WP-EXH-03` | Parallel test execution | P1 | 2w | EXE-050 | Accepted |
+| `WP-EXH-04` | Debugger launch with entry breakpoint | P2 | 4w | EXE-070 | Accepted |
 
 ### CMP-EXT — 7 WPs · 29 pw · 12 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-EXT-01` | Simulator execution: QEMU and Renode | P3 | 5w | TGT-020 | Planned |
-| `WP-EXT-02` | Hardware execution and flashing via debug probe | P3 | 6w | TGT-030 TGT-040 | Planned |
-| `WP-EXT-03` | Target result retrieval channels and protocol | P3 | 4w | TGT-050 TGT-060 | Planned |
-| `WP-EXT-04` | Host and target test parity | P3 | 3w | TGT-070 | Planned |
-| `WP-EXT-05` | Hardware inventory and target failure classification | P3 | 4w | TGT-080 TGT-090 | Planned |
-| `WP-EXT-06` | Suite splitting and on-target footprint documentation | P3 | 4w | TGT-100 TGT-110 | Planned |
-| `WP-EXT-07` | User-supplied target execution methods | P3 | 3w | TGT-120 PLG-040 | Planned |
+| `WP-EXT-01` | Simulator execution: QEMU and Renode | P3 | 5w | TGT-020 | Deferred |
+| `WP-EXT-02` | Hardware execution and flashing via debug probe | P3 | 6w | TGT-030 TGT-040 | Deferred |
+| `WP-EXT-03` | Target result retrieval channels and protocol | P3 | 4w | TGT-050 TGT-060 | Accepted |
+| `WP-EXT-04` | Host and target test parity | P3 | 3w | TGT-070 | Accepted |
+| `WP-EXT-05` | Hardware inventory and target failure classification | P3 | 4w | TGT-080 TGT-090 | Accepted |
+| `WP-EXT-06` | Suite splitting and on-target footprint documentation | P3 | 4w | TGT-100 TGT-110 | Accepted |
+| `WP-EXT-07` | User-supplied target execution methods | P3 | 3w | TGT-120 PLG-040 | Accepted |
 
 ### Review-derived requirements
 
@@ -212,50 +213,50 @@
 ### CMP-COV — 11 WPs · 43 pw · 18 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-COV-01` | Statement and branch coverage from compiler backend | P1 | 4w | COV-010 COV-020 | Planned |
-| `WP-COV-02` | Coverage merge and per-test attribution | P1 | 4w | COV-110 COV-120 COV-180 | Planned |
-| `WP-COV-03` | Coverage threshold enforcement | P1 | 1w | COV-130 | Planned |
-| `WP-COV-04` | Function and function-call coverage | P3 | 2w | COV-030 COV-040 | Planned |
-| `WP-COV-05` | MC/DC measurement and form declaration | P3 | 6w | COV-050 COV-060 COV-070 | Planned |
-| `WP-COV-06` | Uninstrumentable expression detection | P3 | 3w | COV-080 | Planned |
-| `WP-COV-07` | Bare-metal coverage retrieval | P3 | 5w | COV-100 | Planned |
-| `WP-COV-08` | Unit-under-test versus harness coverage separation | P3 | 2w | COV-160 | Planned |
-| `WP-COV-09` | Coverage-by-analysis justification with digest binding | P4 | 4w | COV-140 COV-150 | Planned |
-| `WP-COV-10` | Unique-cause MC/DC support or documented gap | P4 | 6w | COV-090 | Planned |
-| `WP-COV-11` | Control coupling and data coupling analysis | P4 | 6w | COV-170 | Planned |
+| `WP-COV-01` | Statement and branch coverage from compiler backend | P1 | 4w | COV-010 COV-020 | Accepted |
+| `WP-COV-02` | Coverage merge and per-test attribution | P1 | 4w | COV-110 COV-120 COV-180 | Accepted |
+| `WP-COV-03` | Coverage threshold enforcement | P1 | 1w | COV-130 | Accepted |
+| `WP-COV-04` | Function and function-call coverage | P3 | 2w | COV-030 COV-040 | Accepted |
+| `WP-COV-05` | MC/DC measurement and form declaration | P3 | 6w | COV-050 COV-060 COV-070 | Accepted |
+| `WP-COV-06` | Uninstrumentable expression detection | P3 | 3w | COV-080 | Accepted |
+| `WP-COV-07` | Bare-metal coverage retrieval | P3 | 5w | COV-100 | Accepted |
+| `WP-COV-08` | Unit-under-test versus harness coverage separation | P3 | 2w | COV-160 | Accepted |
+| `WP-COV-09` | Coverage-by-analysis justification with digest binding | P4 | 4w | COV-140 COV-150 | Accepted |
+| `WP-COV-10` | Unique-cause MC/DC support or documented gap | P4 | 6w | COV-090 | Accepted |
+| `WP-COV-11` | Control coupling and data coupling analysis | P4 | 6w | COV-170 | Accepted |
 
 ### CMP-REP — 12 WPs · 41 pw · 18 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-REP-01` | Single intermediate report model | P1 | 4w | REP-090 REP-100 | Planned |
-| `WP-REP-02` | Machine-readable outputs: JUnit and Cobertura/LCOV | P1 | 3w | REP-010 REP-020 | Planned |
-| `WP-REP-03` | HTML report with annotated source | P1 | 4w | REP-030 REP-040 | Planned |
-| `WP-REP-04` | MC/DC condition detail rendering | P3 | 3w | REP-050 | Planned |
-| `WP-REP-05` | Certification verification report and scope statement | P4 | 5w | REP-060 REP-140 | Planned |
-| `WP-REP-06` | Report provenance and format version stability | P4 | 3w | REP-070 REP-130 | Planned |
-| `WP-REP-07` | Paginated PDF archival rendering | P4 | 4w | REP-080 | Planned |
-| `WP-REP-08` | Cross-unit summary and coverage trend | P3 | 4w | REP-110 REP-120 | Planned |
-| `WP-REP-09` | Report generation from archived result data | P4 | 3w | REP-150 | Planned |
-| `WP-REP-10` | Coverage interchange import and export | P4 | 3w | MIG-080 | Planned |
-| `WP-REP-11` | Report format extension point | P3 | 2w | PLG-050 | Planned |
-| `WP-REP-12` | Reconstructable open result export with test-case coordination | P2 | 3w | MIG-060 | Planned |
+| `WP-REP-01` | Single intermediate report model | P1 | 4w | REP-090 REP-100 | Accepted |
+| `WP-REP-02` | Machine-readable outputs: JUnit and Cobertura/LCOV | P1 | 3w | REP-010 REP-020 | Accepted |
+| `WP-REP-03` | HTML report with annotated source | P1 | 4w | REP-030 REP-040 | Accepted |
+| `WP-REP-04` | MC/DC condition detail rendering | P3 | 3w | REP-050 | Accepted |
+| `WP-REP-05` | Certification verification report and scope statement | P4 | 5w | REP-060 REP-140 | Accepted |
+| `WP-REP-06` | Report provenance and format version stability | P4 | 3w | REP-070 REP-130 | Accepted |
+| `WP-REP-07` | Paginated PDF archival rendering | P4 | 4w | REP-080 | Accepted |
+| `WP-REP-08` | Cross-unit summary and coverage trend | P3 | 4w | REP-110 REP-120 | Accepted |
+| `WP-REP-09` | Report generation from archived result data | P4 | 3w | REP-150 | Accepted |
+| `WP-REP-10` | Coverage interchange import and export | P4 | 3w | MIG-080 | Accepted |
+| `WP-REP-11` | Report format extension point | P3 | 2w | PLG-050 | Accepted |
+| `WP-REP-12` | Reconstructable open result export with test-case coordination | P2 | 3w | MIG-060 | Accepted |
 
 ### CMP-TRC — 5 WPs · 18 pw · 10 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-TRC-01` | Requirement association and bidirectional matrix | P4 | 4w | TRC-010 TRC-020 TRC-030 | Planned |
-| `WP-TRC-02` | Unlinked requirement and unlinked test reporting | P4 | 2w | TRC-040 | Planned |
-| `WP-TRC-03` | Requirement import from ReqIF, CSV and plain text | P4 | 4w | TRC-050 TRC-060 | Planned |
-| `WP-TRC-04` | ReqIF export and external traceability tool interop | P4 | 4w | TRC-070 TRC-100 | Planned |
-| `WP-TRC-05` | Source-element linking and requirement change detection | P4 | 4w | TRC-080 TRC-090 | Planned |
+| `WP-TRC-01` | Requirement association and bidirectional matrix | P4 | 4w | TRC-010 TRC-020 TRC-030 | Accepted |
+| `WP-TRC-02` | Unlinked requirement and unlinked test reporting | P4 | 2w | TRC-040 | Accepted |
+| `WP-TRC-03` | Requirement import from ReqIF, CSV and plain text | P4 | 4w | TRC-050 TRC-060 | Accepted |
+| `WP-TRC-04` | ReqIF export and external traceability tool interop | P4 | 4w | TRC-070 TRC-100 | Deferred |
+| `WP-TRC-05` | Source-element linking and requirement change detection | P4 | 4w | TRC-080 TRC-090 | Accepted |
 
 ### CMP-CBT — 4 WPs · 13 pw · 7 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-CBT-01` | Suite re-execution without regeneration | P2 | 2w | CBT-010 | Planned |
-| `WP-CBT-02` | Change impact analysis and subset execution | P3 | 5w | CBT-020 CBT-030 CBT-040 | Planned |
-| `WP-CBT-03` | Run comparison and coverage delta | P3 | 3w | CBT-050 CBT-060 | Planned |
-| `WP-CBT-04` | Test suite minimization | P3 | 3w | CBT-080 | Planned |
+| `WP-CBT-01` | Suite re-execution without regeneration | P2 | 2w | CBT-010 | Accepted |
+| `WP-CBT-02` | Change impact analysis and subset execution | P3 | 5w | CBT-020 CBT-030 CBT-040 | Accepted |
+| `WP-CBT-03` | Run comparison and coverage delta | P3 | 3w | CBT-050 CBT-060 | Accepted |
+| `WP-CBT-04` | Test suite minimization | P3 | 3w | CBT-080 | Accepted |
 
 ### Review-derived requirements
 
@@ -285,44 +286,44 @@
 ### CMP-API — 3 WPs · 9 pw · 5 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-API-01` | Engine API protocol, operation catalogue and versioning | P1 | 4w | UIX-010 UIX-020 PLG-060 | Planned |
-| `WP-API-02` | Local-only transport with no network listener | P2 | 2w | UIX-050 | Planned |
-| `WP-API-03` | CLI and GUI round-trip equivalence | P2 | 3w | UIX-330 | Planned |
+| `WP-API-01` | Engine API protocol, operation catalogue and versioning | P1 | 4w | UIX-010 UIX-020 PLG-060 | Accepted |
+| `WP-API-02` | Local-only transport with no network listener | P2 | 2w | UIX-050 | Accepted |
+| `WP-API-03` | CLI and GUI round-trip equivalence | P2 | 3w | UIX-330 | Deferred |
 
 ### CMP-CLI — 5 WPs · 12 pw · 7 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-CLI-01` | Non-interactive CLI generated from the operation catalogue | P1 | 3w | CIC-010 CIC-020 | Planned |
-| `WP-CLI-02` | Stable documented exit codes | P1 | 1w | CIC-030 | Planned |
-| `WP-CLI-03` | Container execution | P1 | 2w | CIC-040 | Planned |
-| `WP-CLI-04` | Reference CI pipelines and artifact caching | P2 | 3w | CIC-050 CIC-070 | Planned |
-| `WP-CLI-05` | CI sharding and report merge | P3 | 3w | CIC-060 | Planned |
+| `WP-CLI-01` | Non-interactive CLI generated from the operation catalogue | P1 | 3w | CIC-010 CIC-020 | Accepted |
+| `WP-CLI-02` | Stable documented exit codes | P1 | 1w | CIC-030 | Accepted |
+| `WP-CLI-03` | Container execution | P1 | 2w | CIC-040 | Deferred |
+| `WP-CLI-04` | Reference CI pipelines and artifact caching | P2 | 3w | CIC-050 CIC-070 | Deferred |
+| `WP-CLI-05` | CI sharding and report merge | P3 | 3w | CIC-060 | Accepted |
 
 ### CMP-GUI — 22 WPs · 85 pw · 33 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-GUI-01` | Application shell, installability and platform support | P2 | 6w | UIX-030 UIX-040 UIX-340 UIX-350 | Planned |
-| `WP-GUI-02` | Project and environment management workflow | P2 | 5w | UIX-060 UIX-070 UIX-100 | Planned |
-| `WP-GUI-03` | Integration scope creation and dependency preview | P2 | 3w | UIX-080 | Planned |
-| `WP-GUI-04` | Build progress and navigable compiler diagnostics | P2 | 3w | UIX-090 | Planned |
-| `WP-GUI-05` | Navigation tree, status aggregation, filter and search | P2 | 5w | UIX-110 UIX-120 UIX-130 UIX-140 | Planned |
-| `WP-GUI-06` | Execution control and per-test result presentation | P2 | 4w | UIX-210 UIX-220 | Planned |
-| `WP-GUI-07` | Console pane reproducing engine commands | P2 | 2w | UIX-240 | Planned |
-| `WP-GUI-08` | Coverage summary, annotation and basic HTML report launch | P2 | 4w | UIX-250 UIX-280 | Planned |
-| `WP-GUI-09` | Actionable error messaging | P2 | 2w | UIX-360 | Planned |
-| `WP-GUI-10` | Tabular data-driven test case editor | P2 | 5w | UIX-150 | Planned |
-| `WP-GUI-11` | Nested type-aware value editor | P2 | 8w | UIX-160 UIX-170 | Planned |
-| `WP-GUI-12` | Stub configuration view | P3 | 4w | UIX-180 | Planned |
-| `WP-GUI-13` | Ranged and boundary input authoring | P3 | 3w | UIX-190 | Planned |
-| `WP-GUI-14` | C source test editor with syntax highlighting | P3 | 3w | UIX-200 | Planned |
-| `WP-GUI-15` | Debugger launch from the application | P3 | 4w | UIX-230 | Planned |
-| `WP-GUI-16` | MC/DC per-condition detail view | P3 | 3w | UIX-260 | Planned |
-| `WP-GUI-17` | Graphical control flow view with coverage overlay | P3 | 5w | UIX-270 | Planned |
-| `WP-GUI-18` | Non-blocking interface during long operations | P3 | 4w | UIX-370 | Planned |
-| `WP-GUI-19` | Coverage-by-analysis justification capture | P4 | 3w | UIX-290 | Planned |
-| `WP-GUI-20` | In-application report generation and viewing | P4 | 3w | UIX-300 | Planned |
-| `WP-GUI-21` | Traceability matrix view with navigation | P4 | 3w | UIX-310 | Planned |
-| `WP-GUI-22` | Keyboard-driven workflow | P4 | 3w | UIX-380 | Planned |
+| `WP-GUI-01` | Application shell, installability and platform support | P2 | 6w | UIX-030 UIX-040 UIX-340 UIX-350 | Deferred |
+| `WP-GUI-02` | Project and environment management workflow | P2 | 5w | UIX-060 UIX-070 UIX-100 | Deferred |
+| `WP-GUI-03` | Integration scope creation and dependency preview | P2 | 3w | UIX-080 | Deferred |
+| `WP-GUI-04` | Build progress and navigable compiler diagnostics | P2 | 3w | UIX-090 | Deferred |
+| `WP-GUI-05` | Navigation tree, status aggregation, filter and search | P2 | 5w | UIX-110 UIX-120 UIX-130 UIX-140 | Deferred |
+| `WP-GUI-06` | Execution control and per-test result presentation | P2 | 4w | UIX-210 UIX-220 | Deferred |
+| `WP-GUI-07` | Console pane reproducing engine commands | P2 | 2w | UIX-240 | Deferred |
+| `WP-GUI-08` | Coverage summary, annotation and basic HTML report launch | P2 | 4w | UIX-250 UIX-280 | Deferred |
+| `WP-GUI-09` | Actionable error messaging | P2 | 2w | UIX-360 | Deferred |
+| `WP-GUI-10` | Tabular data-driven test case editor | P2 | 5w | UIX-150 | Deferred |
+| `WP-GUI-11` | Nested type-aware value editor | P2 | 8w | UIX-160 UIX-170 | Deferred |
+| `WP-GUI-12` | Stub configuration view | P3 | 4w | UIX-180 | Deferred |
+| `WP-GUI-13` | Ranged and boundary input authoring | P3 | 3w | UIX-190 | Deferred |
+| `WP-GUI-14` | C source test editor with syntax highlighting | P3 | 3w | UIX-200 | Deferred |
+| `WP-GUI-15` | Debugger launch from the application | P3 | 4w | UIX-230 | Deferred |
+| `WP-GUI-16` | MC/DC per-condition detail view | P3 | 3w | UIX-260 | Deferred |
+| `WP-GUI-17` | Graphical control flow view with coverage overlay | P3 | 5w | UIX-270 | Deferred |
+| `WP-GUI-18` | Non-blocking interface during long operations | P3 | 4w | UIX-370 | Deferred |
+| `WP-GUI-19` | Coverage-by-analysis justification capture | P4 | 3w | UIX-290 | Deferred |
+| `WP-GUI-20` | In-application report generation and viewing | P4 | 3w | UIX-300 | Deferred |
+| `WP-GUI-21` | Traceability matrix view with navigation | P4 | 3w | UIX-310 | Deferred |
+| `WP-GUI-22` | Keyboard-driven workflow | P4 | 3w | UIX-380 | Deferred |
 
 ### Review-derived requirements
 
@@ -337,78 +338,78 @@
 ### CMP-AIF — 16 WPs · 51 pw · 26 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-AIF-01` | Provider abstraction and local model runtime | P3 | 5w | AIF-020 AIF-050 | Planned |
-| `WP-AIF-02` | Optionality, separability and default-off | P3 | 2w | AIF-010 | Planned |
-| `WP-AIF-03` | Data egress control and pre-use disclosure | P3 | 3w | AIF-030 AIF-040 | Planned |
-| `WP-AIF-04` | Generated artifact validation and rejection recording | P3 | 4w | AIF-070 AIF-210 | Planned |
-| `WP-AIF-05` | Append-only AI provenance, replay constraints and review state | P3 | 5w | AIF-080 AIF-090 AIF-160 AIF-180 AIF-190 | Planned |
-| `WP-AIF-06` | Time and token bounds on AI operations | P3 | 2w | AIF-150 | Planned |
-| `WP-AIF-07` | Local model integrity and hardware requirements | P3 | 3w | AIF-170 AIF-200 | Planned |
-| `WP-AIF-08` | AI-assisted test case generation | P3 | 4w | AIF-060 | Planned |
-| `WP-AIF-09` | AI-assisted stub body generation | P3 | 3w | AIF-110 | Planned |
-| `WP-AIF-10` | AI-assisted test failure explanation | P3 | 3w | AIF-120 | Planned |
-| `WP-AIF-11` | AI-assisted naming and documentation | P3 | 2w | AIF-140 | Planned |
-| `WP-AIF-12` | Certification evidence review and exclusion mode | P4 | 2w | AIF-100 | Planned |
-| `WP-AIF-13` | AI-proposed requirement-to-test links | P4 | 3w | AIF-130 | Planned |
-| `WP-AIF-14` | Typed decision evaluation, validation and provider role separation | P3 | 4w | AIF-220 AIF-230 | Planned |
-| `WP-AIF-15` | Local/enterprise substitution and all-role extension conformance | P3 | 4w | AIF-250 AIF-260 | Planned |
-| `WP-AIF-16` | Configurable remote structured-decision default profile | P4 | 2w | AIF-240 | Planned |
+| `WP-AIF-01` | Provider abstraction and local model runtime | P3 | 5w | AIF-020 AIF-050 | Deferred |
+| `WP-AIF-02` | Optionality, separability and default-off | P3 | 2w | AIF-010 | Deferred |
+| `WP-AIF-03` | Data egress control and pre-use disclosure | P3 | 3w | AIF-030 AIF-040 | Deferred |
+| `WP-AIF-04` | Generated artifact validation and rejection recording | P3 | 4w | AIF-070 AIF-210 | Deferred |
+| `WP-AIF-05` | Append-only AI provenance, replay constraints and review state | P3 | 5w | AIF-080 AIF-090 AIF-160 AIF-180 AIF-190 | Deferred |
+| `WP-AIF-06` | Time and token bounds on AI operations | P3 | 2w | AIF-150 | Deferred |
+| `WP-AIF-07` | Local model integrity and hardware requirements | P3 | 3w | AIF-170 AIF-200 | Deferred |
+| `WP-AIF-08` | AI-assisted test case generation | P3 | 4w | AIF-060 | Deferred |
+| `WP-AIF-09` | AI-assisted stub body generation | P3 | 3w | AIF-110 | Deferred |
+| `WP-AIF-10` | AI-assisted test failure explanation | P3 | 3w | AIF-120 | Deferred |
+| `WP-AIF-11` | AI-assisted naming and documentation | P3 | 2w | AIF-140 | Deferred |
+| `WP-AIF-12` | Certification evidence review and exclusion mode | P4 | 2w | AIF-100 | Deferred |
+| `WP-AIF-13` | AI-proposed requirement-to-test links | P4 | 3w | AIF-130 | Deferred |
+| `WP-AIF-14` | Typed decision evaluation, validation and provider role separation | P3 | 4w | AIF-220 AIF-230 | Deferred |
+| `WP-AIF-15` | Local/enterprise substitution and all-role extension conformance | P3 | 4w | AIF-250 AIF-260 | Deferred |
+| `WP-AIF-16` | Configurable remote structured-decision default profile | P4 | 2w | AIF-240 | Deferred |
 
 ### CMP-MIG — 7 WPs · 26 pw · 9 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-MIG-01` | Execution of existing Unity and cmocka suites | P2 | 4w | MIG-010 | Planned |
-| `WP-MIG-02` | Ceedling project import | P2 | 4w | MIG-020 | Planned |
-| `WP-MIG-03` | Interchange format documentation | P2 | 2w | MIG-100 | Planned |
-| `WP-MIG-04` | Commercial tool and CSV test data import | P3 | 6w | MIG-030 MIG-050 | Planned |
-| `WP-MIG-05` | Import fidelity reporting | P3 | 3w | MIG-040 MIG-110 | Planned |
-| `WP-MIG-06` | Coexistence with another tool on one project | P3 | 3w | MIG-070 | Planned |
-| `WP-MIG-07` | Migration assessment mode | P4 | 4w | MIG-090 | Planned |
+| `WP-MIG-01` | Execution of existing Unity and cmocka suites | P2 | 4w | MIG-010 | Accepted |
+| `WP-MIG-02` | Ceedling project import | P2 | 4w | MIG-020 | Accepted |
+| `WP-MIG-03` | Interchange format documentation | P2 | 2w | MIG-100 | Accepted |
+| `WP-MIG-04` | Commercial tool and CSV test data import | P3 | 6w | MIG-030 MIG-050 | Deferred |
+| `WP-MIG-05` | Import fidelity reporting | P3 | 3w | MIG-040 MIG-110 | Accepted |
+| `WP-MIG-06` | Coexistence with another tool on one project | P3 | 3w | MIG-070 | Accepted |
+| `WP-MIG-07` | Migration assessment mode | P4 | 4w | MIG-090 | Accepted |
 
 ### CMP-PKG — 9 WPs · 25 pw · 18 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-PKG-01` | Offline, non-admin, runtime-free installation | P2 | 6w | INS-010 INS-020 INS-030 | Planned |
-| `WP-PKG-02` | Self-contained archivable release identity | P2 | 3w | INS-040 QUA-050 | Planned |
-| `WP-PKG-03` | Side-by-side versions and confirmed upgrade | P2 | 4w | INS-050 INS-060 | Planned |
-| `WP-PKG-04` | Documented uninstallation | P2 | 1w | INS-070 | Planned |
-| `WP-PKG-05` | Versioned CI container image | P2 | 2w | INS-090 | Planned |
-| `WP-PKG-06` | Shared read-only multi-user installation | P3 | 3w | INS-100 | Planned |
-| `WP-PKG-07` | License policy, process isolation and automated enforcement | P1 | 3w | LIC-010 LIC-020 LIC-030 LIC-040 LIC-050 LIC-060 | Planned |
-| `WP-PKG-08` | Separable restrictively-licensed optional components | P3 | 2w | LIC-070 | Planned |
-| `WP-PKG-09` | Installation without administrative privileges | P2 | 1w | NFR-110 | Planned |
+| `WP-PKG-01` | Offline, non-admin, runtime-free installation | P2 | 6w | INS-010 INS-020 INS-030 | Deferred |
+| `WP-PKG-02` | Self-contained archivable release identity | P2 | 3w | INS-040 QUA-050 | Deferred |
+| `WP-PKG-03` | Side-by-side versions and confirmed upgrade | P2 | 4w | INS-050 INS-060 | Deferred |
+| `WP-PKG-04` | Documented uninstallation | P2 | 1w | INS-070 | Deferred |
+| `WP-PKG-05` | Versioned CI container image | P2 | 2w | INS-090 | Deferred |
+| `WP-PKG-06` | Shared read-only multi-user installation | P3 | 3w | INS-100 | Deferred |
+| `WP-PKG-07` | License policy, process isolation and automated enforcement | P1 | 3w | LIC-010 LIC-020 LIC-030 LIC-040 LIC-050 LIC-060 | Deferred |
+| `WP-PKG-08` | Separable restrictively-licensed optional components | P3 | 2w | LIC-070 | Deferred |
+| `WP-PKG-09` | Installation without administrative privileges | P2 | 1w | NFR-110 | Deferred |
 
 ### CMP-PLG — 4 WPs · 12 pw · 5 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-PLG-01` | Extension point definition and versioning | P1 | 3w | PLG-010 | Planned |
-| `WP-PLG-02` | Extension discovery and load failure isolation | P3 | 3w | PLG-070 PLG-080 | Planned |
-| `WP-PLG-03` | Built-ins implemented through public extension points | P3 | 3w | PLG-090 | Planned |
-| `WP-PLG-04` | AI provider extension protocol, registration and capability negotiation | P2 | 3w | PLG-100 | Planned |
+| `WP-PLG-01` | Extension point definition and versioning | P1 | 3w | PLG-010 | Accepted |
+| `WP-PLG-02` | Extension discovery and load failure isolation | P3 | 3w | PLG-070 PLG-080 | Accepted |
+| `WP-PLG-03` | Built-ins implemented through public extension points | P3 | 3w | PLG-090 | Accepted |
+| `WP-PLG-04` | AI provider extension protocol, registration and capability negotiation | P2 | 3w | PLG-100 | Accepted |
 
 ### CMP-QUA — 8 WPs · 26 pw · 8 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-QUA-01` | Tool classification analysis and confidence level | P4 | 3w | QUA-010 | Planned |
-| `WP-QUA-02` | Tool operational requirements specification | P2 | 4w | QUA-020 | Planned |
-| `WP-QUA-03` | User-executable validation suite | P2 | 6w | QUA-030 | Planned |
-| `WP-QUA-04` | Known error list maintained per release | P2 | 2w | QUA-040 | Planned |
-| `WP-QUA-05` | Development process and change control documentation | P4 | 3w | QUA-070 | Planned |
-| `WP-QUA-06` | Standards objective mapping | P4 | 4w | QUA-080 | Planned |
-| `WP-QUA-07` | Explicit statement of what is and is not qualified | P2 | 1w | QUA-090 | Planned |
-| `WP-QUA-08` | Templates for user tool qualification artifacts | P4 | 3w | QUA-100 | Planned |
+| `WP-QUA-01` | Tool classification analysis and confidence level | P4 | 3w | QUA-010 | Deferred |
+| `WP-QUA-02` | Tool operational requirements specification | P2 | 4w | QUA-020 | Deferred |
+| `WP-QUA-03` | User-executable validation suite | P2 | 6w | QUA-030 | Accepted |
+| `WP-QUA-04` | Known error list maintained per release | P2 | 2w | QUA-040 | Accepted |
+| `WP-QUA-05` | Development process and change control documentation | P4 | 3w | QUA-070 | Accepted |
+| `WP-QUA-06` | Standards objective mapping | P4 | 4w | QUA-080 | Deferred |
+| `WP-QUA-07` | Explicit statement of what is and is not qualified | P2 | 1w | QUA-090 | Deferred |
+| `WP-QUA-08` | Templates for user tool qualification artifacts | P4 | 3w | QUA-100 | Deferred |
 
 ### CMP-SEC — 9 WPs · 24 pw · 12 requirements allocated
 | WP | Capability delivered | Phase | Effort | Requirements | Status |
 |---|---|:--:|--:|---|---|
-| `WP-SEC-01` | Release signing and Software Bill of Materials | P2 | 3w | SEC-010 SEC-020 | Planned |
-| `WP-SEC-02` | Reproducible build and pinned dependency integrity | P2 | 4w | SEC-030 SEC-040 | Planned |
-| `WP-SEC-03` | Untrusted-project warning and configuration-is-data | P2 | 3w | SEC-050 SEC-070 | Planned |
-| `WP-SEC-04` | Log and diagnostic content control | P2 | 2w | SEC-120 | Planned |
-| `WP-SEC-05` | Security disclosure process and supported-version policy | P2 | 1w | SEC-080 | Planned |
-| `WP-SEC-06` | Restricted execution context for harnesses | P3 | 4w | SEC-060 | Planned |
-| `WP-SEC-07` | Target-supplied data treated as untrusted | P3 | 2w | SEC-090 | Planned |
-| `WP-SEC-08` | Credential storage via platform secure storage | P3 | 3w | SEC-110 | Planned |
+| `WP-SEC-01` | Release signing and Software Bill of Materials | P2 | 3w | SEC-010 SEC-020 | Accepted |
+| `WP-SEC-02` | Reproducible build and pinned dependency integrity | P2 | 4w | SEC-030 SEC-040 | Accepted |
+| `WP-SEC-03` | Untrusted-project warning and configuration-is-data | P2 | 3w | SEC-050 SEC-070 | Accepted |
+| `WP-SEC-04` | Log and diagnostic content control | P2 | 2w | SEC-120 | Accepted |
+| `WP-SEC-05` | Security disclosure process and supported-version policy | P2 | 1w | SEC-080 | Accepted |
+| `WP-SEC-06` | Restricted execution context for harnesses | P3 | 4w | SEC-060 | Accepted |
+| `WP-SEC-07` | Target-supplied data treated as untrusted | P3 | 2w | SEC-090 | Accepted |
+| `WP-SEC-08` | Credential storage via platform secure storage | P3 | 3w | SEC-110 | Deferred |
 | `WP-SEC-09` | Dependency vulnerability scanning in CI | P3 | 2w | SEC-100 | Planned |
 
 ### Review-derived requirements
