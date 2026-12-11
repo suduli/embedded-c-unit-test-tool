@@ -179,6 +179,7 @@ _DEFAULT_MESSAGES = {
     'cli.commands.coverage_must_be_a_json': '--coverage must be a JSON object of test id -> list of constructs',
     'cli.commands.diff_must_be_a_json': '--diff must be a JSON list of {{path, old_digest, new_digest, ranges}}',
     'cli.commands.ectt_error_no_executor_for': 'ectt: error: no executor for operation: {operation}',
+    'cli.commands.extent_invalid': '--extents: the lines of {name} in {path} are [{first}, {last}]; a range must be 1-based and not empty',
     'cli.commands.extents_must_be_a_json': '--extents must be a JSON object of path -> {{function: [first, last]}}',
     'cli.commands.input_is_not_valid_json': 'input is not valid JSON: {exc}',
     'cli.compose.candidate_was_never_built_through': "candidate '{candidate_id}' was never built through the port",
