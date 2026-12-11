@@ -251,6 +251,8 @@ the foundation and the certification-critical packages:
 | `WP-COV-06` | The probed effective condition maximum and limit-option availability are recorded per pinned backend as run evidence, and a decision exceeding the recorded maximum is unmeasured with that limit in its reason |
 | `WP-COV-02` | A profile flushed by a run that then crashes is retained but excluded from the aggregate until explicitly admitted per run; the aggregate figure never includes quarantined data, and per-run provenance still shows it |
 | `WP-COV-09` | Editing a source line under an accepted justification invalidates that justification, and the next report shows the construct as uncovered rather than justified |
+| `WP-EXH-01` | A run attempt is recorded before the build starts; a run passes only if every allocated test has a finalized pass record; a test changed since the build is not run |
+| `WP-CBT-01` | Re-running a built suite regenerates and rebuilds nothing; a test changed since the build is reported, not run |
 | `WP-EXH-02` | A test case that segfaults, one that hangs past the timeout, and one that calls `abort()` are each reported as a failure with the remaining cases still executed |
 | `WP-EXT-04` | A host-executed result carries a versioned host profile naming the target→host derivation and its known ABI differences, with unmeasured differences shown as unknown; host success is never displayed as target behavior |
 | `WP-REP-01` | Two different renderers over one persisted report model cannot disagree on any test's status or any coverage figure; re-running the renderer produces byte-identical output excluding timestamps |
