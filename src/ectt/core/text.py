@@ -114,6 +114,11 @@ _DEFAULT_MESSAGES = {
     ),
     # Command-line surface (ectt.cli and the operation catalogue).
     'cli.op.compiler-check.summary': 'report the host compilers found and their versions',
+    'cli.arg.analyze.compdb': 'compile_commands.json to read',
+    'cli.arg.analyze.root': 'project root; every source must be inside it',
+    'cli.arg.analyze.output': 'directory outside the project to write analysis.json into',
+    'cli.arg.analyze.system_headers_from': 'compiler to ask for its system header folders (it is run)',
+    'cli.op.analyze.summary': 'analyse the C sources of a compilation database',
     'cli.op.version.summary': 'report tool, build and dependency versions',
     'cli.arg.archive_export.coverage': 'JSON file: list of {{unit, covered, total}}',
     'cli.arg.archive_export.out': 'archive record file to write',

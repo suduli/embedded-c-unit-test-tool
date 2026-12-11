@@ -1,0 +1,58 @@
+"""``analyze``: a compilation database in, an analysis model out.
+
+Satisfies: TOOL-PAR-100, TOOL-PAR-130.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import TextIO
+
+from ectt.ana.driver import analyze_database
+from ectt.ana.persist import assemble_analysis_model, write_analysis_model
+from ectt.ana.sysincludes import probe_system_include_dirs
+from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TOOL_ERROR
+from ectt.core.determinism import SystemClock, canonical_json
+from ectt.core.fs import OutputRoot
+from ectt.ing.compdb_adapter import load_compdb
+
+__all__ = [
+    "HANDLERS",
+    "run_analyze_command",
+]
+
+_ANALYSIS_NAME = "analysis.json"
+
+
+def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
+    """Analyse every C entry and write the model; fail when any unit failed."""
+    root = Path(args.root).resolve()
+    database = load_compdb(args.compdb, project_root=root)
+    output = OutputRoot(args.output, source_roots=[root])
+    includes = probe_system_include_dirs(args.system_headers_from) if args.system_headers_from else ()
+    run = analyze_database(database, root, system_include_dirs=includes)
+    model = assemble_analysis_model(run.units, clock=SystemClock(), source_root=root)
+    written = write_analysis_model(output, _ANALYSIS_NAME, model)
+    failed = [
+        {"path": unit.path, "reason": unit.failure.reason if unit.failure else "unit_analysis_failed"}
+        for unit in model.units
+        if unit.status == "failed"
+    ]
+    stdout.write(
+        canonical_json(
+            {
+                "analysis": str(written),
+                "analysed": [unit.path for unit in model.units if unit.status != "failed"],
+                "failed": failed,
+                "skipped": [{"path": path, "reason": reason} for path, reason in run.skipped],
+            }
+        )
+    )
+    # Partial results are written, but a failed unit never exits 0 (TOOL-NFR-090).
+    return EXIT_TOOL_ERROR if failed or not model.units else EXIT_SUCCESS
+
+
+HANDLERS = {
+    "analyze": run_analyze_command,
+}

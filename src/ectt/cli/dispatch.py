@@ -85,6 +85,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
     free of engine imports.
     """
     from ectt.cli import (
+        analyze_command,
         archive_commands,
         commands,
         compiler_check_command,
@@ -96,6 +97,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
 
     handlers: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
         **commands.HANDLERS,
+        **analyze_command.HANDLERS,
         **version_command.HANDLERS,
         **compiler_check_command.HANDLERS,
         **archive_commands.HANDLERS,

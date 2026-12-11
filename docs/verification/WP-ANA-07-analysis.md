@@ -31,3 +31,14 @@ The multi-file run driver remains out of scope by instruction. `tests/ana` → 1
 0 skipped; full gate block green. TOOL-PAR-130 evidence was already complete; TOOL-PAR-140 is
 now **implemented** — remaining for full WP-ANA-07 scope: the multi-file analysis driver
 (owner decision on run-driver shape, see SECOND_PASS).
+
+## Update 2026-12-11 — multi-file run driver (`ectt analyze`)
+
+Supersedes "No multi-file run driver" above. `ectt.ana.driver.analyze_database` and the
+`analyze` command loop over a compilation database, turn a per-unit failure into a failed unit
+and write the model; the command exits 1 when any unit failed
+(`tests/cli/test_analyze_command.py`). Limits: errors outside `PER_UNIT_FAILURES` (a type
+conflict between units, an unsupported dialect, a source outside the root) stop the run; a file
+listed twice is analysed with its first entry only; compiler flags libclang does not accept
+(some cross-target options) make that unit fail.
+
