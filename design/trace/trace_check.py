@@ -671,6 +671,7 @@ def build_components_page(index: dict, model: dict, diagrams: Path) -> str:
     out = [
         "<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta name="description" content="Component index: design documentation for the Embedded C Unit Test Tool.">',
         "<title>Component index &mdash; Embedded C Unit Test Tool</title>",
         '<link rel="stylesheet" href="assets/docs.css">',
         "</head>", "<body>", '<div class="wrap">',
@@ -872,6 +873,7 @@ def build_index_page(index: dict, model: dict, diagrams: Path) -> str:
     out = [
         "<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta name="description" content="Design documentation: design documentation for the Embedded C Unit Test Tool.">',
         "<title>Design documentation &mdash; Embedded C Unit Test Tool</title>",
         '<link rel="stylesheet" href="assets/docs.css">',
         "</head>", "<body>", '<div class="wrap">',
