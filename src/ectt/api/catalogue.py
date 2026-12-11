@@ -56,7 +56,8 @@ class Argument:
 
     The catalogue carries the argument as data, so the generated parser and
     the operation's own parser cannot drift: both read this spec. ``kind`` is
-    the value type (``"str"``, ``"int"``, ``"float"``); ``required`` marks an
+    the value type (``"str"``, ``"int"``, ``"float"``, or ``"flag"`` for an option
+    that takes no value); ``required`` marks an
     argument the operation cannot run without; ``default`` is the value the
     argument takes when it is not given (``None`` for the usual case).
     """
@@ -72,7 +73,7 @@ class Argument:
             raise ApiError(
                 f"argument name must start with '--': {self.name!r}", reason="invalid_argument"
             )
-        if self.kind not in ("str", "int", "float"):
+        if self.kind not in ("str", "int", "float", "flag"):
             raise ApiError(
                 f"argument '{self.name}' has an unknown kind: {self.kind!r}",
                 reason="invalid_argument",
@@ -203,6 +204,7 @@ _GENERATE_HARNESS_ARGUMENTS = (
     ),
     Argument("--headers", help=text_for("cli.arg.generate_harness.headers")),
     Argument("--test-cases", help=text_for("cli.arg.generate_harness.test_cases")),
+    Argument("--expose-statics", kind="flag", help=text_for("cli.arg.generate_harness.expose_statics")),
 )
 
 

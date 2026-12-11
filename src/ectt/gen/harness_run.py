@@ -149,9 +149,12 @@ def write_harness_and_stubs(
     headers: tuple[str, ...] = (),
     tool_version: str = "0.1.0",
     cases: tuple[DataDrivenTestCase, ...] = (),
+    expose_statics: bool = False,
 ) -> HarnessRunResult:
     """Write ``<stem>/harness.c`` and, when stubs are requested, ``<stem>/stubs.c``.
 
+    ``expose_statics`` makes the harness include the unit source, so tests can call
+    the unit's file-static functions; the unit must then not be compiled again.
     ``cases`` are rendered into the harness. When any of them sets stub
     behaviour the stubs are the programmable ones and ``<stem>/ectt_stubs.h``
     is written beside them.
@@ -173,7 +176,9 @@ def write_harness_and_stubs(
     harness_rel = f"{directory}/{HARNESS_FILE}"
     stubs_rel = f"{directory}/{STUBS_FILE}"
 
-    harness = HarnessGenerator(model, uut_path=unit_path, tool_version=tool_version).generate()
+    harness = HarnessGenerator(
+        model, uut_path=unit_path, tool_version=tool_version, expose_statics=expose_statics
+    ).generate()
     ordered_stubs = tuple(sorted(stubs, key=lambda s: s.name))
     programmable = any(case.stubs for case in cases)
     if cases:
@@ -190,6 +195,7 @@ def write_harness_and_stubs(
             ),
             stub_signatures={s.name: s for s in ordered_stubs} if programmable else None,
             stub_types=model.types,
+            expose_statics=expose_statics,
         ).generate()
 
     def plain_stubs() -> str:

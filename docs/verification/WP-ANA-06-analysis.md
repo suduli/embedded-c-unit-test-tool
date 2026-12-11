@@ -49,3 +49,11 @@ Closed the decision-free remainder left by chat 2: PAR-090 macro resolution impl
 libclang fixtures (deterministic; the detailed preprocessing record is an explicit parse
 option the resolver documents). PAR-080 was not touched (ADR-sensitive, WP-GEN-03). Full gate
 block green: pytest 1044 passed / 5 skipped, ruff, mypy, plan_check, trace_check all clean.
+
+## Update 2026-12-11 (command option)
+
+`generate-harness --expose-statics` makes the harness include the unit source and record each static
+function; `build-run` then skips compiling the unit. `tests/cli/test_expose_statics.py` runs the real
+commands and GCC: a test calls a `static` function and passes, a wrong expectation fails, and without the
+option the same test does not build. TOOL-PAR-080 is met from the command line. Not verified: a unit
+whose own names clash with the harness's.

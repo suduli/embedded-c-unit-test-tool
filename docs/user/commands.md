@@ -61,6 +61,11 @@ Write a unit's harness and external stubs into an output root.
 | `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
 | `--test-cases` | no | a `.tests` file whose cases are written into the harness |
+| `--expose-statics` | no | include the unit's `.c` file in the harness so tests can call its `static` functions and reach its file-static variables; the file records each static function in a `ectt:exposes-static` comment |
+
+With `--expose-statics`, `build-run` sees that the harness already includes the unit and does not compile the
+unit again; the unit's own definitions can then clash with names in the harness (`ectt_...`), and changing
+the option on an existing harness is refused as an edit outside the user regions: use a new output folder.
 
 With `--test-cases`, each case becomes generated C in `harness.c`. A case can
 set:
