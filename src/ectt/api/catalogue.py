@@ -202,6 +202,7 @@ _GENERATE_HARNESS_ARGUMENTS = (
         help=text_for("cli.arg.generate_harness.stubs"),
     ),
     Argument("--headers", help=text_for("cli.arg.generate_harness.headers")),
+    Argument("--test-cases", help=text_for("cli.arg.generate_harness.test_cases")),
 )
 
 
@@ -211,6 +212,7 @@ _BUILD_RUN_ARGUMENTS = (
     Argument("--harness", required=True, help=text_for("cli.arg.build_run.harness")),
     Argument("--output", required=True, help=text_for("cli.arg.build_run.output")),
     Argument("--sources", help=text_for("cli.arg.build_run.sources")),
+    Argument("--test-cases", help=text_for("cli.arg.build_run.test_cases")),
     Argument("--cflags", help=text_for("cli.arg.build_run.cflags")),
     Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
 )

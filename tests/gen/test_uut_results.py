@@ -42,7 +42,7 @@ def test_a_bool_result_compares_as_long_and_prints_signed() -> None:
     """verifies: TOOL-HAR-010 - ``_Bool`` results compare 0/1 and print with %ld."""
     lines = render_uut_call_lines(UutCall("uut_f", (), "1"), _sig("_Bool"), case_id="uut.bool")
     assert lines == (
-        "_Bool ectt_uut_result = uut_f(void);",
+        "_Bool ectt_uut_result = uut_f();",
         "{",
         "    long ectt_actual_value = (long)ectt_uut_result;",
         "    if (!(ectt_actual_value == (long)(1))) {",
@@ -59,7 +59,7 @@ def test_an_enum_result_compares_as_long_and_prints_signed() -> None:
     lines = render_uut_call_lines(
         UutCall("uut_f", (), "-2"), _sig("enum level"), case_id="uut.enum"
     )
-    assert lines[0] == "enum level ectt_uut_result = uut_f(void);"
+    assert lines[0] == "enum level ectt_uut_result = uut_f();"
     assert "    if (!(ectt_actual_value == (long)(-2))) {" in lines
     assert '"%ld"' in lines[5]
 
@@ -69,7 +69,7 @@ def test_a_float_result_is_compared_within_its_tolerance() -> None:
     lines = render_uut_call_lines(
         UutCall("uut_f", (), "0.5", tolerance="1e-6"), _sig("double"), case_id="uut.float"
     )
-    assert lines[0] == "double ectt_uut_result = uut_f(void);"
+    assert lines[0] == "double ectt_uut_result = uut_f();"
     assert "    double ectt_delta = (double)ectt_uut_result - (double)(0.5);" in lines
     assert "    if (!(ectt_delta <= (double)(1e-6))) {" in lines
     assert any('"%.17g"' in line for line in lines)
@@ -157,7 +157,7 @@ def test_the_harness_spells_an_enum_return_with_its_keyword() -> None:
     cases = (StubbedCase("uut.level", call=UutCall("uut_level", (), "-1")),)
     harness = HarnessGenerator(_model_with_enum_and_struct(), uut_path="uut.c", cases=cases).generate()
     assert "/* exposes: enum level uut_level(void) */" in harness.source
-    assert "enum level ectt_uut_result = uut_level(void);" in harness.source
+    assert "enum level ectt_uut_result = uut_level();" in harness.source
 
 
 def test_a_backslash_in_the_expected_value_is_refused() -> None:
@@ -173,7 +173,7 @@ def test_the_float_compare_takes_the_absolute_difference() -> None:
         UutCall("uut_f", (), "0.5", tolerance="1e-6"), _sig("double"), case_id="uut.float"
     )
     assert lines == (
-        "double ectt_uut_result = uut_f(void);",
+        "double ectt_uut_result = uut_f();",
         "{",
         "    double ectt_delta = (double)ectt_uut_result - (double)(0.5);",
         "    if (ectt_delta < 0) {",

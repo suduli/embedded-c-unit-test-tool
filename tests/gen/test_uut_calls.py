@@ -62,7 +62,13 @@ def test_a_void_call_takes_no_arguments() -> None:
     """verifies: TOOL-HAR-010"""
     signature = FunctionSignature(name="reset", return_type="unsigned", parameters=())
     lines = render_uut_call_lines(UutCall("reset"), signature)
-    assert lines == ("unsigned ectt_uut_result = reset(void);",)
+    assert lines == ("unsigned ectt_uut_result = reset();",)
+
+
+def test_a_void_function_is_called_without_a_result() -> None:
+    """verifies: TOOL-HAR-010"""
+    signature = FunctionSignature(name="reset", return_type="void", parameters=())
+    assert render_uut_call_lines(UutCall("reset"), signature) == ("reset();",)
 
 
 def test_argument_and_expected_refusals() -> None:

@@ -21,7 +21,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from ectt.bld.hostbuild import HostBuildError, build_host_executable, find_tests
+from ectt.bld.hostbuild import (
+    GeneratedCase,
+    HostBuildError,
+    build_host_executable,
+    find_cases,
+    find_tests,
+)
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
 from ectt.core.fs import OutputRoot
@@ -36,6 +42,8 @@ from ectt.exh.runner import (
     record_build_failure,
     run_isolated,
 )
+from ectt.gen.harness_run import case_section_is_intact
+from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
     "BUILD_RUN_COMMAND",
@@ -66,6 +74,29 @@ def _existing_file(path: Path) -> Path:
     return path
 
 
+def _case_digests(harness: Path, cases: Sequence[GeneratedCase], test_cases: str | None) -> dict[str, str]:
+    """The current digest of every case, refused unless the harness has the same ones."""
+    # A digest may stand for a result only while its generated C is untouched.
+    if cases and not case_section_is_intact(harness.read_text(encoding="utf-8")):
+        raise CliError(
+            text_for("cli.build_run.test_cases_edited", path=harness), reason="test_cases_edited"
+        )
+    if test_cases is None:
+        if cases:
+            raise CliError(
+                text_for("cli.build_run.test_cases_required", path=harness), reason="test_cases_required"
+            )
+        return {}
+    current = {c.case_id: c.content_digest for c in load_test_cases_file(test_cases).cases}
+    built = {c.case_id: c.digest for c in cases}
+    changed = sorted(name for name in current.keys() | built.keys() if current.get(name) != built.get(name))
+    if changed:
+        raise CliError(
+            text_for("cli.build_run.test_cases_changed", names=", ".join(changed)), reason="test_cases_changed"
+        )
+    return current
+
+
 def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: ExecutedRun | None) -> None:
     view: dict[str, object] = {"diagnostics": list(diagnostics), "outcome": outcome}
     if run is not None:
@@ -92,6 +123,9 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A report from an earlier run must never stand for this one.
     output.resolve_path(_RESULTS_NAME).unlink(missing_ok=True)
 
+    cases = find_cases(harness)
+    case_digests = _case_digests(harness, cases, args.test_cases)
+
     try:
         tests = find_tests(harness, cwd=root, cflags=cflags)
     except HostBuildError as exc:
@@ -99,13 +133,21 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             raise
         _report(stdout, "build_failed", exc.diagnostics, None)
         return EXIT_TOOL_ERROR
-    if not tests:
+    if not tests and not cases:
         raise CliError(text_for("cli.build_run.harness_defines_no_tests", path=harness), reason="no_tests")
 
+    both = sorted(case_digests.keys() & set(tests))
+    if both:
+        raise CliError(
+            text_for("cli.build_run.duplicate_test_name", names=", ".join(both)), reason="duplicate_test_name"
+        )
+
+    # A hand-written test binds to the harness text, a case to its own content.
     digest = hashlib.sha256(harness.read_bytes()).hexdigest()
+    digests = {**dict.fromkeys(tests, digest), **{c.case_id: c.digest for c in cases}}
     attempt = allocate_attempt(
         ExecutionMetadata(where="host", toolchain="gcc"),
-        [TestBinding(name, digest) for name in tests],
+        [TestBinding(name, bound) for name, bound in digests.items()],
     )
     diagnostics: tuple[str, ...] = ()
     try:
@@ -116,6 +158,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             build_dir=output.root,
             cwd=root,
             cflags=cflags,
+            cases=cases,
         )
     except HostBuildError as exc:
         diagnostics = exc.diagnostics
@@ -124,7 +167,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         run = run_isolated(
             mark_built(attempt),
             executable,
-            current_digests=dict.fromkeys(tests, digest),
+            current_digests={**digests, **case_digests},
             timeout_seconds=args.timeout,
             cwd=output.root,
         )
