@@ -83,6 +83,14 @@ def _load_json(text: str) -> Any:
 # --- the four commands ------------------------------------------------------------------------
 
 
+def _extent(path: str, name: str, first: object, last: object) -> tuple[int, int]:
+    """A function's line range: 1-based and not empty, or refused by name."""
+    start, end = int(first), int(last)  # type: ignore[call-overload]
+    if start < 1 or end < start:
+        raise ValueError(text_for("cli.commands.extent_invalid", path=path, name=name, first=start, last=end))
+    return start, end
+
+
 def run_impact_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """``cbt-impact``: a source diff through the 1.5 extents to impact results."""
     diff_data = _load_json(args.diff)
@@ -103,7 +111,7 @@ def run_impact_command(args: argparse.Namespace, stdout: TextIO) -> int:
         for entry in diff_data
     ]
     extents_by_path = {
-        str(path): {str(name): (int(first), int(last)) for name, (first, last) in functions.items()}
+        str(path): {str(name): _extent(str(path), str(name), first, last) for name, (first, last) in functions.items()}
         for path, functions in extents_data.items()
     }
     impacts: tuple[DiffImpact, ...] = impacts_of(diffs, extents_by_path)

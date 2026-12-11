@@ -259,3 +259,21 @@ def test_list_commands_contains_the_four_and_the_default(capsys: pytest.CaptureF
     assert catalogue.names() == sorted(catalogue.names())
     parser = build_cbt_parser()
     assert "cbt-impact" in parser.format_help()
+
+
+@pytest.mark.parametrize("extent", ["[5, 1]", "[0, 3]", "[-2, 4]"])
+def test_impact_refuses_a_function_range_that_is_not_one_based_and_non_empty(
+    extent: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """verifies: TOOL-CBT-020 - a bad range is refused by name, not read as a valid one."""
+    diff = json.dumps([{"path": "a.c", "old_digest": "x", "new_digest": "y", "ranges": [[1, 2]]}])
+    code, out, err = _run(["cbt-impact", "--diff", diff, "--extents", '{"a.c": {"f": ' + extent + "}}"], capsys)
+    assert code != 0 and out == ""
+    assert "the lines of f in a.c" in err
+
+
+def test_impact_still_accepts_a_valid_range(capsys: pytest.CaptureFixture[str]) -> None:
+    """verifies: TOOL-CBT-020 - [first, last] with 1 <= first <= last works as before."""
+    diff = json.dumps([{"path": "a.c", "old_digest": "x", "new_digest": "y", "ranges": [[1, 2]]}])
+    code, out, _ = _run(["cbt-impact", "--diff", diff, "--extents", '{"a.c": {"f": [1, 5]}}'], capsys)
+    assert code == 0 and "f" in json.loads(out)["impacts"][0]["functions"]
