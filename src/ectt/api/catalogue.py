@@ -231,6 +231,34 @@ _PROJECT_CHECK_ARGUMENTS = (
 )
 
 
+_PROJECT_CREATE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_create.root")),
+    Argument("--name", help=text_for("cli.arg.project_create.name")),
+    Argument("--source-roots", help=text_for("cli.arg.project_create.source_roots")),
+    Argument("--output-root", help=text_for("cli.arg.project_create.output_root")),
+)
+
+_ENVIRONMENT_ROOT = Argument("--root", required=True, help=text_for("cli.arg.environment.root"))
+_ENVIRONMENT_NAME = Argument("--name", required=True, help=text_for("cli.arg.environment.name"))
+_ENVIRONMENT_DEFINITION = (
+    Argument("--toolchain", required=True, help=text_for("cli.arg.environment.toolchain")),
+    Argument("--target", required=True, help=text_for("cli.arg.environment.target")),
+    Argument("--framework", required=True, help=text_for("cli.arg.environment.framework")),
+    Argument("--coverage", help=text_for("cli.arg.environment.coverage")),
+    Argument("--scope", help=text_for("cli.arg.environment.scope")),
+    Argument("--sources", help=text_for("cli.arg.environment.sources")),
+)
+_ENVIRONMENT_CREATE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME, *_ENVIRONMENT_DEFINITION)
+_ENVIRONMENT_UPDATE_ARGUMENTS = (
+    *_ENVIRONMENT_CREATE_ARGUMENTS,
+    Argument("--discard-comments", kind="flag", help=text_for("cli.arg.environment.discard_comments")),
+)
+_ENVIRONMENT_DELETE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME)
+_ENVIRONMENT_LIST_ARGUMENTS = (
+    _ENVIRONMENT_ROOT,
+    Argument("--names", help=text_for("cli.arg.environment.names")),
+)
+
 _ARCHIVE_EXPORT_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.archive_export.root")),
     Argument("--out", required=True, help=text_for("cli.arg.archive_export.out")),
@@ -334,6 +362,17 @@ def default_catalogue() -> Catalogue:
             arguments=_PROJECT_CHECK_ARGUMENTS,
         )
     )
+    for name, summary, arguments in (
+        ("project-create", text_for("cli.op.project-create.summary"), _PROJECT_CREATE_ARGUMENTS),
+        ("project-show", text_for("cli.op.project-show.summary"), _PROJECT_CHECK_ARGUMENTS),
+        ("environment-create", text_for("cli.op.environment-create.summary"), _ENVIRONMENT_CREATE_ARGUMENTS),
+        ("environment-update", text_for("cli.op.environment-update.summary"), _ENVIRONMENT_UPDATE_ARGUMENTS),
+        ("environment-delete", text_for("cli.op.environment-delete.summary"), _ENVIRONMENT_DELETE_ARGUMENTS),
+        ("environment-list", text_for("cli.op.environment-list.summary"), _ENVIRONMENT_LIST_ARGUMENTS),
+    ):
+        catalogue.register(
+            Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)
+        )
     catalogue.register(
         Operation(
             name="archive-export",

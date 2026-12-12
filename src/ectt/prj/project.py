@@ -299,6 +299,53 @@ class Project:
         version = dispatch_schema_version(data, kind, file_path=target_path)
         return ProjectDocument(kind, data, schema_version=version, path=target_path)
 
+    def _refuse_user_or_output_location(self, target_path: Path) -> None:
+        """Project files are never written or removed inside user source or the output root."""
+        for src in self.source_roots:
+            resolved_src = self.resolve_path(src)
+            if target_path == resolved_src or target_path.is_relative_to(resolved_src):
+                raise ProjectLocationError(
+                    f"Forbidden project file write: '{target_path}' is inside user source root '{resolved_src}'",
+                    path=target_path,
+                )
+
+        if self.output_root:
+            resolved_out = self.resolve_path(self.output_root)
+            if target_path == resolved_out or target_path.is_relative_to(resolved_out):
+                raise ProjectLocationError(
+                    f"Forbidden project file write: '{target_path}' is inside output root '{resolved_out}'",
+                    path=target_path,
+                )
+
+    def delete_file(self, rel_path: str | Path, *, token: CancellationToken | None = None) -> None:
+        """Remove an authored project file; inside a ``transaction`` the bytes are journalled.
+
+        Refuses user source and output locations as ``save_file`` does, a symbolic link
+        (so the link's target is never touched), a directory and a file that is not there.
+        """
+        target_path = self.resolve_path(rel_path)
+        self._refuse_user_or_output_location(target_path)
+        if (self.root / Path(str(rel_path))).is_symlink():
+            raise ProjectError(
+                f"Cannot delete project file '{target_path}': it is a symbolic link",
+                reason="is_symlink",
+                path=target_path,
+            )
+        if target_path.is_dir():
+            raise ProjectError(
+                f"Cannot delete project file over directory: '{target_path}'",
+                reason="is_directory",
+                path=target_path,
+            )
+        if not target_path.is_file():
+            raise FileNotFoundError(f"Project file '{target_path}' not found")
+        active_token = token or self._token
+        if active_token is not None:
+            active_token.raise_if_cancelled()
+        if self._journal is not None:
+            self._record_for_rollback(target_path)
+        target_path.unlink()
+
     def save_file(
         self,
         rel_path: str | Path,
@@ -322,21 +369,7 @@ class Project:
         target_path = self.resolve_path(rel_path)
 
         # 1. Path confinement guards: reject writes into user source roots or output root
-        for src in self.source_roots:
-            resolved_src = self.resolve_path(src)
-            if target_path == resolved_src or target_path.is_relative_to(resolved_src):
-                raise ProjectLocationError(
-                    f"Forbidden project file write: '{target_path}' is inside user source root '{resolved_src}'",
-                    path=target_path,
-                )
-
-        if self.output_root:
-            resolved_out = self.resolve_path(self.output_root)
-            if target_path == resolved_out or target_path.is_relative_to(resolved_out):
-                raise ProjectLocationError(
-                    f"Forbidden project file write: '{target_path}' is inside output root '{resolved_out}'",
-                    path=target_path,
-                )
+        self._refuse_user_or_output_location(target_path)
 
         # 2. Check for comments in existing file before overwrite
         if target_path.exists():
