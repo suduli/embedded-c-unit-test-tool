@@ -188,7 +188,11 @@ def _read(path: Path) -> bytes:
 
 
 class _Sources:
-    """sha256 of project files, computed once each; ``None`` if missing or outside the project."""
+    """sha256 of the files runs were built from, computed once each; ``None`` if unreadable.
+
+    A relative path must stay inside the project. An absolute one is a file ``build-run`` was
+    pointed at outside it; it is only hashed, never shown.
+    """
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -199,7 +203,8 @@ class _Sources:
             path = self.root / relpath
             value = None
             try:
-                if path.resolve().is_relative_to(self.root) and path.is_file():
+                inside = Path(relpath).is_absolute() or path.resolve().is_relative_to(self.root)
+                if inside and path.is_file():
                     value = hashlib.sha256(path.read_bytes()).hexdigest()
             except OSError:
                 value = None
@@ -230,7 +235,7 @@ def _load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDri
     return by_unit
 
 
-def _attempt(path: Path, label: str) -> tuple[str, _Attempt]:
+def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt]:
     """The unit and the run that ``inputs.json`` at ``path`` describes."""
     data = json.loads(_read(path))
     if data["schema_version"] != INPUTS_VERSION:
@@ -239,9 +244,13 @@ def _attempt(path: Path, label: str) -> tuple[str, _Attempt]:
     if status not in ("done", "build_failed", "incomplete"):
         raise ValueError(f"unknown run status {status!r}")
     records: tuple[ResultRecord, ...] = ()
-    results = path.with_name(RESULTS_NAME)
     if status == "done":
-        records = result_set_from_dict(json.loads(_read(results))).results
+        try:
+            records = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME)))).results
+        except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            # The run happened and its results are lost: it still supersedes older ones.
+            problems.append(f"results {label}: {exc}")
+            status = "incomplete"
     selected, tests = data["selected"], data["tests"]
     return _posix(str(data["unit"])), _Attempt(
         order=(path.stat().st_mtime_ns, label),
@@ -291,7 +300,7 @@ def _load_results(directory: Path, problems: list[str]) -> dict[str, _Current]:
     for path in _files(directory, INPUTS_NAME):
         label = path.parent.relative_to(directory).as_posix()
         try:
-            unit, attempt = _attempt(path, label)
+            unit, attempt = _attempt(path, label, problems)
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             problems.append(f"results {label}: {exc}")
             continue

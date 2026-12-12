@@ -16,11 +16,12 @@ from typing import Any
 from ectt.cli.generate_harness import STUB_RECORD
 from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
+from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gui.engine import call
 from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
 from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 
-__all__ = ["RunUnit", "Tree", "load_tree", "plan_runs", "report_text"]
+__all__ = ["RunUnit", "Tree", "can_build_anyway", "load_tree", "plan_runs", "report_text"]
 
 
 @dataclass(frozen=True)
@@ -130,7 +131,7 @@ class RunUnit:
         if tree.analysis and not hand_made_stubs:
             commands.append(
                 ["generate-harness", "--analysis", tree.analysis, "--unit", self.unit,
-                 "--output", str(generated), *cases, "--reuse-stubs"]
+                 "--output", str(generated), *cases, "--reuse-stubs", *_exposure(harness)]
             )
         elif not (harness / "harness.c").is_file():
             return [], text_for("gui.tree.no_harness", unit=self.unit)
@@ -146,6 +147,25 @@ class RunUnit:
             build += ["--cflags", cflags.strip()]
         commands.append(build)
         return commands, ""
+
+
+def _exposure(harness: Path) -> list[str]:
+    """``--expose-statics`` when the existing harness was generated with it."""
+    try:
+        text = (harness / "harness.c").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    return ["--expose-statics"] if STATIC_EXPOSURE_INCLUDE_MARKER in text else []
+
+
+def can_build_anyway(build: list[str]) -> bool:
+    """After a refused ``generate-harness``: is there a harness for ``build-run`` to use?
+
+    It is safe to use: ``build-run`` itself refuses a harness whose cases are out of date.
+    """
+    if not build or build[0] != "build-run":
+        return False
+    return (Path(build[build.index("--harness") + 1]) / "harness.c").is_file()
 
 
 def plan_runs(tree: Tree, node_id: str) -> tuple[list[RunUnit], str]:

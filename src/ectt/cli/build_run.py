@@ -144,7 +144,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     selected = _string_list(args.select, "--select")
 
     def relative(path: Path) -> str:
-        return path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
+        real = path.resolve()  # ``root/../x`` is outside, whatever it looks like
+        return real.relative_to(root).as_posix() if real.is_relative_to(root) else real.as_posix()
 
     # What this run is made from, so a later change can be seen (TOOL-UIX-120). Written at once:
     # a run that is refused, cancelled or fails must not let an older result stand for it.
@@ -163,7 +164,10 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         inputs.update(found)
         output.write_text(INPUTS_NAME, canonical_json(inputs))
 
-    record()
+    # The code under test: the unit, further sources, the stubs and every project header.
+    built = [unit, *(source for source in sources if source != unit)]
+    built += sorted(included_files([harness, *sources], cwd=root, cflags=cflags, root=root) - {harness, *built})
+    record(sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built})
 
     cases = find_cases(harness)
     case_digests = _case_digests(harness, cases, args.test_cases)
@@ -195,11 +199,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 text_for("cli.build_run.unknown_test", names=", ".join(unknown)), reason="unknown_test"
             )
         digests = {name: digests[name] for name in digests if name in set(selected)}
-    # The code under test: the unit, further sources, the stubs and every project header.
-    built = [unit, *(source for source in sources if source != unit)]
-    built += sorted(included_files([harness, *sources], cwd=root, cflags=cflags, root=root) - {harness, *built})
     record(
-        sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built},
         cases=[c.case_id for c in cases],
         tests=list(tests),
     )

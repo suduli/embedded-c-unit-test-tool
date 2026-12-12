@@ -30,7 +30,14 @@ from ectt.core.text import message as text_for
 from ectt.gui.build import source_excerpt
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
 from ectt.gui.environments import ProjectSession
-from ectt.gui.treemodel import Tree, load_tree, plan_runs, report_text, status_choices
+from ectt.gui.treemodel import (
+    Tree,
+    can_build_anyway,
+    load_tree,
+    plan_runs,
+    report_text,
+    status_choices,
+)
 from ectt.rep.tree import OUTCOMES, Node, filter_tree, find_node
 
 __all__ = ["TreePanel"]
@@ -332,7 +339,10 @@ class TreePanel(QWidget):
         self._take_output()
         self.console.appendPlainText(text_for("gui.exit", code=code))
         if code and command == "generate-harness":
-            self._queue = []  # without its harness this unit cannot be built
+            if self._queue and can_build_anyway(self._queue[0]):
+                self.console.appendPlainText(text_for("gui.tree.harness_kept"))
+            else:
+                self._queue = []  # without a harness this unit cannot be built
         self._next()
 
     def _finish_run(self) -> None:

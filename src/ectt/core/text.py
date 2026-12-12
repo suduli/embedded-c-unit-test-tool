@@ -275,6 +275,7 @@ _DEFAULT_MESSAGES = {
     'cli.generate_harness.bad_stub_record': '{path} is not a readable record of stubs',
     'gui.tree.shared_test_file': '{unit}: {file} also holds cases of other units; keep one unit per file to run it here.',
     'gui.tree.stubs_needed': '{unit}: its cases program stubs. Generate the harness once with --stubs into {path}; the window can rebuild it after that.',
+    'gui.tree.harness_kept': 'The harness was not generated again; building the one that is there.',
     'gui.tree.no_harness': '{unit}: no harness yet; give an analysis file so it can be generated.',
     'gui.tree.many_test_files': '{unit}: its cases are in several files ({files}); a run takes one.',
     'gui.tree.saved': 'Report saved to {path}',

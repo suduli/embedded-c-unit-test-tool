@@ -382,3 +382,20 @@ def test_a_tree_run_goes_through_every_step(app: QApplication, tmp_path: Path) -
         time.sleep(0.02)
     assert panel.console.toPlainText().count("$ ectt version") == 2, panel.console.toPlainText()
     assert panel._process is None
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_a_refused_generation_builds_the_harness_that_is_there(app: QApplication, tmp_path: Path, there: bool) -> None:
+    """verifies: TOOL-UIX-130"""
+    if there:
+        (tmp_path / "harness.c").write_text("", encoding="utf-8")
+    window = MainWindow()
+    panel = window.tree
+    panel._plan = [[["generate-harness", "--nope"], ["build-run", "--harness", str(tmp_path)]]]
+    panel._queue, panel._cancelled = [], False
+    panel._next()
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and "Run finished." not in panel.console.toPlainText():
+        app.processEvents()
+        time.sleep(0.02)
+    assert panel.console.toPlainText().count("$ ") == (2 if there else 1), panel.console.toPlainText()

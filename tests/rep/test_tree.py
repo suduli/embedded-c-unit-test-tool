@@ -458,3 +458,19 @@ def test_the_command_refuses_bad_filters(tmp_path: Path) -> None:
                  ["--coverage-below", "nan"], ["--node", "env:none"]):
         code, data, err = _cli("--root", str(tmp_path), *argv)
         assert code != EXIT_SUCCESS and data is None and err, argv
+
+
+@pytest.mark.parametrize("damage", ["gone", "corrupt"])
+def test_a_newer_run_whose_results_are_lost_still_supersedes(tmp_path: Path, damage: str) -> None:
+    cases = [_case("c.1", "add")]
+    project = _project(tmp_path, cases)
+    _write_run(project, "old", [_record(cases[0], "pass")])
+    newer = _write_run(project, "new", [_record(cases[0], "pass")], age=1).with_name("results.json")
+    if damage == "gone":
+        newer.unlink()
+    else:
+        newer.write_text("{", encoding="utf-8")
+
+    root, problems = build_tree(project)
+
+    assert root.counts["pass"] == 0 and any(p.startswith("results new") for p in problems)

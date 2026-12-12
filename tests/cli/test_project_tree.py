@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -15,7 +16,7 @@ import pytest
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE
 from ectt.cli.output_roots import protected_roots
-from ectt.gui.treemodel import load_tree, plan_runs
+from ectt.gui.treemodel import can_build_anyway, load_tree, plan_runs
 from ectt.prj.environments import Environment, create_environment
 from ectt.prj.errors import ProjectError
 from ectt.prj.project import Project
@@ -239,3 +240,72 @@ def test_an_output_root_among_authored_state_relaxes_nothing(tmp_path: Path, out
     target = project.root / output_root / "new"
 
     assert protected_roots(target, project.root, []) == [project.root]
+
+
+def test_a_harness_and_sources_outside_the_project_are_not_stale(tmp_path: Path) -> None:
+    root, analysis = _project(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "lib.c").write_text("int unused_lib(void) { return 1; }\n", encoding="utf-8")
+    tests = str(root / "tests" / "calc.tests")
+    code, _out, err = _ectt("generate-harness", "--analysis", str(analysis), "--unit", UNIT,
+                            "--output", str(outside / "gen"), "--test-cases", tests)
+    assert code == EXIT_SUCCESS, err
+    code, out, err = _ectt(
+        "build-run", "--root", str(root), "--unit", UNIT, "--harness", str(outside / "gen" / "calc"),
+        "--sources", json.dumps(["../outside/lib.c"]), "--test-cases", tests,
+        "--output", str(root / "build" / "ectt" / "host" / "results" / "cli"),
+    )
+    assert code == EXIT_TEST_FAILURE, (out, err)
+
+    shown = _shown(root, analysis)
+
+    assert shown["stale"] is False and (shown["counts"]["pass"], shown["counts"]["fail"]) == (1, 1)
+    (outside / "lib.c").write_text("int unused_lib(void) { return 2; }\n", encoding="utf-8")
+    assert _shown(root, analysis)["stale"] is True
+
+
+def test_a_refused_run_does_not_bring_old_coverage_back(tmp_path: Path) -> None:
+    root, analysis = _project(tmp_path)
+    _run_node(root, analysis, CALC)
+    results = next((root / "build" / "ectt" / "host" / "results").iterdir())
+    gcov = {
+        "format_version": "1", "gcc_version": "14.2.0", "current_working_directory": str(root),
+        "data_file": "calc.gcda",
+        "files": [{"file": UNIT, "functions": [], "lines": [
+            {"line_number": 2, "function_name": "add", "count": 1, "unexecuted_block": False, "branches": []}]}],
+    }
+    (results / "calc.gcov.json").write_text(json.dumps(gcov), encoding="utf-8")
+    assert _shown(root, analysis)["coverage"] == {"covered": 1, "total": 1}
+
+    header = root / "src" / "calc.h"
+    header.write_text("int add(int a, int b);\n#define UNUSED 1\n", encoding="utf-8")
+    later = (results / "calc.gcov.json").stat().st_mtime_ns + 1_000_000_000
+    os.utime(header, ns=(later, later))
+    harness = next((root / "build" / "ectt" / "host" / "generated").rglob("harness.c")).parent
+    code, _out, _err = _ectt(  # refused: the harness holds cases and no --test-cases is given
+        "build-run", "--root", str(root), "--unit", UNIT, "--harness", str(harness), "--output", str(results))
+    assert code not in (EXIT_SUCCESS, EXIT_TEST_FAILURE)
+
+    shown = _shown(root, analysis)
+    assert shown["coverage"] is None and shown["stale"] is True
+
+
+def test_the_window_regenerates_a_harness_that_exposes_statics_as_one(tmp_path: Path) -> None:
+    root, analysis = _project(tmp_path)
+    tree, _error = load_tree(str(root), str(analysis))
+    assert tree is not None
+    run_unit = plan_runs(tree, CALC)[0][0]
+    generated = tree.output / "host" / "generated" / unit_key(UNIT)
+    code, _out, err = _ectt(
+        "generate-harness", "--analysis", str(analysis), "--unit", UNIT, "--output", str(generated),
+        "--test-cases", str(root / "tests" / "calc.tests"), "--expose-statics",
+    )
+    assert code == EXIT_SUCCESS, err
+
+    commands, why = run_unit.commands(tree)
+
+    assert not why and "--expose-statics" in commands[0]
+    assert _run_node(root, analysis, CALC)[0] == EXIT_SUCCESS
+    assert can_build_anyway(commands[1])
+    assert not can_build_anyway(["build-run", "--harness", str(tmp_path / "none")])
