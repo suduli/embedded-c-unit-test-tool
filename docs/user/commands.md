@@ -249,6 +249,86 @@ printed either way. Checking requirement and configuration references is
 |---|---|---|
 | `--root` | yes | project root directory |
 
+## `project-create`
+
+Create a project in a directory: writes the project file (named ectt dot project), which references your source in place and never copies or
+changes it. An existing project is refused.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | directory to create the project in |
+| `--name` | no | project name (default: the directory name) |
+| `--source-roots` | no | JSON list of project-relative source directories |
+| `--output-root` | no | project-relative output directory |
+
+## `project-show`
+
+Print the manifest of the project at `--root`.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+
+## Environments
+
+An environment is one file, `environments/<name>.env`, naming the source selection or test scope, the toolchain
+(`gcc`, `clang`, `msvc`), the target (`host`, `embedded`), the coverage kind (`none`, `line`, `branch`, `mcdc`; the
+highest kind collected) and the framework (`unity`, `cmocka`). Give either `--sources` or `--scope`. Only the shape is
+checked when you write; whether a source file or scope exists is checked when the environment is built or run. A name
+is letters, digits, `_`, `.` and `-` (at most 64, no trailing dot, no Windows device name), and two names that differ
+only in case are refused.
+
+## `environment-create`
+
+Create an environment; one that exists is refused.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--name` | yes | environment name (letters, digits, _ . -) |
+| `--toolchain` | yes | gcc, clang or msvc |
+| `--target` | yes | host or embedded |
+| `--framework` | yes | unity or cmocka |
+| `--coverage` | no | none, line, branch or mcdc (default none) |
+| `--scope` | no | test scope name (instead of --sources) |
+| `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+
+## `environment-update`
+
+Replace the definition of an existing environment (same options as `environment-create`); saving an unchanged
+definition leaves the file as it was.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--name` | yes | environment name (letters, digits, _ . -) |
+| `--toolchain` | yes | gcc, clang or msvc |
+| `--target` | yes | host or embedded |
+| `--framework` | yes | unity or cmocka |
+| `--coverage` | no | none, line, branch or mcdc (default none) |
+| `--scope` | no | test scope name (instead of --sources) |
+| `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+
+## `environment-delete`
+
+Delete an environment file. Its build outputs are left where they are.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--name` | yes | environment name (letters, digits, _ . -) |
+
+## `environment-list`
+
+List the environments of a project, sorted by name; an unreadable file is listed with its problem rather than hiding
+the others. With `--names` the named environments are selected for a run: the whole selection is refused (exit 1,
+every problem named) if any is missing or unusable, so a run over a subset never starts partially.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--names` | no | JSON list of environment names to select; any unusable one refuses the whole selection |
+
 ## `archive-export`
 
 Write a self-contained record of one verification run and print its id. The
