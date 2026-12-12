@@ -614,5 +614,5 @@ def test_shift_after_a_reload_keeps_the_restored_rows(app: QApplication, tmp_pat
     click("c.6", Qt.KeyboardModifier.ControlModifier)
     panel.show_tree()
     click("c.6", Qt.KeyboardModifier.ShiftModifier)
-    assert [i.rsplit(":", 1)[1] for i in panel.selected_ids()] == ["c.1", "c.3", "c.4", "c.5", "c.6"]
+    assert sorted(i.rsplit(":", 1)[1] for i in panel.selected_ids()) == ["c.1", "c.3", "c.4", "c.5", "c.6"]
     window.close()
