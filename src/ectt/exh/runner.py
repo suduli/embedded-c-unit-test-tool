@@ -20,7 +20,7 @@ Satisfies: TOOL-EXE-010 (execute half), TOOL-EXE-020; T-14 NR-17/18/19.
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -395,6 +395,9 @@ def _assemble_run(
 
 _TEST_SELECT_FLAG = "--ectt-select"
 
+#: ``(event, index, total, test_id, outcome)``; event is "start" or "done", index counts from 1.
+ProgressListener = Callable[[str, int, int, str, str], None]
+
 
 def run_isolated(
     attempt: RunAttempt,
@@ -404,6 +407,7 @@ def run_isolated(
     timeout_seconds: float,
     argv_prefix: Sequence[str] = (),
     cwd: Path | str | None = None,
+    on_progress: ProgressListener | None = None,
 ) -> ExecutedRun:
     """Execute each bound test in its own harness process (DSN-EXH-020/030).
 
@@ -451,15 +455,20 @@ def run_isolated(
         )
 
     records: list[ResultRecord] = []
-    for binding_entry in attempt.allocations:
-        test_id = binding_entry.test_id
-        if test_id in stale_ids:
-            continue
+    to_run = [b.test_id for b in attempt.allocations if b.test_id not in stale_ids]
+
+    def tell(event: str, index: int, outcome: str = "") -> None:
+        if on_progress is not None:
+            on_progress(event, index, len(to_run), to_run[index - 1], outcome)
+
+    for index, test_id in enumerate(to_run, start=1):
+        tell("start", index)
         try:
             completed = subprocess.run(
                 [*argv_prefix, str(executable_path), _TEST_SELECT_FLAG, test_id],
                 capture_output=True,
-                text=True,
+                # The harness writes the bytes of its source: UTF-8, whatever the code page.
+                encoding="utf-8",
                 errors="replace",
                 check=False,
                 timeout=timeout_seconds,
@@ -469,6 +478,7 @@ def run_isolated(
             records.append(
                 finalize_result(test_id, "timeout", digests_by_test[test_id])
             )
+            tell("done", index, "timeout")
             continue
         except OSError as exc:
             raise ExecutionLaunchError(
@@ -483,8 +493,11 @@ def run_isolated(
             records.append(
                 finalize_result(test_id, "error", digests_by_test[test_id])
             )
+            tell("done", index, "error")
             continue
-        records.extend(_parse_result_stream(completed.stdout, test_ids, digests_by_test))
+        parsed = _parse_result_stream(completed.stdout, test_ids, digests_by_test)
+        records.extend(parsed)
+        tell("done", index, parsed[0].outcome if parsed else "error")
     return _assemble_run(attempt, tuple(records), binding.stale)
 
 

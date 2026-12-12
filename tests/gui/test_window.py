@@ -399,3 +399,98 @@ def test_a_refused_generation_builds_the_harness_that_is_there(app: QApplication
         app.processEvents()
         time.sleep(0.02)
     assert panel.console.toPlainText().count("$ ") == (2 if there else 1), panel.console.toPlainText()
+
+
+def test_the_results_tab_lists_failures_and_opens_them(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-220"""
+    from ectt.exh.results import AssertionFailure, SourceLocation, finalize_result
+    from ectt.rep.tree import unit_key
+    from tests.rep.test_tree import UNIT, _case, _project, _record, _write_run
+
+    cases = [_case("c.1", "add"), _case("c.2", "add")]
+    project = _project(tmp_path, cases)
+    (tmp_path / UNIT).write_text("/* one */\n/* two */\n/* three */\n", encoding="utf-8")
+    failures = tuple(
+        AssertionFailure("sum", "1", "2", SourceLocation(name, 3)) for name in ("calc.c", "gone.c")
+    )
+    failed = finalize_result("c.2", "fail", cases[1].content_digest, failures=failures)
+    _write_run(project, unit_key(UNIT), [_record(cases[0], "pass"), failed])
+    window = MainWindow()
+    panel = window.results
+    assert window.project.open_project(str(tmp_path))
+    assert window.tree.load()
+
+    assert panel.table.rowCount() == 3 and "1 passed, 1 failed" in panel.summary.text()
+    panel.failures_only.setChecked(True)
+    assert panel.table.rowCount() == 2  # one per failure
+    panel.table.setCurrentCell(0, 0)
+    assert panel.source.textCursor().blockNumber() == 2 and "three" in panel.source.toPlainText()
+    assert window.tree.load() and panel.table.currentRow() == 0  # the selection survives a reload
+    # A file that cannot be found is said to be missing, with what the test reported.
+    panel.table.setCurrentCell(1, 0)
+    assert "gone.c:3" in panel.source.toPlainText()
+    assert not panel.open_row(1) and not panel.open_row(7)
+
+
+def test_a_tree_selection_of_several_cases_is_run_together(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-210"""
+    from PySide6.QtCore import QItemSelectionModel
+
+    from tests.rep.test_tree import CALC, _case, _project
+
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "sub")])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path)) and panel.load()
+    wanted = {f"{CALC}/fn:add", f"{CALC}/fn:sub"}
+    flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    for row in panel.model.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive):
+        if row.data(Qt.ItemDataRole.UserRole) in wanted:
+            panel.view.selectionModel().select(row.index(), flags)
+    assert set(panel.selected_ids()) == wanted
+    panel.show_tree()  # a reload or filter keeps the selection
+    assert set(panel.selected_ids()) == wanted
+
+
+@pytest.mark.parametrize("how", ["finish", "cancel"])
+def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, how: str) -> None:
+    """verifies: TOOL-UIX-210 - visible progress, and cancel while a test is running."""
+    if shutil.which("gcc") is None:
+        pytest.skip("needs gcc on PATH")
+    root, harness = tmp_path / "root", tmp_path / "harness"
+    (root / "src").mkdir(parents=True)
+    harness.mkdir()
+    (root / "src" / "a.c").write_text("int a(void) { return 0; }\n", encoding="utf-8")
+    hang = "volatile int spin = 1; while (spin) {}" if how == "cancel" else ""
+    (harness / "harness.c").write_text(
+        "void ectt_begin_test(const char *i) {} void ectt_end_test(void) {}\n"
+        "void ectt_run_setup(void) {} void ectt_run_teardown(void) {}\n"
+        f"void ectt_test_one(void) {{}}\nvoid ectt_test_two(void) {{ {hang} }}\n",
+        encoding="utf-8",
+    )
+    window = MainWindow()
+    panel = window.tree
+    build = ["build-run", "--root", str(root), "--unit", "src/a.c", "--harness", str(harness),
+             "--output", str(tmp_path / "out"), "--timeout", "120"]
+    panel.start([[build]], [2])
+    assert not panel.bar.isHidden()
+    seen: list[str] = []
+    deadline = time.monotonic() + 90
+    wanted = "two" if how == "cancel" else "Run finished."
+    while time.monotonic() < deadline and wanted not in panel.status_line.text():
+        app.processEvents()
+        if panel.status_line.text() not in seen:
+            seen.append(panel.status_line.text())
+        time.sleep(0.01)
+    if how == "cancel":
+        assert panel.progress is not None and (panel.progress.done, panel.progress.total) == (1, 2)
+        assert panel.bar.value() == 1 and panel.bar.maximum() == 2
+        panel.cancel()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and panel._process is not None:
+            app.processEvents()
+            time.sleep(0.01)
+        assert panel.status_line.text() == "Run cancelled."
+    else:
+        assert panel.status_line.text() == "Run finished.", seen
+    assert panel._process is None and panel.bar.isHidden() and "ectt_progress" not in panel.console.toPlainText()

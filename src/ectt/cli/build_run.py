@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -119,6 +120,15 @@ def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: Execu
     print(json.dumps(view, sort_keys=True, indent=1), file=stdout)
 
 
+def _progress(event: str, **facts: object) -> None:
+    """One JSON line on stderr for ``--progress``; stdout stays the single report."""
+    print(json.dumps({"ectt_progress": {"event": event, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
+
+
+def _test_progress(event: str, index: int, total: int, test_id: str, outcome: str) -> None:
+    _progress(event, index=index, total=total, test=test_id, **({"outcome": outcome} if outcome else {}))
+
+
 def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Build one unit's harness and run its tests."""
     if not 0 < args.timeout <= _MAX_TIMEOUT_SECONDS:  # also refuses nan and inf
@@ -208,6 +218,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         [TestBinding(name, bound) for name, bound in digests.items()],
     )
     diagnostics: tuple[str, ...] = ()
+    if args.progress:
+        _progress("build")
     try:
         executable = build_host_executable(
             harness=harness,
@@ -228,6 +240,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             current_digests={**digests, **case_digests},
             timeout_seconds=args.timeout,
             cwd=output.root,
+            on_progress=_test_progress if args.progress else None,
         )
     output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
     record(status="build_failed" if diagnostics else "done")

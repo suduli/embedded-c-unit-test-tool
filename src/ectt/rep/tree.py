@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,9 @@ class Node:
     total: int = 0  # 0: no coverage data
     stale: bool = False
     notes: list[str] = field(default_factory=list)
+    #: Of a failed case: assertion, expected, actual, what the harness reported, and the
+    #: ``file``/``line`` to open ("" and 0 when no such file is found).
+    failures: list[dict[str, Any]] = field(default_factory=list)
     children: list[Node] = field(default_factory=list)
 
     def mark_stale(self, why: str) -> None:
@@ -110,6 +114,7 @@ class Node:
             "coverage": {"covered": self.covered, "total": self.total} if self.total else None,
             "stale": self.stale,
             "notes": list(self.notes),
+            "failures": [dict(failure) for failure in self.failures],
             "children": [child.to_dict() for child in self.children],
         }
 
@@ -371,6 +376,53 @@ def _environment_units(project: Project, env: Environment, problems: list[str]) 
     return sorted(set(units))
 
 
+#: What generated checks report as their source file.
+_GENERATED = "ectt-generated"
+
+
+def _as_reported(path: str) -> str:
+    """``path`` as the harness prints it: blanks and control characters become ``_``."""
+    return "".join("_" if c <= " " or c == "\x7f" else c for c in path.replace("\\", "/")).casefold()
+
+
+def _case_line(path: Path, case_id: str) -> int:
+    """The line of the case's ``id`` entry in its ``.tests`` file, 0 if not found."""
+    entry = re.compile(rf"""^\s*(?:-\s*)?["']?id["']?\s*:\s*["']?{re.escape(case_id)}["']?\s*(?:#.*)?$""")
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return 0
+    return next((number for number, line in enumerate(lines, start=1) if entry.match(line)), 0)
+
+
+def _locate(root: Path, reported: str, line: int, run: _Run, case_id: str, cases_file: str) -> tuple[str, int]:
+    """The file and line to open for a failure, or ``("", 0)``.
+
+    A generated check names no source: the case that states the expectation is opened. Otherwise
+    the reported name is matched against what the run was built from, then looked for beside the
+    harness and under the project root.
+    """
+    if reported == _GENERATED:
+        return (cases_file, _case_line(root / cases_file, case_id)) if cases_file else ("", 0)
+    wanted = _as_reported(reported)
+    built = [run.harness, *run.sources]
+    for candidate in built:
+        full = _as_reported(str(root / candidate))
+        if full == wanted or full.endswith("/" + wanted.removeprefix("./")):
+            return candidate, line
+    for base in (Path(run.harness).parent, Path()):
+        relative = base / reported
+        path = root / relative
+        try:
+            inside = path.resolve().is_relative_to(root) or relative.is_absolute()
+            if inside and path.is_file():
+                real = path.resolve()
+                return (real.relative_to(root) if real.is_relative_to(root) else real).as_posix(), line
+        except (OSError, ValueError):
+            continue
+    return "", 0
+
+
 def _case_node(
     parent: Node,
     test_id: str,
@@ -402,6 +454,21 @@ def _case_node(
         if changed:
             node.mark_stale(f"the result ({run.record.outcome}) is from before {', '.join(changed)} changed")
             outcome = "not_run"
+        if outcome == "fail":
+            for failure in run.record.failures:
+                where, number = _locate(
+                    sources.root, failure.location.file, failure.location.line, run, test_id, cases_file
+                )
+                node.failures.append(
+                    {
+                        "assertion": failure.assertion,
+                        "expected": failure.expected,
+                        "actual": failure.actual,
+                        "reported": f"{failure.location.file}:{failure.location.line}",
+                        "file": where,
+                        "line": number,
+                    }
+                )
         for failure in run.record.failures:
             node.notes.append(
                 f"{failure.assertion}: expected {failure.expected}, got {failure.actual} "

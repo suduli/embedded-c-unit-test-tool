@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,7 @@ def _node(data: dict[str, Any]) -> Node:
         covered=coverage["covered"],
         total=coverage["total"],
         notes=list(data["notes"]),
+        failures=list(data["failures"]),
         children=[_node(child) for child in data["children"]],
     )
 
@@ -98,6 +100,7 @@ class RunUnit:
     unit: str
     test_files: tuple[str, ...]
     select: tuple[str, ...]  # empty: every test of the unit
+    expected: int = 0  # how many tests the tree knows this run has
 
     def commands(self, tree: Tree, cflags: str = "") -> tuple[list[list[str]], str]:
         """``(ectt argument lists, "")`` in order, or ``([], why)``.
@@ -168,44 +171,61 @@ def can_build_anyway(build: list[str]) -> bool:
     return (Path(build[build.index("--harness") + 1]) / "harness.c").is_file()
 
 
-def plan_runs(tree: Tree, node_id: str) -> tuple[list[RunUnit], str]:
-    """What running ``node_id`` means, or why it cannot be run.
-
-    The project, an environment or a unit runs every test of its units. A function or a test case
-    runs only its own tests.
-    """
-    node = find_node(tree.node, node_id)
-    if node is None:
-        return [], text_for("gui.tree.nothing_selected")
-    narrowed = node.kind in ("function", "case")
-    wanted = {n.test_id for n in node.walk() if n.kind == "case"}
-    if narrowed and not wanted:
-        return [], text_for("gui.tree.no_tests")
-    units = [
-        candidate
-        for candidate in tree.node.walk()
-        if candidate.kind == "unit"
+def _units_under(tree: Tree, node: Node) -> list[Node]:
+    return [
+        unit
+        for unit in tree.node.walk()
+        if unit.kind == "unit"
         and (
-            candidate.environment == node.environment and candidate.unit == node.unit
+            unit.environment == node.environment and unit.unit == node.unit
             if node.unit
-            else node.kind == "project" or candidate.environment == node.environment
+            else node.kind == "project" or unit.environment == node.environment
         )
     ]
-    skipped = sorted({u.environment for u in units} - tree.runnable)
+
+
+def plan_runs(tree: Tree, node_ids: str | Sequence[str]) -> tuple[list[RunUnit], str]:
+    """What running the selected nodes means, or why they cannot be run.
+
+    A project, environment or unit selects every test of its units; a function or a test case only
+    its own tests. Each test runs once, however many selected nodes hold it.
+    """
+    ids = [node_ids] if isinstance(node_ids, str) else list(node_ids)
+    nodes = [node for i in ids if (node := find_node(tree.node, i)) is not None]
+    if not nodes:
+        return [], text_for("gui.tree.nothing_selected")
+    wanted: dict[tuple[str, str], set[str] | None] = {}  # None: the whole unit
+    for node in nodes:
+        narrowed = node.kind in ("function", "case")
+        tests = {n.test_id for n in node.walk() if n.kind == "case"}
+        for unit in _units_under(tree, node):
+            key = (unit.environment, unit.unit)
+            if not narrowed:
+                wanted[key] = None
+            elif tests and (chosen := wanted.get(key, set())) is not None:
+                wanted[key] = chosen | tests
+    skipped = sorted({environment for environment, _unit in wanted} - tree.runnable)
     runs: list[RunUnit] = []
-    for unit in units:
-        if unit.environment not in tree.runnable:
+    for unit in (n for n in tree.node.walk() if n.kind == "unit"):
+        key = (unit.environment, unit.unit)
+        if key not in wanted or unit.environment not in tree.runnable:
             continue
-        files = {n.file for n in unit.walk() if n.kind == "case" and n.file != unit.unit}
-        select = tuple(sorted(wanted)) if narrowed else ()
-        runs.append(RunUnit(unit.environment, unit.unit, tuple(sorted(files)), select))
-    if not runs:
-        return [], (
-            text_for("gui.tree.not_runnable", names=", ".join(skipped))
-            if skipped
-            else text_for("gui.tree.no_tests")
+        cases = [n for n in unit.walk() if n.kind == "case"]
+        files = {n.file for n in cases if n.file != unit.unit}
+        chosen = wanted[key]
+        runs.append(
+            RunUnit(
+                unit.environment,
+                unit.unit,
+                tuple(sorted(files)),
+                tuple(sorted(chosen or ())),
+                len({n.test_id for n in cases}) if chosen is None else len(chosen),
+            )
         )
-    return runs, ""
+    why = text_for("gui.tree.not_runnable", names=", ".join(skipped)) if skipped else ""
+    if not runs:
+        return [], why or text_for("gui.tree.no_tests")
+    return runs, why
 
 
 def status_choices() -> tuple[str, ...]:

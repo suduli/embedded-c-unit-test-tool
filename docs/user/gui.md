@@ -45,8 +45,9 @@ line coverage and a **stale** mark; [`project-tree`](commands.md#project-tree) s
 
 **Search by name**, **status** and **Coverage below %** filter the tree and keep the parents of every match.
 
-- **Run tests** runs the selected node: every test of the units under a project, environment or unit, and only its own
-  tests for a function or a case. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
+- **Run tests** runs the selected nodes (Ctrl+click or Shift+click for several): every test of the units under a
+  project, environment or unit, and only its own tests for a function or a case, each once. A bar shows the tests done
+  out of the total, and the line under it the test now running or that a build is in progress. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
   tree. Only environments with a host target and the `gcc` toolchain can be run. A unit that needs stubs must have its
   harness generated once on the command line with `--stubs`; the window reuses them afterwards. When generating
   again is refused, the harness that is there is built, and the console says so. A unit whose cases are
@@ -55,6 +56,14 @@ line coverage and a **stale** mark; [`project-tree`](commands.md#project-tree) s
   put in the results folder.
 - **Open file** shows the node's source or `.tests` file, read only; there is no test editor yet.
 - **Save report** writes the node, with everything under it, as JSON.
+
+## Results tab
+
+The **Results** tab lists every test of the tree last loaded, one row per failure: assertion, expected value, actual
+value and location. Selecting a row opens that file with the line highlighted (read-only): the source the test named, or
+for a generated case its entry in the `.tests` file. An error or timeout has no assertion and opens the test's own file.
+When the named file cannot be found the window says so. Blanks inside values show as `_`. **Failures, errors and
+timeouts only** hides the rest.
 
 ## Build tab
 
