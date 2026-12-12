@@ -218,9 +218,16 @@ def test_delete_file_refuses_user_source_directories_and_links(project: Project,
         link.symlink_to(target)
     except OSError:
         pytest.skip("no symlink privilege")
-    with pytest.raises(ProjectError) as is_link:
+    with pytest.raises(ProjectError) as outside:
         project.delete_file("environments/l.env")
-    assert is_link.value.reason == "is_symlink" and target.read_text(encoding="utf-8") == "keep"
+    assert outside.value.reason == "project_confinement_violation"
+    assert target.read_text(encoding="utf-8") == "keep"
+    inside_target = project.root / "environments" / "real.env"
+    inside_target.write_text("x", encoding="utf-8")
+    (project.root / "environments" / "m.env").symlink_to(inside_target)
+    with pytest.raises(ProjectError) as inside:
+        project.delete_file("environments/m.env")
+    assert inside.value.reason == "is_symlink" and inside_target.exists()
 
 
 def test_a_project_root_dotenv_is_not_treated_as_an_environment(project: Project) -> None:
