@@ -170,7 +170,13 @@ def test_mapping_is_total_over_discovered_error_classes() -> None:
 
     categories: set[str] = set()
     for module_info in pkgutil.walk_packages(ectt.__path__, prefix="ectt."):
-        module = importlib.import_module(module_info.name)
+        try:
+            module = importlib.import_module(module_info.name)
+        except ModuleNotFoundError as exc:
+            # The desktop widgets need the optional gui extra; the engine does not.
+            if (exc.name or "").split(".")[0] != "PySide6":
+                raise
+            continue
         for attr in vars(module).values():
             if (
                 isinstance(attr, type)
