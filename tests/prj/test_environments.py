@@ -228,3 +228,75 @@ def test_a_project_root_dotenv_is_not_treated_as_an_environment(project: Project
     (project.root / ".env").write_text("SECRET=1\n", encoding="utf-8")
     assert project.registry.find_by_filename(".env") is None
     assert list_environments(project) == []
+
+
+def test_update_and_delete_never_reach_a_file_that_differs_only_in_case(project: Project) -> None:
+    """verifies: TOOL-UIX-100 - on a case-insensitive disk DEV must not rewrite or remove dev."""
+    create_environment(project, _env("dev"))
+    before = (project.root / "environments" / "dev.env").read_bytes()
+    for action in (lambda: update_environment(project, _env("DEV", coverage="line")), lambda: delete_environment(project, "DEV")):
+        with pytest.raises(EnvironmentRefusal) as refused:
+            action()
+        assert refused.value.reason == "unknown_environment"
+    assert (project.root / "environments" / "dev.env").read_bytes() == before
+    with pytest.raises(EnvironmentRefusal):
+        read_environment(project, "DEV")
+
+
+def test_a_file_that_is_too_large_or_not_text_is_refused_by_name(project: Project) -> None:
+    """verifies: TOOL-UIX-070 - a hostile file costs no parsing time and never raises a bare decode error."""
+    (project.root / "environments").mkdir()
+    (project.root / "environments" / "big.env").write_bytes(b'"schema_version": "1"\n' + b"#" * 20000)
+    (project.root / "environments" / "bin.env").write_bytes(b"\xff\xfe\x00bad")
+    with pytest.raises(EnvironmentRefusal) as big:
+        read_environment(project, "big")
+    assert big.value.reason == "environment_too_large"
+    with pytest.raises(EnvironmentRefusal) as binary:
+        read_environment(project, "bin")
+    assert binary.value.reason == "unreadable"
+    assert [e.problem for e in list_environments(project)] == ["environment_too_large", "unreadable"]
+
+
+def test_a_symlinked_environment_file_is_refused_for_every_action(project: Project, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-060 - a link in the repository can never make a write land elsewhere."""
+    manifest = project.root / "ectt.project"
+    (project.root / "environments").mkdir()
+    link = project.root / "environments" / "x.env"
+    try:
+        link.symlink_to(manifest)
+    except OSError:
+        pytest.skip("no symlink privilege")
+    before = manifest.read_bytes()
+    for action in (lambda: create_environment(project, _env("x")), lambda: update_environment(project, _env("x")),
+                   lambda: delete_environment(project, "x"), lambda: read_environment(project, "x")):
+        with pytest.raises(EnvironmentRefusal) as refused:
+            action()
+        assert refused.value.reason == "environment_is_symlink"
+    assert manifest.read_bytes() == before
+
+
+def test_a_file_with_comments_is_only_replaced_when_asked(project: Project) -> None:
+    """verifies: TOOL-UIX-060 - hand-written comments are not lost silently."""
+    create_environment(project, _env())
+    path = project.root / "environments" / "adc.host.env"
+    path.write_text(path.read_text(encoding="utf-8") + "# note\n", encoding="utf-8")
+    with pytest.raises(ProjectError):
+        update_environment(project, _env(coverage="line"))
+    update_environment(project, _env(coverage="line"), discard_comments=True)
+    assert "# note" not in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", [".x", "-x"])
+def test_a_name_must_start_with_a_letter_digit_or_underscore(project: Project, name: str) -> None:
+    """verifies: TOOL-UIX-060"""
+    with pytest.raises(EnvironmentRefusal) as refused:
+        create_environment(project, _env(name))
+    assert refused.value.reason == "invalid_environment_name"
+
+
+def test_delete_file_refuses_the_output_root(project: Project) -> None:
+    """verifies: TOOL-UIX-060 - generated output is not a project file."""
+    (project.root / "build" / "ectt").mkdir(parents=True)
+    (project.root / "build" / "ectt" / "x.env").write_text("x", encoding="utf-8")
+    with pytest.raises(ProjectLocationError):
+        project.delete_file("build/ectt/x.env")

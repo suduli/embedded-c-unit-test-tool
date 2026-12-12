@@ -69,3 +69,26 @@ def test_environment_check_is_unchanged_and_the_new_names_are_distinct() -> None
     assert {"environment-check", "environment-create", "environment-update", "environment-delete",
             "environment-list", "project-create", "project-show"} <= names
     assert [a.name for a in default_catalogue().get("environment-check").arguments] == []
+
+
+def test_an_empty_selection_is_refused_not_turned_into_a_full_listing(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-100 - deselecting everything never runs everything."""
+    root = tmp_path / "p"
+    _ectt("project-create", "--root", str(root), "--source-roots", '["src"]')
+    _ectt("environment-create", *_env_args(root, "a.host"))
+    for names in ("[]", ""):
+        code, out, err = _ectt("environment-list", "--root", str(root), "--names", names)
+        assert code != EXIT_SUCCESS and out == "" and "empty_selection" in err
+    code, _, err = _ectt("environment-list", "--root", str(root), "--names", '["a.host","a.host"]')
+    assert code != EXIT_SUCCESS and "duplicate_selection" in err
+
+
+def test_update_can_discard_comments_when_asked(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-060 - the window can repair a hand-annotated file through the same command."""
+    root = tmp_path / "p"
+    _ectt("project-create", "--root", str(root), "--source-roots", '["src"]')
+    _ectt("environment-create", *_env_args(root, "a.host"))
+    path = root / "environments" / "a.host.env"
+    path.write_text(path.read_text(encoding="utf-8") + "# note\n", encoding="utf-8")
+    assert _ectt("environment-update", *_env_args(root, "a.host"))[0] != EXIT_SUCCESS
+    assert _ectt("environment-update", *_env_args(root, "a.host", "--discard-comments"))[0] == EXIT_SUCCESS

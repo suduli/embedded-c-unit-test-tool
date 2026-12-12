@@ -275,7 +275,7 @@ An environment is one file, `environments/<name>.env`, naming the source selecti
 (`gcc`, `clang`, `msvc`), the target (`host`, `embedded`), the coverage kind (`none`, `line`, `branch`, `mcdc`; the
 highest kind collected) and the framework (`unity`, `cmocka`). Give either `--sources` or `--scope`. Only the shape is
 checked when you write; whether a source file or scope exists is checked when the environment is built or run. A name
-is letters, digits, `_`, `.` and `-` (at most 64, no trailing dot, no Windows device name), and two names that differ
+starts with a letter, digit or `_`, then letters, digits, `_`, `.` and `-` (at most 64, no trailing dot, no Windows device name), and two names that differ
 only in case are refused.
 
 ## `environment-create`
@@ -285,7 +285,7 @@ Create an environment; one that exists is refused.
 | option | required | value |
 |---|---|---|
 | `--root` | yes | project root directory |
-| `--name` | yes | environment name (letters, digits, _ . -) |
+| `--name` | yes | environment name (starts with a letter, digit or _; then letters, digits, _ . -; at most 64) |
 | `--toolchain` | yes | gcc, clang or msvc |
 | `--target` | yes | host or embedded |
 | `--framework` | yes | unity or cmocka |
@@ -301,13 +301,14 @@ definition leaves the file as it was.
 | option | required | value |
 |---|---|---|
 | `--root` | yes | project root directory |
-| `--name` | yes | environment name (letters, digits, _ . -) |
+| `--name` | yes | environment name (starts with a letter, digit or _; then letters, digits, _ . -; at most 64) |
 | `--toolchain` | yes | gcc, clang or msvc |
 | `--target` | yes | host or embedded |
 | `--framework` | yes | unity or cmocka |
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--discard-comments` | no | overwrite a file that has YAML comments (the comments are lost) |
 
 ## `environment-delete`
 
@@ -316,7 +317,7 @@ Delete an environment file. Its build outputs are left where they are.
 | option | required | value |
 |---|---|---|
 | `--root` | yes | project root directory |
-| `--name` | yes | environment name (letters, digits, _ . -) |
+| `--name` | yes | environment name (starts with a letter, digit or _; then letters, digits, _ . -; at most 64) |
 
 ## `environment-list`
 

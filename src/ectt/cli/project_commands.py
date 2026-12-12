@@ -101,7 +101,8 @@ def run_environment_create_command(args: argparse.Namespace, stdout: TextIO) -> 
 
 
 def run_environment_update_command(args: argparse.Namespace, stdout: TextIO) -> int:
-    stdout.write(canonical_json(asdict(update_environment(Project.open(args.root), _environment_from(args)))))
+    env = update_environment(Project.open(args.root), _environment_from(args), discard_comments=args.discard_comments)
+    stdout.write(canonical_json(asdict(env)))
     return EXIT_SUCCESS
 
 
@@ -115,9 +116,8 @@ def run_environment_list_command(args: argparse.Namespace, stdout: TextIO) -> in
     """List every environment (a bad file is an entry with its problem); with ``--names``, select
     those and refuse the whole selection if any is unusable (TOOL-UIX-100)."""
     project = Project.open(args.root)
-    names = _json_list(args.names, "--names")
-    if names:
-        selected = select_environments(project, names)
+    if args.names is not None:
+        selected = select_environments(project, _json_list(args.names, "--names"))
         stdout.write(canonical_json({"environments": [asdict(env) for env in selected]}))
         return EXIT_SUCCESS
     entries = [

@@ -125,8 +125,29 @@ class EnvironmentEntry:
     problem: str = ""
 
 
+#: An environment file is a few hundred bytes; a larger one is refused before it is parsed.
+_MAX_BYTES = 16 * 1024
+
+
 def _relpath(name: str) -> str:
     return f"{ENVIRONMENT_DIR}/{name}{_SUFFIX}"
+
+
+def _refuse(message: str, reason: str, field: str = "name") -> EnvironmentRefusal:
+    return EnvironmentRefusal(message, reason=reason, problems=[(field, reason)])
+
+
+def _checked_path(project: Project, name: str, *, must_exist: bool) -> Path:
+    """The file of ``name``, refusing a symbolic link and, for an existing one, a name whose
+    exact spelling is not on disk (a case-insensitive disk would otherwise let ``DEV`` reach ``dev``)."""
+    lexical = project.root / ENVIRONMENT_DIR / f"{name}{_SUFFIX}"
+    if lexical.is_symlink():
+        raise _refuse(f"environment file {name!r} is a symbolic link", "environment_is_symlink")
+    if must_exist:
+        directory = lexical.parent
+        if not directory.is_dir() or not any(p.name == lexical.name for p in directory.iterdir()):
+            raise _refuse(f"environment {name!r} does not exist", "unknown_environment")
+    return project.resolve_path(_relpath(name))
 
 
 def _name_problem(name: str) -> str:
@@ -189,6 +210,7 @@ def _validated(env: Environment, project: Project) -> Environment:
 def create_environment(project: Project, env: Environment) -> Environment:
     """Write a new environment; refuse one that exists (use ``update_environment``)."""
     valid = _validated(env, project)
+    _checked_path(project, valid.name, must_exist=False)
     _refuse_case_twin(project, valid.name, allow_same=False)
     project.save_file(_relpath(valid.name), valid.to_data(), kind=ENVIRONMENT_KIND)
     return valid
@@ -197,10 +219,7 @@ def create_environment(project: Project, env: Environment) -> Environment:
 def update_environment(project: Project, env: Environment, *, discard_comments: bool = False) -> Environment:
     """Replace an existing environment's definition; refuse one that does not exist."""
     valid = _validated(env, project)
-    if not project.resolve_path(_relpath(valid.name)).is_file():
-        raise EnvironmentRefusal(
-            f"environment {valid.name!r} does not exist", reason="unknown_environment", problems=[("name", "unknown_environment")]
-        )
+    _checked_path(project, valid.name, must_exist=True)
     project.save_file(_relpath(valid.name), valid.to_data(), kind=ENVIRONMENT_KIND, discard_comments=discard_comments)
     return valid
 
@@ -209,10 +228,7 @@ def delete_environment(project: Project, name: str) -> None:
     """Remove the file only; the environment's build outputs are left where they are."""
     if problem := _name_problem(name):
         raise EnvironmentRefusal(f"environment name {name!r} is not valid", reason=problem, problems=[("name", problem)])
-    if not project.resolve_path(_relpath(name)).is_file():
-        raise EnvironmentRefusal(
-            f"environment {name!r} does not exist", reason="unknown_environment", problems=[("name", "unknown_environment")]
-        )
+    _checked_path(project, name, must_exist=True)
     project.delete_file(_relpath(name))
 
 
@@ -220,12 +236,14 @@ def read_environment(project: Project, name: str) -> Environment:
     """Load one environment, refusing a file that is malformed or of another version."""
     if problem := _name_problem(name):
         raise EnvironmentRefusal(f"environment name {name!r} is not valid", reason=problem, problems=[("name", problem)])
-    path = project.resolve_path(_relpath(name))
-    if not path.is_file():
-        raise EnvironmentRefusal(
-            f"environment {name!r} does not exist", reason="unknown_environment", problems=[("name", "unknown_environment")]
-        )
-    data = project.adapter.load(path.read_text(encoding="utf-8"), path=path)
+    path = _checked_path(project, name, must_exist=True)
+    if path.stat().st_size > _MAX_BYTES:
+        raise _refuse(f"environment file {name!r} is larger than {_MAX_BYTES} bytes", "environment_too_large")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise _refuse(f"environment file {name!r} is not UTF-8 text", "unreadable") from None
+    data = project.adapter.load(text, path=path)
     dispatch_schema_version(data, ENVIRONMENT_KIND, file_path=path)
     unknown = sorted(set(data) - _FIELDS)
     if unknown:

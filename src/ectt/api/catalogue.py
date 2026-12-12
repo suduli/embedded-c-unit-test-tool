@@ -248,7 +248,11 @@ _ENVIRONMENT_DEFINITION = (
     Argument("--scope", help=text_for("cli.arg.environment.scope")),
     Argument("--sources", help=text_for("cli.arg.environment.sources")),
 )
-_ENVIRONMENT_WRITE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME, *_ENVIRONMENT_DEFINITION)
+_ENVIRONMENT_CREATE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME, *_ENVIRONMENT_DEFINITION)
+_ENVIRONMENT_UPDATE_ARGUMENTS = (
+    *_ENVIRONMENT_CREATE_ARGUMENTS,
+    Argument("--discard-comments", kind="flag", help=text_for("cli.arg.environment.discard_comments")),
+)
 _ENVIRONMENT_DELETE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME)
 _ENVIRONMENT_LIST_ARGUMENTS = (
     _ENVIRONMENT_ROOT,
@@ -361,8 +365,8 @@ def default_catalogue() -> Catalogue:
     for name, summary, arguments in (
         ("project-create", text_for("cli.op.project-create.summary"), _PROJECT_CREATE_ARGUMENTS),
         ("project-show", text_for("cli.op.project-show.summary"), _PROJECT_CHECK_ARGUMENTS),
-        ("environment-create", text_for("cli.op.environment-create.summary"), _ENVIRONMENT_WRITE_ARGUMENTS),
-        ("environment-update", text_for("cli.op.environment-update.summary"), _ENVIRONMENT_WRITE_ARGUMENTS),
+        ("environment-create", text_for("cli.op.environment-create.summary"), _ENVIRONMENT_CREATE_ARGUMENTS),
+        ("environment-update", text_for("cli.op.environment-update.summary"), _ENVIRONMENT_UPDATE_ARGUMENTS),
         ("environment-delete", text_for("cli.op.environment-delete.summary"), _ENVIRONMENT_DELETE_ARGUMENTS),
         ("environment-list", text_for("cli.op.environment-list.summary"), _ENVIRONMENT_LIST_ARGUMENTS),
     ):
