@@ -439,13 +439,35 @@ def _case_lines(path: Path) -> dict[str, int]:
     return found
 
 
-_DEFINITION = re.compile(r"\bvoid\s+ectt_test_(\w+)\s*\(")
+#: With a body: a prototype is not where the test is.
+_DEFINITION = re.compile(r"\bvoid\s+ectt_test_(\w+)\s*\(\s*(?:void\s*)?\)\s*\{")
+_COMMENT_OR_STRING = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.DOTALL)
+
+
+def _code_only(text: str) -> str:
+    """``text`` with comments, literals and ``#if 0`` blocks emptied, every line kept in place."""
+    bare = _COMMENT_OR_STRING.sub(lambda match: " " + "\n" * match.group().count("\n"), text)
+    lines, off = bare.split("\n"), 0  # off: how deep inside a disabled block
+    for number, line in enumerate(lines):
+        words = line.replace("#", "# ", 1).split() if line.lstrip().startswith("#") else []
+        directive = words[1] if len(words) > 1 else ""
+        if off:
+            if directive.startswith("if"):
+                off += 1
+            elif directive == "endif":
+                off -= 1
+            elif off == 1 and directive in ("else", "elif"):
+                off = 0
+            lines[number] = ""
+        elif directive == "if" and words[2:] == ["0"]:
+            off = 1
+    return "\n".join(lines)
 
 
 def _definition_lines(path: Path) -> dict[str, int]:
     """Hand-written test name to the line that defines it, for one harness."""
     try:
-        text = _read(path).decode("utf-8", errors="replace")
+        text = _code_only(_read(path).decode("utf-8", errors="replace"))
     except (OSError, ValueError):
         return {}
     found: dict[str, int] = {}

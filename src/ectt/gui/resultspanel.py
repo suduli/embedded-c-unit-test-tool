@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
@@ -107,8 +109,10 @@ class ResultsPanel(QWidget):
         else:
             counts = self._tree.node.counts
             self.summary.setText(text_for("gui.results.summary", passed=counts["pass"], **counts))
-        if keep in self.rows:
-            self.table.setCurrentCell(self.rows.index(keep), 0)
+        # An edit above the test moves its line without making it another row.
+        same = [keep] if keep in self.rows else [r for r in self.rows if keep and replace(r, line=keep.line) == keep]
+        if same:
+            self.table.setCurrentCell(self.rows.index(same[0]), 0)
         else:
             self.source.clear()
 

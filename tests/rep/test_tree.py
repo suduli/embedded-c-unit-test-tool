@@ -543,3 +543,18 @@ def test_many_failures_read_each_case_file_once(tmp_path: Path, monkeypatch: pyt
     build_tree(project)
 
     assert len(reads) == 1
+
+
+def test_a_hand_written_test_is_found_at_its_definition(tmp_path: Path) -> None:
+    harness = tmp_path / "harness.c"
+    harness.write_text(
+        "void ectt_test_a(void);\n"  # 1: prototype
+        "/* old: void ectt_test_a(void) { }\n   void ectt_test_b(void) { } */\n"
+        "// void ectt_test_b(void) {\n"
+        '#if 0\n#ifdef X\n#endif\nvoid ectt_test_a(void) {}\n#else\nconst char *s = "void ectt_test_b(void) {";\n#endif\n'
+        "void ectt_test_a(void)\n{\n}\n"  # 12
+        "void ectt_test_b(void) {}\n",  # 15
+        encoding="utf-8",
+    )
+
+    assert tree_module._definition_lines(harness) == {"a": 12, "b": 15}

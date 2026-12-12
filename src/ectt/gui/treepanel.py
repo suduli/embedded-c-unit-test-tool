@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QItemSelectionModel, QModelIndex, QProcess, Qt, Signal
+from PySide6.QtCore import (
+    QItemSelection,
+    QItemSelectionModel,
+    QModelIndex,
+    QProcess,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
@@ -226,6 +233,8 @@ class TreePanel(QWidget):
         flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
         for node_id in chosen & items.keys():
             self.view.selectionModel().select(items[node_id].index(), flags)
+        # Commit them: Qt replaces the last selection made when Shift extends from the current row.
+        self.view.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
         self.view.resizeColumnToContents(0)
         self._selected()
 

@@ -566,3 +566,53 @@ def test_only_highlighted_rows_can_be_run(app: QApplication, tmp_path: Path) -> 
     panel.match.clear()
     assert panel.selected_ids() == [two]
     window.close()
+
+
+def test_a_result_stays_selected_when_its_line_moves(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-220"""
+    from tests.rep.test_tree import _case, _project
+
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "add")])
+    window = MainWindow()
+    panel = window.results
+    assert window.project.open_project(str(tmp_path)) and window.tree.load()
+    panel.table.setCurrentCell(1, 0)
+    before = panel.rows[1].line
+    cases = tmp_path / "tests" / "calc.tests"
+    cases.write_text("# note\n" + cases.read_text(encoding="utf-8"), encoding="utf-8")
+
+    assert window.tree.load()
+
+    assert panel.table.currentRow() == 1 and panel.rows[1].line == before + 1
+    assert panel.source.textCursor().blockNumber() == before
+
+
+def test_shift_after_a_reload_keeps_the_restored_rows(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-210"""
+    from PySide6.QtTest import QTest
+
+    from tests.rep.test_tree import _case, _project
+
+    _project(tmp_path, [_case(f"c.{n}", "add") for n in range(1, 7)])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path)) and panel.load()
+    window.resize(900, 600)
+    window.tabs.setCurrentWidget(panel)
+    window.show()
+
+    def click(name: str, modifier: Qt.KeyboardModifier) -> None:
+        panel.view.expandAll()
+        app.processEvents()
+        (item,) = panel.model.findItems(name, Qt.MatchFlag.MatchRecursive)
+        QTest.mouseClick(
+            panel.view.viewport(), Qt.MouseButton.LeftButton, modifier, panel.view.visualRect(item.index()).center()
+        )
+
+    for keep in ("c.1", "c.3", "c.4", "c.5"):  # several, so that the order they are restored in matters
+        click(keep, Qt.KeyboardModifier.ControlModifier)
+    click("c.6", Qt.KeyboardModifier.ControlModifier)
+    panel.show_tree()
+    click("c.6", Qt.KeyboardModifier.ShiftModifier)
+    assert [i.rsplit(":", 1)[1] for i in panel.selected_ids()] == ["c.1", "c.3", "c.4", "c.5", "c.6"]
+    window.close()
