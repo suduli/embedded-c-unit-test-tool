@@ -430,6 +430,10 @@ def test_the_results_tab_lists_failures_and_opens_them(app: QApplication, tmp_pa
     panel.table.setCurrentCell(1, 0)
     assert "gone.c:3" in panel.source.toPlainText()
     assert not panel.open_row(1) and not panel.open_row(7)
+    # A file that has gone since the tree was loaded is said to be gone.
+    panel.table.setCurrentCell(0, 0)
+    (tmp_path / UNIT).unlink()
+    assert not panel.open_row(0) and "was not found" in panel.source.toPlainText()
 
 
 def test_a_tree_selection_of_several_cases_is_run_together(app: QApplication, tmp_path: Path) -> None:
@@ -450,6 +454,17 @@ def test_a_tree_selection_of_several_cases_is_run_together(app: QApplication, tm
     assert set(panel.selected_ids()) == wanted
     panel.show_tree()  # a reload or filter keeps the selection
     assert set(panel.selected_ids()) == wanted
+    # A row that is current but deselected stays deselected.
+    flags = QItemSelectionModel.SelectionFlag.Deselect | QItemSelectionModel.SelectionFlag.Rows
+    current = panel.view.currentIndex()
+    if not current.isValid():
+        current = panel.view.selectionModel().selectedRows(0)[0]
+        panel.view.selectionModel().setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
+    dropped = str(current.data(Qt.ItemDataRole.UserRole))
+    panel.view.selectionModel().select(current, flags)
+    assert set(panel.selected_ids()) == wanted - {dropped}
+    panel.show_tree()
+    assert set(panel.selected_ids()) == wanted - {dropped}
 
 
 @pytest.mark.parametrize("how", ["finish", "cancel"])

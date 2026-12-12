@@ -42,7 +42,8 @@ def _node(data: dict[str, Any]) -> Node:
     coverage = data["coverage"] or {"covered": 0, "total": 0}
     plain = {
         k: data[k]
-        for k in ("id", "kind", "name", "environment", "unit", "test_id", "file", "line", "outcome", "stale")
+        for k in ("id", "kind", "name", "environment", "unit", "test_id", "file", "line", "outcome", "stale",
+                  "source_file", "source_line")
     }
     return Node(
         **plain,

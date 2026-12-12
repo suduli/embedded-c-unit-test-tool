@@ -219,7 +219,10 @@ class TreePanel(QWidget):
                 if node_id in expanded or node_id == shown.id:
                     self.view.expand(item.index())
         if keep in items:
-            self.view.setCurrentIndex(items[keep].index())
+            # Current only: under multi-selection setCurrentIndex would also select the row.
+            self.view.selectionModel().setCurrentIndex(
+                items[keep].index(), QItemSelectionModel.SelectionFlag.NoUpdate
+            )
         flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
         for node_id in chosen & items.keys():
             self.view.selectionModel().select(items[node_id].index(), flags)
@@ -273,6 +276,8 @@ class TreePanel(QWidget):
         node = self.selected()
         if node is None or self.tree is None or not node.file:
             return False
+        if node.source_file:
+            return not show_source(self.details, self.tree.root, node.source_file, node.source_line)
         return not show_source(self.details, self.tree.root, node.file, node.line)
 
     def save_report(self) -> bool:

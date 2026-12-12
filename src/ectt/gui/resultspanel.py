@@ -34,7 +34,7 @@ def show_source(view: QPlainTextEdit, root: str, path: str, line: int) -> str:
     view.setExtraSelections([])
     text, problem = source_excerpt(root, BuildDiagnostic(path, line, 0, "note", ""))
     if problem:
-        reason = text_for("gui.build.source." + problem, path=path)
+        reason = text_for(f"gui.build.{problem}", file=path)
         view.setPlainText(reason)
         return reason
     view.setPlainText(text)

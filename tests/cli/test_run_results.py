@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from ectt.cli.exit_codes import EXIT_TEST_FAILURE
-from ectt.gui.results import RunProgress
+from ectt.gui.results import RunProgress, result_rows
+from ectt.gui.treemodel import load_tree, plan_runs
 from tests.cli.test_project_tree import CALC, UNIT, _ectt, _project, _run_node, _shown
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
@@ -84,3 +85,21 @@ def test_build_run_reports_each_test_and_keeps_one_report_on_stdout(
     assert [e["event"] for e in events] == ["build", "start", "done", "start", "done"]
     assert [e.get("outcome") for e in events if e["event"] == "done"] == ["fail", "pass"]
     assert progress.done == progress.total == 2
+
+
+def test_a_test_that_crashes_opens_where_it_is_defined(tmp_path: Path) -> None:
+    root, analysis = _project(tmp_path)
+    _run_node(root, analysis, CALC)
+    harness = next((root / "build" / "ectt" / "host" / "generated").rglob("harness.c"))
+    crash = "void ectt_test_crash(void) { volatile int *p = 0; *p = 1; }\n"
+    harness.write_text(harness.read_text(encoding="utf-8").replace(_END, crash + _END), encoding="utf-8", newline="\n")
+    _run_node(root, analysis, CALC)
+    tree, _error = load_tree(str(root), str(analysis))
+    assert tree is not None
+
+    (row,) = [r for r in result_rows(tree.node) if r.test == "crash"]
+
+    assert row.outcome == "error" and (root / row.file).resolve() == harness.resolve()
+    assert "ectt_test_crash" in harness.read_text(encoding="utf-8").splitlines()[row.line - 1]
+    runs, why = plan_runs(tree, CALC)  # the harness is not mistaken for a test-case file
+    assert not why and runs[0].test_files == ("tests/calc.tests",)

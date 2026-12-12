@@ -31,7 +31,8 @@ from ectt.prj.environments import (
     create_environment,
 )
 from ectt.prj.project import Project
-from ectt.rep.tree import Node, build_tree, filter_tree, unit_key
+from ectt.rep import tree as tree_module
+from ectt.rep.tree import Node, _case_lines, build_tree, filter_tree, unit_key
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
     TestCaseExpected,
@@ -474,3 +475,71 @@ def test_a_newer_run_whose_results_are_lost_still_supersedes(tmp_path: Path, dam
     root, problems = build_tree(project)
 
     assert root.counts["pass"] == 0 and any(p.startswith("results new") for p in problems)
+
+
+def _failed_at(case: DataDrivenTestCase, reported: str) -> Any:
+    failure = AssertionFailure("sum", "1", "2", SourceLocation(reported, 1))
+    return finalize_result(case.case_id, "fail", case.content_digest, failures=(failure,))
+
+
+@pytest.mark.parametrize(
+    ("reported", "expected"), [("src/util.h", "src/util.h"), ("lib/src/util.h", "lib/src/util.h")]
+)
+def test_an_exact_name_wins_over_the_same_ending_elsewhere(tmp_path: Path, reported: str, expected: str) -> None:
+    case = _case("c.1", "add")
+    project = _project(tmp_path, [case])
+    for name in ("lib/src/util.h", "src/util.h"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("/* u */\n", encoding="utf-8")
+    inputs = _write_run(project, "full", [_failed_at(case, reported)])
+    data = json.loads(inputs.read_text(encoding="utf-8"))
+    for name in ("lib/src/util.h", "src/util.h"):
+        data["sources"][name] = hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
+    inputs.write_text(json.dumps(data), encoding="utf-8")
+
+    root, _problems = build_tree(project)
+
+    assert _nodes(root)[f"{CALC}/fn:add/case:c.1"].failures[0]["file"] == expected
+
+
+def test_a_file_beside_the_harness_is_found_although_its_path_has_a_blank(tmp_path: Path) -> None:
+    case = _case("c.1", "add")
+    project = _project(tmp_path / "my project", [case])
+    _harness(project)
+    (project.root / HARNESS).with_name("check me.h").write_text("/* h */\n", encoding="utf-8")
+    reported = str((project.root / HARNESS).with_name("check me.h")).replace(" ", "_")
+    _write_run(project, "full", [_failed_at(case, reported)])
+
+    root, _problems = build_tree(project)
+
+    found = _nodes(root)[f"{CALC}/fn:add/case:c.1"].failures[0]["file"]
+    assert found == HARNESS.replace("harness.c", "check me.h")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '"test_cases":\n  - "id": "c.1"\n    "x": "y"\n',
+        "test_cases:\n  - {unit: a, id: c.10, x: y}\n  - {unit: a, id: c.1, x: y}\n",
+        "test_cases:\n  -   id:   c.1   # note\n",
+    ],
+)
+def test_the_line_of_a_case_is_found_in_any_layout(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "a.tests"
+    path.write_text(text, encoding="utf-8")
+
+    line = _case_lines(path)["c.1"]
+
+    assert "c.1" in text.splitlines()[line - 1] and "c.10" not in text.splitlines()[line - 1]
+
+
+def test_many_failures_read_each_case_file_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cases = [_case(f"c.{n}", "add") for n in range(50)]
+    project = _project(tmp_path, cases)
+    _write_run(project, "full", [_failed_at(case, "ectt-generated") for case in cases])
+    reads: list[Path] = []
+    monkeypatch.setattr(tree_module, "_case_lines", lambda path: reads.append(path) or {})
+
+    build_tree(project)
+
+    assert len(reads) == 1

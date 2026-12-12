@@ -46,7 +46,9 @@ def result_rows(tree: Node, *, failures_only: bool = False) -> list[ResultRow]:
                 for f in node.failures
             )
         else:
-            rows.append(ResultRow(*common, file=node.file))
+            rows.append(
+                ResultRow(*common, file=node.source_file or node.file, line=node.source_line)
+            )
     return rows
 
 
