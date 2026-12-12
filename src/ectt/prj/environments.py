@@ -153,7 +153,7 @@ def _checked_path(project: Project, name: str, *, must_exist: bool) -> Path:
 def _name_problem(name: str) -> str:
     if not isinstance(name, str) or _NAME_RE.fullmatch(name) is None:
         return "invalid_environment_name"
-    if name.endswith("."):
+    if name.endswith((".", _SUFFIX)):
         return "invalid_environment_name"
     if name.split(".")[0].lower() in _RESERVED_STEMS:
         return "reserved_environment_name"

@@ -259,6 +259,17 @@ _ENVIRONMENT_LIST_ARGUMENTS = (
     Argument("--names", help=text_for("cli.arg.environment.names")),
 )
 
+_SCOPE_PREVIEW_ARGUMENTS = (
+    Argument("--analysis", required=True, help=text_for("cli.arg.scope.analysis")),
+    Argument("--members", required=True, help=text_for("cli.arg.scope.members")),
+)
+_SCOPE_CREATE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.scope.root")),
+    Argument("--name", required=True, help=text_for("cli.arg.scope.name")),
+    Argument("--members", required=True, help=text_for("cli.arg.scope.members")),
+)
+_SCOPE_LIST_ARGUMENTS = (Argument("--root", required=True, help=text_for("cli.arg.scope.root")),)
+
 _ARCHIVE_EXPORT_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.archive_export.root")),
     Argument("--out", required=True, help=text_for("cli.arg.archive_export.out")),
@@ -369,6 +380,9 @@ def default_catalogue() -> Catalogue:
         ("environment-update", text_for("cli.op.environment-update.summary"), _ENVIRONMENT_UPDATE_ARGUMENTS),
         ("environment-delete", text_for("cli.op.environment-delete.summary"), _ENVIRONMENT_DELETE_ARGUMENTS),
         ("environment-list", text_for("cli.op.environment-list.summary"), _ENVIRONMENT_LIST_ARGUMENTS),
+        ("scope-preview", text_for("cli.op.scope-preview.summary"), _SCOPE_PREVIEW_ARGUMENTS),
+        ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
+        ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),
     ):
         catalogue.register(
             Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)

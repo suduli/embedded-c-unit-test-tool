@@ -32,6 +32,7 @@ from ectt.gui.commandline import (
     show_command,
 )
 from ectt.gui.projectpanel import ProjectPanel
+from ectt.gui.scopepanel import ScopePanel
 
 __all__ = ["MainWindow"]
 
@@ -78,8 +79,11 @@ class MainWindow(QMainWindow):
         self.project = ProjectPanel()
         tabs = QTabWidget()
         tabs.addTab(self.project, text_for("gui.tab.project"))
+        self.scope = ScopePanel(self.project.session)
+        tabs.addTab(self.scope, text_for("gui.tab.scope"))
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
+        tabs.currentChanged.connect(lambda _index: self.scope.update_save())
         self.setCentralWidget(tabs)
 
         self.operations.currentTextChanged.connect(self._select)

@@ -307,3 +307,10 @@ def test_delete_file_refuses_the_output_root(project: Project) -> None:
     (project.root / "build" / "ectt" / "x.env").write_text("x", encoding="utf-8")
     with pytest.raises(ProjectLocationError):
         project.delete_file("build/ectt/x.env")
+
+
+def test_a_name_ending_in_the_file_suffix_is_refused(project: Project) -> None:
+    """verifies: TOOL-UIX-060 - 'a.env' would be stored as a.env.env."""
+    with pytest.raises(EnvironmentRefusal) as refused:
+        create_environment(project, _env("a.env"))
+    assert refused.value.reason == "invalid_environment_name"
