@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -71,3 +72,43 @@ def test_running_an_operation_shows_the_engine_output_and_exit_code(app: QApplic
             break
     text = window.console.toPlainText()
     assert "$ ectt environment-check" in text and "[exit code" in text
+
+
+def test_the_project_tab_creates_edits_ticks_and_deletes(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-060, TOOL-UIX-070, TOOL-UIX-100 - the same steps as the commands, through the tab."""
+    from PySide6.QtCore import Qt
+
+    from ectt.gui.environments import EnvironmentForm
+
+    window = MainWindow()
+    panel = window.project
+    assert not panel.buttons["add_env"].isEnabled()
+    assert panel.create_project(str(tmp_path / "p"), "demo", ["src"])
+    assert "demo" in panel.title.text() and panel.buttons["add_env"].isEnabled()
+    assert panel.save_environment(EnvironmentForm(name="a.host", sources_text="src/a.c"), existing=False)
+    assert panel.save_environment(EnvironmentForm(name="b.host", sources_text="src/a.c"), existing=False)
+    assert panel.environments.count() == 2
+
+    panel.environments.item(1).setCheckState(Qt.CheckState.Checked)
+    assert panel.session.ticked == {"b.host"} and panel.check_selection()
+    panel.environments.item(0).setCheckState(Qt.CheckState.Checked)
+    assert panel.session.ticked == {"a.host", "b.host"}
+
+    assert not panel.save_environment(EnvironmentForm(name="c", toolchain="tcc", sources_text="src/a.c"), existing=False)
+    assert "unknown_toolchain" in panel.status.text()
+    assert panel.delete_environment("a.host") and panel.environments.count() == 1
+
+    panel.close_project()
+    assert panel.environments.count() == 0 and not panel.buttons["add_env"].isEnabled()
+    assert panel.open_project(str(tmp_path / "p")) and panel.environments.count() == 1
+
+
+def test_the_environment_dialog_round_trips_its_form(app: QApplication) -> None:
+    """verifies: TOOL-UIX-070 - sources or scope, and the four dropdowns."""
+    from ectt.gui.environments import CHOICES, EnvironmentForm
+    from ectt.gui.projectpanel import EnvironmentDialog
+
+    form = EnvironmentForm(name="e", sources_text="src/a.c", toolchain="clang", target="embedded", coverage="mcdc", framework="cmocka")
+    dialog = EnvironmentDialog(form, editing=True)
+    assert dialog.form() == form and dialog.name.isReadOnly()
+    assert [dialog.combos["toolchain"].itemText(i) for i in range(dialog.combos["toolchain"].count())] == list(CHOICES["toolchain"])
