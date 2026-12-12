@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,12 @@ class Node:
     total: int = 0  # 0: no coverage data
     stale: bool = False
     notes: list[str] = field(default_factory=list)
+    #: Of a failed case: assertion, expected, actual, what the harness reported, and the
+    #: ``file``/``line`` to open ("" and 0 when no such file is found).
+    failures: list[dict[str, Any]] = field(default_factory=list)
+    #: Of a test: the file and line that define it (its ``.tests`` entry, or the harness).
+    source_file: str = ""
+    source_line: int = 0
     children: list[Node] = field(default_factory=list)
 
     def mark_stale(self, why: str) -> None:
@@ -110,6 +117,9 @@ class Node:
             "coverage": {"covered": self.covered, "total": self.total} if self.total else None,
             "stale": self.stale,
             "notes": list(self.notes),
+            "failures": [dict(failure) for failure in self.failures],
+            "source_file": self.source_file,
+            "source_line": self.source_line,
             "children": [child.to_dict() for child in self.children],
         }
 
@@ -197,6 +207,38 @@ class _Sources:
     def __init__(self, root: Path) -> None:
         self.root = root
         self._seen: dict[str, str | None] = {}
+        self._cases: dict[str, dict[str, int]] = {}
+        self._beside: dict[str, list[str]] = {}
+        self._tests: dict[str, dict[str, int]] = {}
+
+    def definition_line(self, harness: str, test: str) -> int:
+        """The line of a hand-written test in ``harness``, which is read once."""
+        if harness not in self._tests:
+            self._tests[harness] = _definition_lines(self.root / harness)
+        return self._tests[harness].get(test, 0)
+
+    def case_line(self, cases_file: str, case_id: str) -> int:
+        """The line of the case in its file, which is read once."""
+        if cases_file not in self._cases:
+            self._cases[cases_file] = _case_lines(self.root / cases_file)
+        return self._cases[cases_file].get(case_id, 0)
+
+    def beside(self, harness: str) -> list[str]:
+        """The files in the harness folder, listed once."""
+        if harness not in self._beside:
+            folder = (self.root / harness).parent
+            found: list[str] = []
+            try:
+                for path in sorted(folder.iterdir())[:_MAX_FILES]:
+                    if path.is_file():
+                        real = path.resolve()
+                        found.append(
+                            (real.relative_to(self.root) if real.is_relative_to(self.root) else real).as_posix()
+                        )
+            except OSError:
+                pass
+            self._beside[harness] = found
+        return self._beside[harness]
 
     def digest(self, relpath: str) -> str | None:
         if relpath not in self._seen:
@@ -371,6 +413,108 @@ def _environment_units(project: Project, env: Environment, problems: list[str]) 
     return sorted(set(units))
 
 
+#: What generated checks report as their source file.
+_GENERATED = "ectt-generated"
+
+
+def _as_reported(path: str) -> str:
+    """``path`` as the harness prints it: blanks and control characters become ``_``."""
+    return "".join("_" if c <= " " or c == "\x7f" else c for c in path.replace("\\", "/")).casefold()
+
+
+#: An ``id`` entry, on its own line or inside a flow mapping.
+_ID_ENTRY = re.compile(r"""(?:^\s*(?:-\s*)?|[{,]\s*)["']?id["']?\s*:\s*["']?([^"',}\]#\s]+)["']?\s*(?=$|[,}#])""")
+
+
+def _case_lines(path: Path) -> dict[str, int]:
+    """Case id to the line of its ``id`` entry, for one ``.tests`` file."""
+    found: dict[str, int] = {}
+    try:
+        lines = _read(path).decode("utf-8").splitlines()
+    except (OSError, ValueError):
+        return found
+    for number, line in enumerate(lines, start=1):
+        for match in _ID_ENTRY.finditer(line):
+            found.setdefault(match.group(1), number)
+    return found
+
+
+#: With a body: a prototype is not where the test is.
+_DEFINITION = re.compile(r"\bvoid\s+ectt_test_(\w+)\s*\(\s*(?:void\s*)?\)\s*\{")
+_COMMENT_OR_STRING = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.DOTALL)
+
+
+def _code_only(text: str) -> str:
+    """``text`` with comments, literals and ``#if 0`` blocks emptied, every line kept in place."""
+    bare = _COMMENT_OR_STRING.sub(lambda match: " " + "\n" * match.group().count("\n"), text)
+    lines, off = bare.split("\n"), 0  # off: how deep inside a disabled block
+    for number, line in enumerate(lines):
+        words = line.replace("#", "# ", 1).split() if line.lstrip().startswith("#") else []
+        directive = words[1] if len(words) > 1 else ""
+        if off:
+            if directive.startswith("if"):
+                off += 1
+            elif directive == "endif":
+                off -= 1
+            elif off == 1 and directive in ("else", "elif"):
+                off = 0
+            lines[number] = ""
+        elif directive == "if" and words[2:] == ["0"]:
+            off = 1
+    return "\n".join(lines)
+
+
+def _definition_lines(path: Path) -> dict[str, int]:
+    """Hand-written test name to the line that defines it, for one harness."""
+    try:
+        text = _code_only(_read(path).decode("utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return {}
+    found: dict[str, int] = {}
+    line, seen = 1, 0
+    for match in _DEFINITION.finditer(text):
+        line, seen = line + text.count("\n", seen, match.start()), match.start()
+        found.setdefault(match.group(1), line)
+    return found
+
+
+def _locate(sources: _Sources, reported: str, line: int, run: _Run, case_id: str, cases_file: str) -> tuple[str, int]:
+    """The file and line to open for a failure, or ``("", 0)``.
+
+    A generated check names no source: the case that states the expectation is opened. Otherwise
+    the reported name is matched against what the run was built from (exactly, then by its end),
+    then against the files beside the harness and under the project root.
+    """
+    root = sources.root
+    if reported == _GENERATED:
+        return (cases_file, sources.case_line(cases_file, case_id)) if cases_file else ("", 0)
+    wanted = _as_reported(reported).removeprefix("./")
+    built = [run.harness, *run.sources]
+    for candidate in built:
+        if wanted in (_as_reported(candidate), _as_reported(str(root / candidate))):
+            return candidate, line
+    for candidate in built:
+        if _as_reported(str(root / candidate)).endswith("/" + wanted):
+            return candidate, line
+    beside = sources.beside(run.harness)
+    for base in (Path(run.harness).parent, Path()):
+        relative = base / reported
+        path = root / relative
+        try:
+            inside = path.resolve().is_relative_to(root) or relative.is_absolute()
+            if inside and path.is_file():
+                real = path.resolve()
+                return (real.relative_to(root) if real.is_relative_to(root) else real).as_posix(), line
+        except (OSError, ValueError):
+            continue
+    # A name with blanks in it only matches after the same mangling.
+    for candidate in beside:
+        full = _as_reported(str(root / candidate))
+        if wanted in (full, _as_reported(Path(candidate).name)) or full.endswith("/" + wanted):
+            return candidate, line
+    return "", 0
+
+
 def _case_node(
     parent: Node,
     test_id: str,
@@ -402,12 +546,32 @@ def _case_node(
         if changed:
             node.mark_stale(f"the result ({run.record.outcome}) is from before {', '.join(changed)} changed")
             outcome = "not_run"
+        if outcome == "fail":
+            for failure in run.record.failures:
+                where, number = _locate(
+                    sources, failure.location.file, failure.location.line, run, test_id, cases_file
+                )
+                node.failures.append(
+                    {
+                        "assertion": failure.assertion,
+                        "expected": failure.expected,
+                        "actual": failure.actual,
+                        "reported": f"{failure.location.file}:{failure.location.line}",
+                        "file": where,
+                        "line": number,
+                    }
+                )
         for failure in run.record.failures:
             node.notes.append(
                 f"{failure.assertion}: expected {failure.expected}, got {failure.actual} "
                 f"({failure.location.file}:{failure.location.line})"
             )
     node.outcome = outcome
+    if case is not None:
+        node.source_file, node.source_line = cases_file, sources.case_line(cases_file, test_id)
+    elif run is not None and run.harness:
+        node.source_file = run.harness
+        node.source_line = sources.definition_line(run.harness, test_id)
     node.counts[outcome] = 1
     return node
 

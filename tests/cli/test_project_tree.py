@@ -55,8 +55,8 @@ def _ectt(*argv: str) -> tuple[int, str, str]:
     return run(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
 
 
-def _project(tmp_path: Path) -> tuple[Path, Path]:
-    root = tmp_path / "my project"
+def _project(tmp_path: Path, folder: str = "my project") -> tuple[Path, Path]:
+    root = tmp_path / folder
     (root / "src").mkdir(parents=True)
     (root / "src" / "calc.h").write_text("int add(int a, int b);\n", encoding="utf-8")
     (root / UNIT).write_text('#include "calc.h"\nint add(int a, int b) { return a + b; }\n', encoding="utf-8")

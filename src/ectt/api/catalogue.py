@@ -219,6 +219,7 @@ _BUILD_RUN_ARGUMENTS = (
     Argument("--cflags", help=text_for("cli.arg.build_run.cflags")),
     Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
     Argument("--select", help=text_for("cli.arg.build_run.select")),
+    Argument("--progress", kind="flag", help=text_for("cli.arg.build_run.progress")),
 )
 
 _PROJECT_TREE_ARGUMENTS = (

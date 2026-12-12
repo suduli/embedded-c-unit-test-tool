@@ -170,6 +170,7 @@ on the command line. Coverage and cross compilers are also **not yet available**
 | `--cflags` | no | JSON list of extra compiler flags |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 | `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
+| `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build"}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome` |
 
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
@@ -202,6 +203,11 @@ It reads `environments/`, `scopes/`, `tests/**/*.tests` and, below the output ro
 | `--match` | no | keep nodes whose name contains this text, ignoring case, with their parents |
 | `--status` | no | `pass`, `fail`, `error`, `timeout`, `not_run`, `stale` or `untested` |
 | `--coverage-below` | no | keep nodes whose coverage is strictly below this percentage (0 to 100) |
+
+A test case node has `source_file` and `source_line`: its entry in the `.tests` file or, hand-written, its definition
+in the harness. A failed case lists its `failures`: `assertion`, `expected`, `actual`, `reported` (what the harness printed) and the
+`file` and `line` to open. A generated case points at its own entry in the `.tests` file. When no file is found,
+`file` is empty. Blanks inside expected and actual values are printed by the harness as `_`.
 
 ## `host-run`
 

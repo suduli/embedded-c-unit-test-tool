@@ -8,8 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QProcess, Qt
-from PySide6.QtGui import QStandardItem, QStandardItemModel, QTextCursor, QTextFormat
+from PySide6.QtCore import (
+    QItemSelection,
+    QItemSelectionModel,
+    QModelIndex,
+    QProcess,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -17,19 +24,19 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QSplitter,
-    QTextEdit,
     QTreeView,
     QVBoxLayout,
     QWidget,
 )
 
-from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
-from ectt.gui.build import source_excerpt
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
 from ectt.gui.environments import ProjectSession
+from ectt.gui.results import RunProgress
+from ectt.gui.resultspanel import show_source
 from ectt.gui.treemodel import (
     Tree,
     can_build_anyway,
@@ -52,6 +59,9 @@ def _coverage(node: Node) -> str:
 
 
 class TreePanel(QWidget):
+    #: Emitted with the loaded tree (or None) each time it is read.
+    loaded = Signal(object)
+
     def __init__(self, session: ProjectSession) -> None:
         super().__init__()
         self._session = session
@@ -60,6 +70,8 @@ class TreePanel(QWidget):
         self._plan: list[list[list[str]]] = []
         self._process: QProcess | None = None
         self._cancelled = False
+        self.progress: RunProgress | None = None
+        self._errors = ""
 
         def line(name: str) -> QLineEdit:
             field = QLineEdit()
@@ -80,6 +92,7 @@ class TreePanel(QWidget):
         self.view = QTreeView()
         self.view.setModel(self.model)
         self.view.setUniformRowHeights(True)
+        self.view.setSelectionMode(QTreeView.SelectionMode.ExtendedSelection)
         self.view.setEditTriggers(QTreeView.EditTrigger.NoEditTriggers)
         self.view.setAccessibleName(text_for("gui.tree.label"))
 
@@ -127,6 +140,12 @@ class TreePanel(QWidget):
         layout.addLayout(filters)
         layout.addWidget(self.message)
         layout.addWidget(split, 1)
+        self.bar = QProgressBar()
+        self.bar.setVisible(False)
+        self.status_line = QLabel()
+        self.status_line.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.bar)
+        layout.addWidget(self.status_line)
         layout.addWidget(self.cflags)
         layout.addLayout(actions)
 
@@ -135,6 +154,7 @@ class TreePanel(QWidget):
         self.below.textChanged.connect(self.show_tree)
         self.status.currentIndexChanged.connect(self.show_tree)
         self.view.selectionModel().currentChanged.connect(self._selected)
+        self.view.selectionModel().selectionChanged.connect(self._selected)
         self.run_button.clicked.connect(self.run)
         self.cancel_button.clicked.connect(self.cancel)
         self.open_button.clicked.connect(self.open_file)
@@ -148,6 +168,7 @@ class TreePanel(QWidget):
             self.tree = None
             self.message.setText(text_for("gui.tree.no_project"))
             self.show_tree()
+            self.loaded.emit(None)
             return False
         tree, error = load_tree(self._session.root, self.analysis.text().strip())
         self.tree = tree
@@ -157,6 +178,7 @@ class TreePanel(QWidget):
             self.message.setText("\n".join(tree.problems[:5]))
             self.message.setToolTip("\n".join(tree.problems))
         self.show_tree()
+        self.loaded.emit(tree)
         return tree is not None
 
     def _threshold(self) -> float | None:
@@ -171,6 +193,7 @@ class TreePanel(QWidget):
 
     def show_tree(self) -> None:
         keep = self.selected_id()
+        chosen = set(self.selected_ids())
         expanded = self._expanded()
         self.model.clear()
         headers = ["name", *OUTCOMES, "coverage", "stale"]
@@ -203,7 +226,15 @@ class TreePanel(QWidget):
                 if node_id in expanded or node_id == shown.id:
                     self.view.expand(item.index())
         if keep in items:
-            self.view.setCurrentIndex(items[keep].index())
+            # Current only: under multi-selection setCurrentIndex would also select the row.
+            self.view.selectionModel().setCurrentIndex(
+                items[keep].index(), QItemSelectionModel.SelectionFlag.NoUpdate
+            )
+        flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+        for node_id in chosen & items.keys():
+            self.view.selectionModel().select(items[node_id].index(), flags)
+        # Commit them: Qt replaces the last selection made when Shift extends from the current row.
+        self.view.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
         self.view.resizeColumnToContents(0)
         self._selected()
 
@@ -224,6 +255,10 @@ class TreePanel(QWidget):
         index = self.view.currentIndex()
         return str(index.siblingAtColumn(0).data(_ID) or "") if index.isValid() else ""
 
+    def selected_ids(self) -> list[str]:
+        """The highlighted nodes: what Run runs. A row the filter hides is no longer selected."""
+        return [str(index.data(_ID)) for index in self.view.selectionModel().selectedRows(0)]
+
     def selected(self) -> Node | None:
         """The selected node with all its children, whatever the filter hides."""
         if self.tree is None:
@@ -233,7 +268,7 @@ class TreePanel(QWidget):
     def _selected(self, *_args: object) -> None:
         node = self.selected()
         running = self._process is not None
-        self.run_button.setEnabled(node is not None and not running)
+        self.run_button.setEnabled(bool(self.selected_ids()) and not running)
         self.open_button.setEnabled(node is not None and bool(node.file))
         self.report_button.setEnabled(node is not None)
         self.load_button.setEnabled(not running)
@@ -248,23 +283,9 @@ class TreePanel(QWidget):
         node = self.selected()
         if node is None or self.tree is None or not node.file:
             return False
-        shown = BuildDiagnostic(node.file, node.line, 0, "note", "")
-        text, problem = source_excerpt(self.tree.root, shown)
-        if problem:
-            self.details.setPlainText(text_for("gui.build.source." + problem, path=node.file))
-            return False
-        self.details.setPlainText(text)
-        block = self.details.document().findBlockByLineNumber(max(node.line - 1, 0))
-        if node.line and block.isValid():
-            cursor = QTextCursor(block)
-            self.details.setTextCursor(cursor)
-            selection = QTextEdit.ExtraSelection()
-            selection.format.setBackground(self.palette().alternateBase())
-            selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
-            selection.cursor = cursor
-            self.details.setExtraSelections([selection])
-            self.details.centerCursor()
-        return True
+        if node.source_file:
+            return not show_source(self.details, self.tree.root, node.source_file, node.source_line)
+        return not show_source(self.details, self.tree.root, node.file, node.line)
 
     def save_report(self) -> bool:
         node = self.selected()
@@ -285,43 +306,91 @@ class TreePanel(QWidget):
         return not error
 
     def run(self) -> None:
-        node = self.selected()
-        if node is None or self.tree is None or self._process is not None:
+        if self.tree is None or self._process is not None:
             return
-        runs, why = plan_runs(self.tree, node.id)
+        runs, why = plan_runs(self.tree, self.selected_ids())
         self.console.clear()
         plan: list[list[list[str]]] = []
+        planned: list[int] = []
         for unit_run in runs:
             commands, refusal = unit_run.commands(self.tree, self.cflags.text())
             if refusal:
                 self.console.appendPlainText(refusal)
             else:
                 plan.append(commands)
+                planned.append(unit_run.expected)
         self.message.setText(why)
         if not plan:
             return
+        self.start(plan, planned)
+
+    def start(self, plan: list[list[list[str]]], planned: list[int]) -> None:
+        """Run each unit's commands in turn, showing progress."""
         self._plan, self._queue, self._cancelled = plan, [], False
+        self.progress = RunProgress(planned)
+        self._units = len(plan)
+        self.bar.setVisible(True)
         self._next()
+
+    def _show_progress(self) -> None:
+        progress = self.progress
+        if progress is None:
+            return
+        self.bar.setRange(0, max(progress.total, 1))
+        self.bar.setValue(progress.done)
+        now = progress.current or (text_for("gui.tree.building") if progress.building else "")
+        self.status_line.setText(
+            text_for(
+                "gui.tree.progress",
+                unit=progress.unit + 1,
+                units=self._units,
+                done=progress.done,
+                total=progress.total,
+                now=now,
+            )
+        )
 
     def _next(self) -> None:
         if not self._queue:
+            if self.progress is not None and len(self._plan) < self._units:
+                self.progress.finish_unit()
             if not self._plan or self._cancelled:
                 self._finish_run()
                 return
+            if self.progress is not None:
+                self.progress.start_unit(self._units - len(self._plan))
             self._queue = self._plan.pop(0)
         argv = self._queue.pop(0)
         self.console.appendPlainText("$ " + show_command(argv))
+        if argv and argv[0] == "build-run":
+            argv = [*argv, "--progress"]
         program, arguments = process_command(argv)
         process = QProcess(self)
-        process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        process.readyReadStandardError.connect(self._read_errors)
         process.finished.connect(self._step_finished)
         process.errorOccurred.connect(self._step_failed)
         self._process = process
+        self._errors = ""
         self._selected()
+        self._show_progress()
         process.start(program, arguments)
+
+    def _read_errors(self, last: bool = False) -> None:
+        """Progress lines move the bar; anything else the command says goes to the console."""
+        if self._process is None:
+            return
+        self._errors += bytes(self._process.readAllStandardError().data()).decode("utf-8", errors="replace")
+        lines = self._errors.split("\n")
+        self._errors = "" if last else lines.pop()
+        for line in (raw.rstrip("\r") for raw in lines):
+            if self.progress is not None and self.progress.feed(line):
+                self._show_progress()
+            elif line:
+                self.console.appendPlainText(line)
 
     def _take_output(self) -> None:
         if self._process is not None:
+            self._read_errors(last=True)
             data = bytes(self._process.readAllStandardOutput().data())
             self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
             self._process.deleteLater()
@@ -338,7 +407,7 @@ class TreePanel(QWidget):
         command = self._process.arguments()[2] if self._process is not None else ""
         self._take_output()
         self.console.appendPlainText(text_for("gui.exit", code=code))
-        if code and command == "generate-harness":
+        if code and command == "generate-harness" and not self._cancelled:
             if self._queue and can_build_anyway(self._queue[0]):
                 self.console.appendPlainText(text_for("gui.tree.harness_kept"))
             else:
@@ -347,6 +416,9 @@ class TreePanel(QWidget):
 
     def _finish_run(self) -> None:
         done = text_for("gui.tree.cancelled" if self._cancelled else "gui.tree.finished")
+        self.bar.setVisible(False)
+        self.status_line.setText(done)
+        self.progress = None
         self.load()
         self.console.appendPlainText(done)
         self._selected()

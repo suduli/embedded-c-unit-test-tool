@@ -399,3 +399,220 @@ def test_a_refused_generation_builds_the_harness_that_is_there(app: QApplication
         app.processEvents()
         time.sleep(0.02)
     assert panel.console.toPlainText().count("$ ") == (2 if there else 1), panel.console.toPlainText()
+
+
+def test_the_results_tab_lists_failures_and_opens_them(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-220"""
+    from ectt.exh.results import AssertionFailure, SourceLocation, finalize_result
+    from ectt.rep.tree import unit_key
+    from tests.rep.test_tree import UNIT, _case, _project, _record, _write_run
+
+    cases = [_case("c.1", "add"), _case("c.2", "add")]
+    project = _project(tmp_path, cases)
+    (tmp_path / UNIT).write_text("/* one */\n/* two */\n/* three */\n", encoding="utf-8")
+    failures = tuple(
+        AssertionFailure("sum", "1", "2", SourceLocation(name, 3)) for name in ("calc.c", "gone.c")
+    )
+    failed = finalize_result("c.2", "fail", cases[1].content_digest, failures=failures)
+    _write_run(project, unit_key(UNIT), [_record(cases[0], "pass"), failed])
+    window = MainWindow()
+    panel = window.results
+    assert window.project.open_project(str(tmp_path))
+    assert window.tree.load()
+
+    assert panel.table.rowCount() == 3 and "1 passed, 1 failed" in panel.summary.text()
+    panel.failures_only.setChecked(True)
+    assert panel.table.rowCount() == 2  # one per failure
+    panel.table.setCurrentCell(0, 0)
+    assert panel.source.textCursor().blockNumber() == 2 and "three" in panel.source.toPlainText()
+    assert window.tree.load() and panel.table.currentRow() == 0  # the selection survives a reload
+    # A file that cannot be found is said to be missing, with what the test reported.
+    panel.table.setCurrentCell(1, 0)
+    assert "gone.c:3" in panel.source.toPlainText()
+    assert not panel.open_row(1) and not panel.open_row(7)
+    # A file that has gone since the tree was loaded is said to be gone.
+    panel.table.setCurrentCell(0, 0)
+    (tmp_path / UNIT).unlink()
+    assert not panel.open_row(0) and "was not found" in panel.source.toPlainText()
+
+
+def test_a_tree_selection_of_several_cases_is_run_together(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-210"""
+    from PySide6.QtCore import QItemSelectionModel
+
+    from tests.rep.test_tree import CALC, _case, _project
+
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "sub")])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path)) and panel.load()
+    wanted = {f"{CALC}/fn:add", f"{CALC}/fn:sub"}
+    flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    for row in panel.model.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive):
+        if row.data(Qt.ItemDataRole.UserRole) in wanted:
+            panel.view.selectionModel().select(row.index(), flags)
+    assert set(panel.selected_ids()) == wanted
+    panel.show_tree()  # a reload or filter keeps the selection
+    assert set(panel.selected_ids()) == wanted
+    # A row that is current but deselected stays deselected.
+    flags = QItemSelectionModel.SelectionFlag.Deselect | QItemSelectionModel.SelectionFlag.Rows
+    current = panel.view.currentIndex()
+    if not current.isValid():
+        current = panel.view.selectionModel().selectedRows(0)[0]
+        panel.view.selectionModel().setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
+    dropped = str(current.data(Qt.ItemDataRole.UserRole))
+    panel.view.selectionModel().select(current, flags)
+    assert set(panel.selected_ids()) == wanted - {dropped}
+    panel.show_tree()
+    assert set(panel.selected_ids()) == wanted - {dropped}
+
+
+@pytest.mark.parametrize("how", ["finish", "cancel"])
+def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, how: str) -> None:
+    """verifies: TOOL-UIX-210 - visible progress, and cancel while a test is running."""
+    if shutil.which("gcc") is None:
+        pytest.skip("needs gcc on PATH")
+    root, harness = tmp_path / "root", tmp_path / "harness"
+    (root / "src").mkdir(parents=True)
+    harness.mkdir()
+    (root / "src" / "a.c").write_text("int a(void) { return 0; }\n", encoding="utf-8")
+    pid_file = tmp_path / "pid"
+    record = f'FILE *f = fopen("{pid_file.as_posix()}", "w"); fprintf(f, "%d\\n", (int)getpid()); fclose(f);'
+    hang = record + " volatile int spin = 1; while (spin) {}" if how == "cancel" else ""
+    process_header = "process.h" if sys.platform == "win32" else "unistd.h"
+    (harness / "harness.c").write_text(
+        f"#include <stdio.h>\n#include <{process_header}>\n"
+        "void ectt_begin_test(const char *i) {} void ectt_end_test(void) {}\n"
+        "void ectt_run_setup(void) {} void ectt_run_teardown(void) {}\n"
+        f"void ectt_test_one(void) {{}}\nvoid ectt_test_two(void) {{ {hang} }}\n",
+        encoding="utf-8",
+    )
+    window = MainWindow()
+    panel = window.tree
+    build = ["build-run", "--root", str(root), "--unit", "src/a.c", "--harness", str(harness),
+             "--output", str(tmp_path / "out"), "--timeout", "120"]
+    panel.start([[build]], [2])
+    assert not panel.bar.isHidden()
+    seen: list[str] = []
+    deadline = time.monotonic() + 90
+    wanted = "two" if how == "cancel" else "Run finished."
+    while time.monotonic() < deadline and wanted not in panel.status_line.text():
+        app.processEvents()
+        if panel.status_line.text() not in seen:
+            seen.append(panel.status_line.text())
+        time.sleep(0.01)
+    if how == "cancel":
+        assert panel.progress is not None and (panel.progress.done, panel.progress.total) == (1, 2)
+        assert panel.bar.value() == 1 and panel.bar.maximum() == 2
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text().endswith("\n")):
+            time.sleep(0.02)
+        pid = int(pid_file.read_text())
+        assert _alive(pid)
+        panel.cancel()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and panel._process is not None:
+            app.processEvents()
+            time.sleep(0.01)
+        assert panel.status_line.text() == "Run cancelled."
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and _alive(pid):
+            time.sleep(0.05)
+        assert not _alive(pid)  # the hanging test executable is gone, not only the engine
+    else:
+        assert panel.status_line.text() == "Run finished.", seen
+    assert panel._process is None and panel.bar.isHidden() and "ectt_progress" not in panel.console.toPlainText()
+
+
+def test_only_highlighted_rows_can_be_run(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-210 - a deselected or hidden test is not run."""
+    from PySide6.QtTest import QTest
+
+    from tests.rep.test_tree import CALC, _case, _project
+
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "sub")])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path)) and panel.load()
+    window.resize(900, 600)
+    window.tabs.setCurrentWidget(panel)
+    window.show()
+    panel.view.expandAll()
+    app.processEvents()
+
+    def click(name: str, modifier: Qt.KeyboardModifier = Qt.KeyboardModifier.NoModifier) -> None:
+        (item,) = panel.model.findItems(name, Qt.MatchFlag.MatchRecursive)
+        QTest.mouseClick(
+            panel.view.viewport(), Qt.MouseButton.LeftButton, modifier, panel.view.visualRect(item.index()).center()
+        )
+
+    one, two = f"{CALC}/fn:add/case:c.1", f"{CALC}/fn:sub/case:c.2"
+    click("c.1")
+    assert panel.selected_ids() == [one] and panel.run_button.isEnabled()
+    click("c.1", Qt.KeyboardModifier.ControlModifier)
+    assert panel.selected_ids() == [] and not panel.run_button.isEnabled()
+    panel.run()
+    assert panel._process is None
+    panel.show_tree()  # a reload does not select it again
+    assert panel.selected_ids() == [] and not panel.run_button.isEnabled()
+    assert panel.open_button.isEnabled()  # the current row can still be opened
+
+    panel.view.expandAll()
+    click("c.1")
+    click("c.2", Qt.KeyboardModifier.ControlModifier)
+    assert panel.selected_ids() == [one, two]
+    panel.match.setText("c.2")  # hides c.1, which is then no longer selected
+    assert panel.selected_ids() == [two]
+    panel.match.clear()
+    assert panel.selected_ids() == [two]
+    window.close()
+
+
+def test_a_result_stays_selected_when_its_line_moves(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-220"""
+    from tests.rep.test_tree import _case, _project
+
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "add")])
+    window = MainWindow()
+    panel = window.results
+    assert window.project.open_project(str(tmp_path)) and window.tree.load()
+    panel.table.setCurrentCell(1, 0)
+    before = panel.rows[1].line
+    cases = tmp_path / "tests" / "calc.tests"
+    cases.write_text("# note\n" + cases.read_text(encoding="utf-8"), encoding="utf-8")
+
+    assert window.tree.load()
+
+    assert panel.table.currentRow() == 1 and panel.rows[1].line == before + 1
+    assert panel.source.textCursor().blockNumber() == before
+
+
+def test_shift_after_a_reload_keeps_the_restored_rows(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-210"""
+    from PySide6.QtTest import QTest
+
+    from tests.rep.test_tree import _case, _project
+
+    _project(tmp_path, [_case(f"c.{n}", "add") for n in range(1, 7)])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path)) and panel.load()
+    window.resize(900, 600)
+    window.tabs.setCurrentWidget(panel)
+    window.show()
+
+    def click(name: str, modifier: Qt.KeyboardModifier) -> None:
+        panel.view.expandAll()
+        app.processEvents()
+        (item,) = panel.model.findItems(name, Qt.MatchFlag.MatchRecursive)
+        QTest.mouseClick(
+            panel.view.viewport(), Qt.MouseButton.LeftButton, modifier, panel.view.visualRect(item.index()).center()
+        )
+
+    for keep in ("c.1", "c.3", "c.4", "c.5"):  # several, so that the order they are restored in matters
+        click(keep, Qt.KeyboardModifier.ControlModifier)
+    click("c.6", Qt.KeyboardModifier.ControlModifier)
+    panel.show_tree()
+    click("c.6", Qt.KeyboardModifier.ShiftModifier)
+    assert sorted(i.rsplit(":", 1)[1] for i in panel.selected_ids()) == ["c.1", "c.3", "c.4", "c.5", "c.6"]
+    window.close()

@@ -39,7 +39,7 @@ def test_what_running_each_level_means(tmp_path: Path) -> None:
 
     def planned(node: str) -> list[tuple[str, str, tuple[str, ...]]]:
         runs, why = plan_runs(tree, node)
-        assert not why
+        assert why == ("Only host GCC environments can be run here, not: cross" if node == "project" else "")
         return [(r.environment, r.unit, r.select) for r in runs]
 
     host = [("host", UNIT, ()), ("host", OTHER, ())]

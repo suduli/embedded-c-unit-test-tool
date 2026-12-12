@@ -35,6 +35,7 @@ from ectt.gui.commandline import (
     show_command,
 )
 from ectt.gui.projectpanel import ProjectPanel
+from ectt.gui.resultspanel import ResultsPanel
 from ectt.gui.scopepanel import ScopePanel
 from ectt.gui.treepanel import TreePanel
 
@@ -89,6 +90,9 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.build, text_for("gui.tab.build"))
         self.tree = TreePanel(self.project.session)
         tabs.addTab(self.tree, text_for("gui.tab.tree"))
+        self.results = ResultsPanel()
+        tabs.addTab(self.results, text_for("gui.tab.results"))
+        self.tree.loaded.connect(self.results.show_tree)
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
         tabs.currentChanged.connect(lambda _index: self.scope.update_save())
