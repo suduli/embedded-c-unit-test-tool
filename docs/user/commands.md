@@ -61,6 +61,7 @@ Write a unit's harness and external stubs into an output root.
 | `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
 | `--test-cases` | no | a `.tests` file whose cases are written into the harness |
+| `--reuse-stubs` | no | without `--stubs`, use the stubs and headers this harness was last generated with (recorded in `generate.json` beside it) |
 | `--expose-statics` | no | include the unit's `.c` file in the harness so tests can call its `static` functions and reach its file-static variables; the file records each static function in a `ectt:exposes-static` comment |
 
 With `--expose-statics`, `build-run` sees that the harness already includes the unit and does not compile the
@@ -163,11 +164,44 @@ on the command line. Coverage and cross compilers are also **not yet available**
 | `--root` | yes | project root directory |
 | `--unit` | yes | the unit under test, relative to the root |
 | `--harness` | yes | directory holding `harness.c` from `generate-harness` |
-| `--output` | yes | build directory outside the project |
+| `--output` | yes | build directory: outside the project, or below the project's output root (`build/ectt` by default) |
 | `--sources` | no | JSON list of further C sources, relative to the root |
 | `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
 | `--cflags` | no | JSON list of extra compiler flags |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
+| `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
+
+Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
+the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
+`status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
+
+## `project-tree`
+
+Print the project as a tree of environments, units, functions and test cases, as JSON.
+
+```
+ectt project-tree --root . --status fail
+```
+
+It reads `environments/`, `scopes/`, `tests/**/*.tests` and, below the output root, `<environment>/results/`: every
+`results.json` there and every `*.gcov.json` (or `.gcov.json.gz`) you have put there. It writes nothing.
+
+| what | how it is worked out |
+|---|---|
+| counts | per environment: the newest run of all of a unit's tests, with newer `--select` runs over it. A run that did not build or finish leaves `not_run`, and so does a test without a result. A `results.json` without `inputs.json` is ignored |
+| stale | the case was edited without its digest being updated; a result is for an older case or harness, or from a source, header or stub file that has since changed (not counted as pass or fail); results exist for a case that is gone; or the source differs from the one analysed |
+| coverage | lines covered over lines known, from the gcov documents; a higher node adds up its units. `null` means no data, which is not 0 %. A document older (by file time) than the unit, its headers or stubs is left out and the unit is marked stale, so measure again after a checkout. No `ectt` command writes these documents: copy them into `results/` yourself |
+
+`problems` lists files that could not be read and cases that belong to no environment.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--analysis` | no | analysis model; adds its functions and marks sources changed since analysis |
+| `--node` | no | print only this node and what is under it, by its `id` |
+| `--match` | no | keep nodes whose name contains this text, ignoring case, with their parents |
+| `--status` | no | `pass`, `fail`, `error`, `timeout`, `not_run`, `stale` or `untested` |
+| `--coverage-below` | no | keep nodes whose coverage is strictly below this percentage (0 to 100) |
 
 ## `host-run`
 

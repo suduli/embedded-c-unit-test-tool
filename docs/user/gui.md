@@ -36,6 +36,26 @@ units. The preview is recomputed with every tick. **Save scope** writes
 `scopes/<name>.scope` in the open project (`scope-create`); the unit names must be project-relative and inside the
 project's source roots. Environments name a scope in the Project tab.
 
+## Tree tab
+
+The **Tree** tab shows the open project as project, environment, unit, function and test case (`project-tree`). Press
+**Load tree**; give an analysis file to add the functions that have no tests yet, to mark sources changed since the
+analysis, and so that a harness can be generated. Each row shows its pass, fail, error, timeout and not-run counts,
+line coverage and a **stale** mark; [`project-tree`](commands.md#project-tree) states how each is worked out.
+
+**Search by name**, **status** and **Coverage below %** filter the tree and keep the parents of every match.
+
+- **Run tests** runs the selected node: every test of the units under a project, environment or unit, and only its own
+  tests for a function or a case. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
+  tree. Only environments with a host target and the `gcc` toolchain can be run. A unit that needs stubs must have its
+  harness generated once on the command line with `--stubs`; the window reuses them afterwards. When generating
+  again is refused, the harness that is there is built, and the console says so. A unit whose cases are
+  spread over several `.tests` files, or share a file with another unit, is not run. **Cancel** stops the run, as does
+  closing the window. The window runs no coverage, so the coverage column shows data only for gcov documents you have
+  put in the results folder.
+- **Open file** shows the node's source or `.tests` file, read only; there is no test editor yet.
+- **Save report** writes the node, with everything under it, as JSON.
+
 ## Build tab
 
 The **Build** tab runs `build-run`: fill in the project root, the unit, the harness folder and an output folder outside

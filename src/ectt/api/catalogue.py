@@ -205,6 +205,7 @@ _GENERATE_HARNESS_ARGUMENTS = (
     Argument("--headers", help=text_for("cli.arg.generate_harness.headers")),
     Argument("--test-cases", help=text_for("cli.arg.generate_harness.test_cases")),
     Argument("--expose-statics", kind="flag", help=text_for("cli.arg.generate_harness.expose_statics")),
+    Argument("--reuse-stubs", kind="flag", help=text_for("cli.arg.generate_harness.reuse_stubs")),
 )
 
 
@@ -217,6 +218,16 @@ _BUILD_RUN_ARGUMENTS = (
     Argument("--test-cases", help=text_for("cli.arg.build_run.test_cases")),
     Argument("--cflags", help=text_for("cli.arg.build_run.cflags")),
     Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
+    Argument("--select", help=text_for("cli.arg.build_run.select")),
+)
+
+_PROJECT_TREE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--analysis", help=text_for("cli.arg.tree.analysis")),
+    Argument("--node", help=text_for("cli.arg.tree.node")),
+    Argument("--match", help=text_for("cli.arg.tree.match")),
+    Argument("--status", help=text_for("cli.arg.tree.status")),
+    Argument("--coverage-below", kind="float", help=text_for("cli.arg.tree.coverage_below")),
 )
 
 _ANALYZE_ARGUMENTS = (
@@ -383,6 +394,7 @@ def default_catalogue() -> Catalogue:
         ("scope-preview", text_for("cli.op.scope-preview.summary"), _SCOPE_PREVIEW_ARGUMENTS),
         ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
         ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),
+        ("project-tree", text_for("cli.op.project-tree.summary"), _PROJECT_TREE_ARGUMENTS),
     ):
         catalogue.register(
             Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)

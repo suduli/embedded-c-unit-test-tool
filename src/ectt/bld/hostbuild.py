@@ -28,6 +28,7 @@ __all__ = [
     "build_host_executable",
     "find_cases",
     "find_tests",
+    "included_files",
 ]
 
 _STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"')
@@ -96,6 +97,31 @@ def find_tests(harness: Path, *, cwd: Path, cflags: Sequence[str]) -> tuple[str,
     """
     text = _gcc(["-E", "-P", f"-I{cwd}", *cflags, str(harness)], cwd=cwd)
     return tuple(_TEST_DEFINITION.findall(_STRING_LITERAL.sub('""', text)))
+
+
+_LINE_MARKER = re.compile(r'^# \d+ "((?:[^"\\]|\\.)*)"', re.MULTILINE)
+
+
+def included_files(sources: Sequence[Path], *, cwd: Path, cflags: Sequence[str], root: Path) -> set[Path]:
+    """The files below ``root`` that preprocessing ``sources`` reads, the sources among them.
+
+    A source that does not preprocess contributes nothing; the build reports why.
+    """
+    found: set[Path] = set()
+    base = root.resolve()
+    for source in sources:
+        try:
+            text = _gcc(["-E", f"-I{cwd}", *cflags, str(source)], cwd=cwd)
+        except HostBuildError:
+            continue
+        for name in set(_LINE_MARKER.findall(text)):
+            if name.startswith("<"):
+                continue  # <built-in>, <command-line>
+            path = Path(re.sub(r"\\(.)", r"\1", name))
+            path = (path if path.is_absolute() else cwd / path).resolve()
+            if path.is_relative_to(base) and path.is_file():
+                found.add(path)
+    return found
 
 
 @dataclass(frozen=True)

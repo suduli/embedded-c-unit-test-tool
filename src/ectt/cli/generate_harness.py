@@ -26,6 +26,8 @@ from ectt.ana.persist import read_analysis_model
 from ectt.api.catalogue import default_catalogue
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
+from ectt.cli.output_roots import protected_roots
+from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
@@ -42,6 +44,8 @@ __all__ = [
 ]
 
 GENERATE_HARNESS_COMMAND = "generate-harness"
+#: Beside the harness: the ``--stubs`` and ``--headers`` it was made with, for ``--reuse-stubs``.
+STUB_RECORD = "generate.json"
 
 
 def _load_json(text: str, what: str) -> Any:
@@ -133,10 +137,20 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
     """Run a parsed ``generate-harness`` command and print its summary."""
     analysis = Path(namespace.analysis)
     model = read_analysis_model(analysis)
-    stubs = _signatures(namespace.stubs)
-    headers = _headers(namespace.headers)
+    saved = Path(namespace.output) / Path(namespace.unit).stem / STUB_RECORD
+    stubs_text, headers_text = namespace.stubs, namespace.headers
+    if namespace.reuse_stubs and stubs_text is None and saved.is_file():
+        recorded = _load_json(saved.read_text(encoding="utf-8"), STUB_RECORD)
+        if not isinstance(recorded, dict) or recorded.get("schema_version") != "1":
+            raise GenError(text_for("cli.generate_harness.bad_stub_record", path=saved), reason="invalid_stub_spec")
+        stubs_text, headers_text = recorded.get("stubs"), headers_text or recorded.get("headers")
+    stubs = _signatures(stubs_text)
+    headers = _headers(headers_text)
     cases = () if namespace.test_cases is None else load_test_cases_file(namespace.test_cases).cases
-    output = OutputRoot(namespace.output, source_roots=[analysis.resolve().parent])
+    output = OutputRoot(
+        namespace.output,
+        source_roots=protected_roots(Path(namespace.output), analysis.resolve().parent, []),
+    )
     result = write_harness_and_stubs(
         model,
         unit_path=namespace.unit,
@@ -146,6 +160,11 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
         cases=cases,
         expose_statics=namespace.expose_statics,
     )
+    if stubs_text is not None:
+        output.write_text(
+            f"{result.directory}/{STUB_RECORD}",
+            canonical_json({"schema_version": "1", "stubs": stubs_text, "headers": headers_text}),
+        )
     summary = {
         "directory": result.directory,
         "harness_regenerated": result.harness_regenerated,

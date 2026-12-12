@@ -1,0 +1,592 @@
+# implements: TOOL-UIX-110, TOOL-UIX-120, TOOL-UIX-130, TOOL-UIX-140
+"""The project tree: project, environment, unit, function, test case, with aggregated status.
+
+Read only. Everything comes from the layout SDD-003 §2.1 records: ``environments/``, ``scopes/``,
+``tests/**/*.tests`` and, below the output root, ``<environment>/results/`` with the result sets
+of ``build-run`` and any gcov JSON documents.
+
+Rules, stated once because every number on screen follows from them:
+
+- Outcomes are counted per environment. For each unit the newest run of all its tests is the
+  baseline, and newer runs of selected tests lie over it. A baseline or overlay that did not build
+  or did not finish gives ``not_run``: nothing older shows through. A test with no countable
+  result is ``not_run``.
+- A result is *stale* when it was produced for an older version of its case or, hand-written, of
+  its harness, or from a source, header or stub file that has changed since. A stale result is not
+  counted as pass or fail; the node is marked.
+- A case whose recorded digest no longer matches its content, and a unit whose source differs from
+  the one the analysis model was made from, are marked stale too.
+- Coverage is line coverage from the gcov documents, ``covered`` over ``total`` lines. A higher
+  node is the sum of its units, never an average. No data is ``None``, which is not 0 %. A
+  document older than the unit's sources is left out and the unit is marked stale.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ectt.ana.model import AnalysisModel
+from ectt.bld.coverage_map import map_unit_path_to_gcov_file
+from ectt.core.errors import EcttError
+from ectt.cov import read_gcov_document
+from ectt.exh.results import ResultRecord
+from ectt.prj.environments import Environment, list_environments
+from ectt.prj.errors import ProjectError
+from ectt.prj.project import Project
+from ectt.prj.scopes import read_scope
+from ectt.rep.from_archive import result_set_from_dict
+from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
+
+__all__ = [
+    "INPUTS_NAME",
+    "INPUTS_VERSION",
+    "OUTCOMES",
+    "RESULTS_NAME",
+    "Node",
+    "build_tree",
+    "filter_tree",
+    "find_node",
+    "output_root_of",
+    "unit_key",
+]
+
+OUTCOMES: tuple[str, ...] = ("pass", "fail", "error", "timeout", "not_run")
+RESULTS_NAME = "results.json"
+INPUTS_NAME = "inputs.json"
+#: ``inputs.json``, written by ``build-run`` beside the results it describes (SDD-003 §5).
+INPUTS_VERSION = "1"
+
+_MAX_BYTES = 32 * 1024 * 1024
+_MAX_FILES = 20_000
+
+
+@dataclass
+class Node:
+    """One row of the tree. ``file`` and ``line`` are what to open for it."""
+
+    id: str
+    kind: str  # "project" | "environment" | "unit" | "function" | "case"
+    name: str
+    environment: str = ""
+    unit: str = ""
+    test_id: str = ""
+    file: str = ""
+    line: int = 0
+    outcome: str = ""  # of a case
+    counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(OUTCOMES, 0))
+    covered: int = 0
+    total: int = 0  # 0: no coverage data
+    stale: bool = False
+    notes: list[str] = field(default_factory=list)
+    children: list[Node] = field(default_factory=list)
+
+    def mark_stale(self, why: str) -> None:
+        self.stale = True
+        if why not in self.notes:
+            self.notes.append(why)
+
+    def walk(self) -> Iterator[Node]:
+        yield self
+        for child in self.children:
+            yield from child.walk()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "name": self.name,
+            "environment": self.environment,
+            "unit": self.unit,
+            "test_id": self.test_id,
+            "file": self.file,
+            "line": self.line,
+            "outcome": self.outcome,
+            "counts": dict(self.counts),
+            "coverage": {"covered": self.covered, "total": self.total} if self.total else None,
+            "stale": self.stale,
+            "notes": list(self.notes),
+            "children": [child.to_dict() for child in self.children],
+        }
+
+
+@dataclass(frozen=True)
+class _Run:
+    """One result of one test, and what the run that produced it was made from."""
+
+    record: ResultRecord
+    sources: dict[str, str]  # project-relative path -> sha256
+    harness: str  # project-relative path of harness.c
+
+
+@dataclass(frozen=True)
+class _Attempt:
+    """One ``build-run`` of one unit, read back from its folder."""
+
+    order: tuple[int, str]
+    status: str  # "done" | "build_failed" | "incomplete"
+    selected: tuple[str, ...] | None  # None: every test of the unit
+    sources: dict[str, str]
+    harness: str
+    cases: tuple[str, ...]
+    tests: tuple[str, ...] | None  # hand-written; None: the harness was never read
+    records: tuple[ResultRecord, ...]
+
+
+@dataclass
+class _Current:
+    """What the runs of one unit say now."""
+
+    runs: dict[str, _Run] = field(default_factory=dict)
+    hand_written: tuple[str, ...] = ()
+    cases: frozenset[str] = frozenset()  # ids that were generated cases when they ran
+    sources: frozenset[str] = frozenset()
+    note: str = ""
+
+
+def unit_key(unit: str) -> str:
+    """A folder name for one unit: readable, and never the same for two units."""
+    readable = "".join(c if c.isalnum() or c in "._-" else "_" for c in unit)[-60:]
+    return f"{readable}-{hashlib.sha256(unit.encode('utf-8')).hexdigest()[:8]}"
+
+
+def output_root_of(project: Project) -> Path:
+    return project.resolve_path(project.output_root or "build/ectt")
+
+
+def _posix(path: str) -> str:
+    text = path.replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def _files(directory: Path, pattern: str) -> list[Path]:
+    """Matching files really inside ``directory``, in name order."""
+    if not directory.is_dir():
+        return []
+    base = directory.resolve()
+    found: list[Path] = []
+    for path in directory.rglob(pattern):
+        if len(found) >= _MAX_FILES:
+            break
+        if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(base):
+            found.append(path)
+    return sorted(found)
+
+
+def _read(path: Path) -> bytes:
+    with path.open("rb") as handle:
+        data = handle.read(_MAX_BYTES + 1)
+    if len(data) > _MAX_BYTES:
+        raise ValueError(f"larger than {_MAX_BYTES} bytes")
+    return data
+
+
+class _Sources:
+    """sha256 of the files runs were built from, computed once each; ``None`` if unreadable.
+
+    A relative path must stay inside the project. An absolute one is a file ``build-run`` was
+    pointed at outside it; it is only hashed, never shown.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._seen: dict[str, str | None] = {}
+
+    def digest(self, relpath: str) -> str | None:
+        if relpath not in self._seen:
+            path = self.root / relpath
+            value = None
+            try:
+                inside = Path(relpath).is_absolute() or path.resolve().is_relative_to(self.root)
+                if inside and path.is_file():
+                    value = hashlib.sha256(path.read_bytes()).hexdigest()
+            except OSError:
+                value = None
+            self._seen[relpath] = value
+        return self._seen[relpath]
+
+
+def _load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
+    """Cases by unit path, each with the file it lives in."""
+    by_unit: dict[str, list[tuple[DataDrivenTestCase, str]]] = {}
+    seen: set[tuple[str, str]] = set()
+    for path in _files(root / "tests", "*.tests"):
+        relpath = path.relative_to(root).as_posix()
+        try:
+            if path.stat().st_size > _MAX_BYTES:
+                raise ValueError("file too large")
+            cases = load_test_cases_file(path).cases
+        except (EcttError, OSError, ValueError) as exc:
+            problems.append(f"{relpath}: {exc}")
+            continue
+        for case in cases:
+            unit = _posix(case.unit)
+            if (unit, case.case_id) in seen:
+                problems.append(f"{relpath}: test case {case.case_id} of {unit} is defined more than once")
+                continue
+            seen.add((unit, case.case_id))
+            by_unit.setdefault(unit, []).append((case, relpath))
+    return by_unit
+
+
+def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt]:
+    """The unit and the run that ``inputs.json`` at ``path`` describes."""
+    data = json.loads(_read(path))
+    if data["schema_version"] != INPUTS_VERSION:
+        raise ValueError(f"{INPUTS_NAME} has unsupported schema_version {data['schema_version']!r}")
+    status = str(data["status"])
+    if status not in ("done", "build_failed", "incomplete"):
+        raise ValueError(f"unknown run status {status!r}")
+    records: tuple[ResultRecord, ...] = ()
+    if status == "done":
+        try:
+            records = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME)))).results
+        except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            # The run happened and its results are lost: it still supersedes older ones.
+            problems.append(f"results {label}: {exc}")
+            status = "incomplete"
+    selected, tests = data["selected"], data["tests"]
+    return _posix(str(data["unit"])), _Attempt(
+        order=(path.stat().st_mtime_ns, label),
+        status=status,
+        selected=None if selected is None else tuple(str(i) for i in selected),
+        sources={_posix(str(k)): str(v) for k, v in data["sources"].items()},
+        harness=_posix(str(data["harness"])),
+        cases=tuple(str(i) for i in data["cases"]),
+        tests=None if tests is None else tuple(str(i) for i in tests),
+        records=records,
+    )
+
+
+def _current(attempts: list[_Attempt]) -> _Current:
+    """The newest full run, overlaid with the newer runs of selected tests."""
+    attempts = sorted(attempts, key=lambda a: a.order)
+    full = [a for a in attempts if a.selected is None]
+    baseline = full[-1] if full else None
+    overlays = [a for a in attempts if a.selected is not None and (baseline is None or a.order > baseline.order)]
+    layers = ([baseline] if baseline is not None else []) + overlays
+    out = _Current(
+        cases=frozenset(i for a in layers for i in a.cases),
+        sources=frozenset(p for a in layers for p in a.sources),
+    )
+    # The last full run that got far enough to know which tests the harness has.
+    hand = next((a.tests for a in reversed(full) if a.tests is not None), ())
+    names = dict.fromkeys(hand)
+    for attempt in layers:
+        if attempt.selected is not None:
+            names.update(dict.fromkeys(i for i in attempt.selected if i in (attempt.tests or ())))
+            for test_id in attempt.selected:
+                out.runs.pop(test_id, None)
+        for record in attempt.records:
+            out.runs[record.test_id] = _Run(record, attempt.sources, attempt.harness)
+    out.hand_written = tuple(sorted(names))
+    last = layers[-1] if layers else None
+    if last is not None and last.status != "done":
+        out.note = "the last build failed" if last.status == "build_failed" else "the last run did not finish"
+    elif baseline is not None and baseline.status != "done":
+        out.note = "the last full run did not build or finish"
+    return out
+
+
+def _load_results(directory: Path, problems: list[str]) -> dict[str, _Current]:
+    """What the runs below ``directory`` say, per unit."""
+    attempts: dict[str, list[_Attempt]] = {}
+    for path in _files(directory, INPUTS_NAME):
+        label = path.parent.relative_to(directory).as_posix()
+        try:
+            unit, attempt = _attempt(path, label, problems)
+        except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            problems.append(f"results {label}: {exc}")
+            continue
+        attempts.setdefault(unit, []).append(attempt)
+    for path in _files(directory, RESULTS_NAME):
+        if not path.with_name(INPUTS_NAME).is_file():
+            label = path.relative_to(directory).as_posix()
+            problems.append(f"results {label}: ignored, there is no {INPUTS_NAME} saying what it was built from")
+    return {unit: _current(found) for unit, found in attempts.items()}
+
+
+def _newest_change(root: Path, paths: list[str]) -> int:
+    """The latest modification time among ``paths``; a missing file counts as never."""
+    newest = 0
+    for relpath in paths:
+        try:
+            newest = max(newest, (root / relpath).stat().st_mtime_ns)
+        except OSError:
+            continue
+    return newest
+
+
+def _load_coverage(
+    directory: Path, project: Project, units: dict[str, list[str]], problems: list[str]
+) -> tuple[dict[str, dict[int, tuple[str, bool]]], set[str]]:
+    """Per unit: line number to (function name, covered), merged over the current gcov documents.
+
+    ``units`` maps each unit to its source files. A document older than one of them was measured
+    from other code: it is left out and the unit is returned in the second value.
+    """
+    lines: dict[str, dict[int, tuple[str, bool]]] = {}
+    outdated: set[str] = set()
+    changed = {unit: _newest_change(project.root, sources) for unit, sources in units.items()}
+    paths = _files(directory, "*.gcov.json") + _files(directory, "*.gcov.json.gz")
+    for path in paths:
+        label = path.relative_to(directory).as_posix()
+        try:
+            document = read_gcov_document(_read(path))
+            measured = path.stat().st_mtime_ns
+        except (EcttError, OSError, ValueError) as exc:
+            problems.append(f"coverage {label}: {exc}")
+            continue
+        for unit in units:
+            try:
+                name = map_unit_path_to_gcov_file(unit, document, root=str(project.root))
+            except EcttError:
+                continue  # this document does not record the unit
+            if measured < changed[unit]:
+                outdated.add(unit)
+                continue
+            seen = lines.setdefault(unit, {})
+            for gcov_file in document.files:
+                if gcov_file.file != name:
+                    continue
+                for line in gcov_file.lines:
+                    function, covered = seen.get(line.line_number, ("", False))
+                    seen[line.line_number] = (line.function_name or function, covered or line.count > 0)
+    return lines, outdated
+
+
+def _environment_units(project: Project, env: Environment, problems: list[str]) -> list[str]:
+    units = [_posix(source) for source in env.sources]
+    if env.scope:
+        try:
+            units += [_posix(member) for member in read_scope(project, env.scope).members]
+        except (ProjectError, UnicodeDecodeError) as exc:
+            problems.append(f"environment {env.name}: scope {env.scope}: {exc}")
+    return sorted(set(units))
+
+
+def _case_node(
+    parent: Node,
+    test_id: str,
+    run: _Run | None,
+    case: DataDrivenTestCase | None,
+    cases_file: str,
+    sources: _Sources,
+) -> Node:
+    node = Node(
+        id=f"{parent.id}/case:{test_id}",
+        kind="case",
+        name=test_id,
+        environment=parent.environment,
+        unit=parent.unit,
+        test_id=test_id,
+        file=cases_file or parent.unit,
+    )
+    outcome = run.record.outcome if run is not None else "not_run"
+    if case is not None and case.stale:
+        node.mark_stale("the case was edited since its digest was recorded")
+    if run is not None:
+        if case is not None and run.record.test_digest != case.content_digest:
+            node.mark_stale(f"the result ({outcome}) is for an older version of the case")
+            outcome = "not_run"
+        if case is None and sources.digest(run.harness) != run.record.test_digest:
+            node.mark_stale(f"the result ({run.record.outcome}) is for an older version of the harness")
+            outcome = "not_run"
+        changed = sorted(p for p, digest in run.sources.items() if sources.digest(p) != digest)
+        if changed:
+            node.mark_stale(f"the result ({run.record.outcome}) is from before {', '.join(changed)} changed")
+            outcome = "not_run"
+        for failure in run.record.failures:
+            node.notes.append(
+                f"{failure.assertion}: expected {failure.expected}, got {failure.actual} "
+                f"({failure.location.file}:{failure.location.line})"
+            )
+    node.outcome = outcome
+    node.counts[outcome] = 1
+    return node
+
+
+def _aggregate(node: Node) -> None:
+    """Counts and staleness from the children; coverage too, above the unit level."""
+    for child in node.children:
+        for outcome in OUTCOMES:
+            node.counts[outcome] += child.counts[outcome]
+        node.stale = node.stale or child.stale
+        if node.kind in ("project", "environment"):
+            node.covered += child.covered
+            node.total += child.total
+
+
+def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[Node, list[str]]:
+    """The whole tree of ``project`` and what could not be read."""
+    problems: list[str] = []
+    root = Node(id="project", kind="project", name=project.name, file="ectt.project")
+    sources = _Sources(project.root)
+    cases = _load_cases(project.root, problems)
+    analysed: dict[str, Any] = {}
+    digests: dict[str, str] = {}
+    if model is not None:
+        analysed = {_posix(u.path): u for u in model.units}
+        digests = {_posix(i.path): i.digest for i in model.provenance.inputs}
+    output = output_root_of(project)
+    used_units: set[str] = set()
+
+    for entry in list_environments(project):
+        env_node = Node(
+            id=f"env:{entry.name}",
+            kind="environment",
+            name=entry.name,
+            environment=entry.name,
+            file=f"environments/{entry.name}.env",
+        )
+        root.children.append(env_node)
+        if entry.environment is None:
+            env_node.notes.append(f"not usable: {entry.problem}")
+            continue
+        results_dir = output / entry.name / "results"
+        units = _environment_units(project, entry.environment, problems)
+        used_units.update(units)
+        ran = _load_results(results_dir, problems)
+        coverage, outdated = _load_coverage(
+            results_dir,
+            project,
+            {unit: [unit, *sorted(ran[unit].sources if unit in ran else ())] for unit in units},
+            problems,
+        )
+        for unit in units:
+            current = ran.get(unit, _Current())
+            unit_node = Node(
+                id=f"{env_node.id}/unit:{unit}",
+                kind="unit",
+                name=unit,
+                environment=entry.name,
+                unit=unit,
+                file=unit,
+            )
+            env_node.children.append(unit_node)
+            if sources.digest(unit) is None:
+                unit_node.mark_stale("the source file is missing")
+            elif unit in digests and sources.digest(unit) != digests[unit]:
+                unit_node.mark_stale("the source changed since it was analysed")
+            if unit in outdated:
+                unit_node.mark_stale("coverage measured before the source changed is left out")
+            if current.note:
+                unit_node.notes.append(current.note)
+
+            functions: dict[str, Node] = {}
+
+            def function_node(name: str, line: int = 0, *, parent: Node, known: dict[str, Node]) -> Node:
+                if name not in known:
+                    known[name] = Node(
+                        id=f"{parent.id}/fn:{name}",
+                        kind="function",
+                        name=name,
+                        environment=parent.environment,
+                        unit=parent.unit,
+                        file=parent.unit,
+                        line=line,
+                    )
+                return known[name]
+
+            if unit in analysed:
+                for function in analysed[unit].functions:
+                    function_node(function.name, function.location.line, parent=unit_node, known=functions)
+
+            own_cases = {case.case_id: (case, path) for case, path in cases.get(unit, [])}
+            for case_id, (case, path) in sorted(own_cases.items()):
+                holder = function_node(case.function, parent=unit_node, known=functions)
+                holder.children.append(
+                    _case_node(holder, case_id, current.runs.get(case_id), case, path, sources)
+                )
+
+            removed = sorted((current.cases & current.runs.keys()) - own_cases.keys())
+            if removed:
+                unit_node.mark_stale(
+                    f"results of case(s) that no longer exist or cannot be read: {', '.join(removed)}"
+                )
+            hand_written = [
+                _case_node(unit_node, test_id, current.runs.get(test_id), None, "", sources)
+                for test_id in current.hand_written
+                if test_id not in own_cases
+            ]
+
+            unit_lines = coverage.get(unit, {})
+            for function_name, covered in unit_lines.values():
+                if function_name:
+                    holder = function_node(function_name, parent=unit_node, known=functions)
+                    holder.total += 1
+                    holder.covered += int(covered)
+            unit_node.total = len(unit_lines)
+            unit_node.covered = sum(int(covered) for _name, covered in unit_lines.values())
+
+            for name in sorted(functions):
+                _aggregate(functions[name])
+                unit_node.children.append(functions[name])
+            unit_node.children.extend(hand_written)
+            _aggregate(unit_node)
+        _aggregate(env_node)
+    _aggregate(root)
+
+    problems.extend(
+        f"{len(cases[unit])} test case(s) for {unit} are in no environment"
+        for unit in sorted(set(cases) - used_units)
+    )
+    return root, problems
+
+
+def find_node(root: Node, node_id: str) -> Node | None:
+    return next((node for node in root.walk() if node.id == node_id), None)
+
+
+def filter_tree(
+    node: Node, *, match: str = "", status: str = "", coverage_below: float | None = None
+) -> Node | None:
+    """``node`` pruned to what matches every given condition, with the ancestors of each match.
+
+    ``status`` is an outcome (some test of the node has it), ``stale``, or ``untested``.
+    ``coverage_below`` keeps measured coverage strictly below that percentage; a node without
+    data never matches it. A node that matches with no matching descendant keeps those that meet
+    the status and coverage conditions.
+    """
+    if not (match or status or coverage_below is not None):
+        return node
+
+    def matches(n: Node) -> bool:
+        if match and match.casefold() not in n.name.casefold():
+            return False
+        if status == "stale":
+            if not n.stale:
+                return False
+        elif status == "untested":
+            if any(n.counts.values()):
+                return False
+        elif status and not n.counts.get(status):
+            return False
+        if coverage_below is not None:
+            return bool(n.total) and n.covered * 100 < coverage_below * n.total
+        return True
+
+    kept = [
+        found
+        for child in node.children
+        if (found := filter_tree(child, match=match, status=status, coverage_below=coverage_below)) is not None
+    ]
+    if not kept and not matches(node):
+        return None
+    pruned = Node(**{name: getattr(node, name) for name in node.__dataclass_fields__ if name != "children"})
+    if not kept:
+        # The node itself matched. A name match shows what is under it, but the status and
+        # coverage conditions still hold there.
+        kept = [
+            found
+            for child in node.children
+            if (found := filter_tree(child, status=status, coverage_below=coverage_below)) is not None
+        ]
+    pruned.children = kept
+    return pruned
