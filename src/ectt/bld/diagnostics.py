@@ -33,7 +33,8 @@ _TOOL = re.compile(
 )
 #: The linker's own complaints, which carry neither a line nor the word "error".
 _LINKER_TOOL = re.compile(
-    r"^(?:.*[\\/ ])?(?:[\w+.-]*-)?ld(?:\.exe)?: (?P<message>(?:cannot find|unrecognized option|.*file format not recognized).*)$"
+    r"^(?:.*[\\/ ])?(?:[\w+.-]*-)?ld(?:\.exe)?:\s*"  # GNU ld sometimes prints no space here
+    r"(?P<message>.*(?:cannot find|cannot open|unrecognized option|file format not recognized|syntax error).*)$"
 )
 _LINKER_WORDS = ("undefined reference", "multiple definition", "relocation truncated")
 _LINKER_LINE = re.compile(r"^(?P<file>.+?):(?P<line>\d+):\s*(?P<message>(?:" + "|".join(_LINKER_WORDS) + r").*)$")

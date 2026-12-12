@@ -209,6 +209,15 @@ def test_the_build_tab_reports_a_refused_command_a_crash_and_a_cancel(app: QAppl
     assert panel.status.text() == "Cancelled."
 
 
+def _start_operation(window: MainWindow, name: str, values: dict[str, str]) -> None:
+    window.operations.setCurrentRow([window.operations.item(i).text() for i in range(window.operations.count())].index(name))
+    for option, value in values.items():
+        field = window._fields[option]
+        assert isinstance(field, QLineEdit)
+        field.setText(value)
+    window.run_button.click()
+
+
 def _alive(pid: int) -> bool:
     if sys.platform == "win32":
         listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False)
@@ -220,7 +229,7 @@ def _alive(pid: int) -> bool:
     return True
 
 
-@pytest.mark.parametrize("how", ["cancel", "close"])
+@pytest.mark.parametrize("how", ["cancel", "close", "close-operations"])
 def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path: Path, how: str) -> None:
     """verifies: TOOL-UIX-090 - nothing the build started outlives it."""
     if shutil.which("gcc") is None:
@@ -243,10 +252,14 @@ def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path:
         )
     window = MainWindow()
     panel = window.build
-    for name, value in (("--root", str(root)), ("--unit", "src/a.c"), ("--harness", str(harness)),
-                        ("--output", str(tmp_path / "out")), ("--timeout", "120")):
-        panel.fields[name].setText(value)
-    panel.start()
+    values = {"--root": str(root), "--unit": "src/a.c", "--harness": str(harness), "--output": str(tmp_path / "out"),
+              "--timeout": "120"}
+    if how == "close-operations":
+        _start_operation(window, "build-run", values)
+    else:
+        for name, value in values.items():
+            panel.fields[name].setText(value)
+        panel.start()
     pid = 0
     try:
         deadline = time.monotonic() + 90
@@ -261,11 +274,12 @@ def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path:
         else:
             window.close()
         deadline = time.monotonic() + 15
-        while time.monotonic() < deadline and (panel._process is not None or _alive(pid)):
+        while time.monotonic() < deadline and (panel._process or window._process or _alive(pid)):
             app.processEvents()
             time.sleep(0.05)
         assert not _alive(pid)
-        assert panel.status.text() == "Cancelled."
+        if how != "close-operations":
+            assert panel.status.text() == "Cancelled."
     finally:
         if pid and _alive(pid):
             os.kill(pid, signal.SIGTERM)

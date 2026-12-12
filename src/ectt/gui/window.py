@@ -29,6 +29,7 @@ from ectt.core.text import message as text_for
 from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.commandline import (
     build_argv,
+    kill_process_tree,
     missing_required,
     process_command,
     show_command,
@@ -160,8 +161,17 @@ class MainWindow(QMainWindow):
             data = bytes(self._process.readAllStandardOutput().data())
             self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
 
+    def _stop_operation(self) -> None:
+        """Stop the Operations tab's command, and what it started, and wait."""
+        if self._process is not None:
+            process = self._process
+            kill_process_tree(process.processId())
+            process.kill()
+            process.waitForFinished(5000)
+
     def closeEvent(self, event: QCloseEvent) -> None:
         self.build.stop()
+        self._stop_operation()
         super().closeEvent(event)
 
     def _finished(self, code: int, _status: QProcess.ExitStatus) -> None:
