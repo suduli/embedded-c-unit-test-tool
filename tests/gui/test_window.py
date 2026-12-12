@@ -128,9 +128,9 @@ def test_the_scope_tab_previews_and_saves(app: QApplication, tmp_path: Path) -> 
     assert panel.units.count() == 2
     panel.units.item(0).setCheckState(Qt.CheckState.Checked)
     assert "Needs a stub (external) (2)" in panel.preview.toPlainText() and not panel.save_button.isEnabled()
+    panel.name.setText("drv")
     panel.units.item(1).setCheckState(Qt.CheckState.Checked)
     assert "Needs a stub (external) (1)" in panel.preview.toPlainText() and panel.save_button.isEnabled()
-    panel.name.setText("drv")
     assert panel.save() and "drv" in panel.status.text()
     assert not panel.load_analysis(str(tmp_path / "missing.json"))
 
