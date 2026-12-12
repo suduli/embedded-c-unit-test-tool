@@ -75,7 +75,8 @@ def _gcc(arguments: Sequence[str], *, cwd: Path) -> str:
     ]
     try:
         completed = subprocess.run(
-            command, cwd=str(cwd), capture_output=True, text=True, errors="replace", check=False
+            # gcc writes UTF-8, whatever the code page: paths must survive to be opened again.
+            command, cwd=str(cwd), capture_output=True, encoding="utf-8", errors="replace", check=False
         )
     except FileNotFoundError as exc:
         raise HostBuildError(

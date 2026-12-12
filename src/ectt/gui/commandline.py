@@ -6,9 +6,14 @@ never offer something the command line cannot do (TOOL-UIX-010).
 
 from __future__ import annotations
 
+import contextlib
+import os
 import shlex
+import signal
+import subprocess
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 
 from ectt.api.catalogue import Argument, Operation
 
@@ -51,6 +56,46 @@ def show_command(argv: list[str]) -> str:
 def process_command(argv: list[str]) -> tuple[str, list[str]]:
     """Program and arguments that run ``argv`` with the interpreter running the GUI."""
     return sys.executable, ["-m", "ectt.cli", *argv]
+
+
+def _parents() -> dict[int, int]:
+    """Parent of every process (POSIX): from /proc, or from ``ps`` where there is none."""
+    found: dict[int, int] = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        with contextlib.suppress(OSError):
+            found[int(stat.parent.name)] = int(stat.read_text(errors="replace").rpartition(")")[2].split()[1])
+    if not found:
+        listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=False)
+        found = {int(pid): int(parent) for pid, parent in (line.split() for line in listed.stdout.splitlines())}
+    return found
+
+
+def kill_process_tree(pid: int) -> None:
+    """Stop a process and all its descendants.
+
+    Call it while that process is still alive; a build leaves a compiler or a test running otherwise.
+    The child stays in the caller's process group, so a terminal's Ctrl+C or hangup still reaches it.
+    """
+    if pid <= 0:
+        return
+    if sys.platform == "win32":
+        taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+        subprocess.run(
+            [taskkill, "/T", "/F", "/PID", str(pid)],
+            capture_output=True, check=False, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return
+    stopped: set[int] = set()
+    found = {pid}
+    while found:  # freeze each generation before looking again, so none can be started unseen
+        for process in found:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(process, signal.SIGSTOP)
+        stopped |= found
+        found = {child for child, parent in _parents().items() if parent in stopped} - stopped
+    for process in stopped:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(process, signal.SIGKILL)
 
 
 def _given(argument: Argument, value: str | bool | None) -> bool:

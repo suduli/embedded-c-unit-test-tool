@@ -18,9 +18,11 @@ import argparse
 import hashlib
 import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import TextIO
 
+from ectt.bld.diagnostics import parse_build_diagnostics, with_failure_diagnostic
 from ectt.bld.hostbuild import (
     GeneratedCase,
     HostBuildError,
@@ -54,6 +56,7 @@ __all__ = [
 BUILD_RUN_COMMAND = "build-run"
 
 _RESULTS_NAME = "results.json"
+_MAX_TIMEOUT_SECONDS = 86400
 _EXIT_BY_OUTCOME = {"pass": EXIT_SUCCESS, "failed": EXIT_TEST_FAILURE}
 
 
@@ -99,7 +102,14 @@ def _case_digests(harness: Path, cases: Sequence[GeneratedCase], test_cases: str
 
 
 def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: ExecutedRun | None) -> None:
-    view: dict[str, object] = {"diagnostics": list(diagnostics), "outcome": outcome}
+    structured = parse_build_diagnostics(diagnostics)
+    if outcome == "build_failed":
+        structured = with_failure_diagnostic(structured, diagnostics, text_for("cli.build_run.build_failed_silently"))
+    view: dict[str, object] = {
+        "diagnostics": list(diagnostics),
+        "outcome": outcome,
+        "structured_diagnostics": [asdict(d) for d in structured],
+    }
     if run is not None:
         view["result_set"] = result_set_to_dict(run.result_set)
     print(json.dumps(view, sort_keys=True, indent=1), file=stdout)
@@ -107,7 +117,7 @@ def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: Execu
 
 def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Build one unit's harness and run its tests."""
-    if not args.timeout > 0:
+    if not 0 < args.timeout <= _MAX_TIMEOUT_SECONDS:  # also refuses nan and inf
         raise CliError(text_for("cli.build_run.timeout_must_be_positive"), reason="invalid_timeout")
     root = Path(args.root).resolve()
     harness_dir = Path(args.harness).resolve()

@@ -8,6 +8,7 @@ responsive and the console shows exactly what a terminal would (TOOL-UIX-010).
 from __future__ import annotations
 
 from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
@@ -25,8 +26,10 @@ from PySide6.QtWidgets import (
 
 from ectt.api.catalogue import Catalogue, Operation, default_catalogue
 from ectt.core.text import message as text_for
+from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.commandline import (
     build_argv,
+    kill_process_tree,
     missing_required,
     process_command,
     show_command,
@@ -81,6 +84,8 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.project, text_for("gui.tab.project"))
         self.scope = ScopePanel(self.project.session)
         tabs.addTab(self.scope, text_for("gui.tab.scope"))
+        self.build = BuildPanel()
+        tabs.addTab(self.build, text_for("gui.tab.build"))
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
         tabs.currentChanged.connect(lambda _index: self.scope.update_save())
@@ -155,6 +160,19 @@ class MainWindow(QMainWindow):
         if self._process is not None:
             data = bytes(self._process.readAllStandardOutput().data())
             self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
+
+    def _stop_operation(self) -> None:
+        """Stop the Operations tab's command, and what it started, and wait."""
+        if self._process is not None:
+            process = self._process
+            kill_process_tree(process.processId())
+            process.kill()
+            process.waitForFinished(5000)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self.build.stop()
+        self._stop_operation()
+        super().closeEvent(event)
 
     def _finished(self, code: int, _status: QProcess.ExitStatus) -> None:
         self._read_output()
