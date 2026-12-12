@@ -14,6 +14,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Desktop application (CMP-GUI). LGPL: dynamic linking only (ADR-001, LIC-020).
+gui = [
+    "PySide6>=6.7",
+]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=7.0",
@@ -91,3 +95,8 @@ ignore = [
 python_version = "3.11"
 # Incremental cache lives in .venv; keep repo tree clean.
 cache_dir = ".venv/.mypy_cache"
+
+[[tool.mypy.overrides]]
+# PySide6 is an optional extra; CI type-checks without it installed.
+module = ["PySide6.*"]
+ignore_missing_imports = true
