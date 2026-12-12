@@ -47,9 +47,11 @@ line coverage and a **stale** mark; [`project-tree`](commands.md#project-tree) s
 
 - **Run tests** runs the selected node: every test of the units under a project, environment or unit, and only its own
   tests for a function or a case. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
-  tree. Only environments with a host target and the `gcc` toolchain can be run. A harness that has stubs is not
-  regenerated, because the window does not know the stubbed signatures. A unit whose cases are spread over several
-  `.tests` files is not run. **Cancel** stops the run, as does closing the window.
+  tree. Only environments with a host target and the `gcc` toolchain can be run. A unit that needs stubs must have its
+  harness generated once on the command line with `--stubs`; the window reuses them afterwards. A unit whose cases are
+  spread over several `.tests` files, or share a file with another unit, is not run. **Cancel** stops the run, as does
+  closing the window. The window runs no coverage, so the coverage column shows data only for gcov documents you have
+  put in the results folder.
 - **Open file** shows the node's source or `.tests` file, read only; there is no test editor yet.
 - **Save report** writes the node, with everything under it, as JSON.
 

@@ -205,6 +205,7 @@ _GENERATE_HARNESS_ARGUMENTS = (
     Argument("--headers", help=text_for("cli.arg.generate_harness.headers")),
     Argument("--test-cases", help=text_for("cli.arg.generate_harness.test_cases")),
     Argument("--expose-statics", kind="flag", help=text_for("cli.arg.generate_harness.expose_statics")),
+    Argument("--reuse-stubs", kind="flag", help=text_for("cli.arg.generate_harness.reuse_stubs")),
 )
 
 

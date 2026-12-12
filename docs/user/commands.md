@@ -61,6 +61,7 @@ Write a unit's harness and external stubs into an output root.
 | `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
 | `--test-cases` | no | a `.tests` file whose cases are written into the harness |
+| `--reuse-stubs` | no | without `--stubs`, use the stubs and headers this harness was last generated with (recorded in `generate.json` beside it) |
 | `--expose-statics` | no | include the unit's `.c` file in the harness so tests can call its `static` functions and reach its file-static variables; the file records each static function in a `ectt:exposes-static` comment |
 
 With `--expose-statics`, `build-run` sees that the harness already includes the unit and does not compile the
@@ -170,8 +171,9 @@ on the command line. Coverage and cross compilers are also **not yet available**
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 | `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
 
-Beside `results.json` the command writes `inputs.json`: the unit, the SHA-256 of each source the tests were built from,
-and whether only selected tests ran. `project-tree` uses it to mark results made from an older source.
+Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
+the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
+`status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
 
 ## `project-tree`
 
@@ -186,9 +188,9 @@ It reads `environments/`, `scopes/`, `tests/**/*.tests` and, below the output ro
 
 | what | how it is worked out |
 |---|---|
-| counts | per environment, the newest result of each test; a test without one is `not_run` |
-| stale | the case was edited without its digest being updated; a result is for an older case, or from a source that has since changed (not counted as pass or fail); or the source differs from the one analysed. Changed headers are not detected |
-| coverage | lines covered over lines known, from the gcov documents; a higher node adds up its units. `null` means no data, which is not 0 %. Changes made after the coverage was measured are not detected |
+| counts | per environment: the newest run of all of a unit's tests, with newer `--select` runs over it. A run that did not build or finish leaves `not_run`, and so does a test without a result. A `results.json` without `inputs.json` is ignored |
+| stale | the case was edited without its digest being updated; a result is for an older case or harness, or from a source, header or stub file that has since changed (not counted as pass or fail); results exist for a case that is gone; or the source differs from the one analysed |
+| coverage | lines covered over lines known, from the gcov documents; a higher node adds up its units. `null` means no data, which is not 0 %. A document older (by file time) than the unit, its headers or stubs is left out and the unit is marked stale, so measure again after a checkout. No `ectt` command writes these documents: copy them into `results/` yourself |
 
 `problems` lists files that could not be read and cases that belong to no environment.
 

@@ -29,6 +29,7 @@ from ectt.bld.hostbuild import (
     build_host_executable,
     find_cases,
     find_tests,
+    included_files,
 )
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
@@ -48,7 +49,7 @@ from ectt.exh.runner import (
 )
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
-from ectt.rep.tree import INPUTS_NAME
+from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -140,6 +141,29 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A report from an earlier run must never stand for this one.
     output.resolve_path(_RESULTS_NAME).unlink(missing_ok=True)
     output.resolve_path(INPUTS_NAME).unlink(missing_ok=True)
+    selected = _string_list(args.select, "--select")
+
+    def relative(path: Path) -> str:
+        return path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
+
+    # What this run is made from, so a later change can be seen (TOOL-UIX-120). Written at once:
+    # a run that is refused, cancelled or fails must not let an older result stand for it.
+    inputs: dict[str, object] = {
+        "schema_version": INPUTS_VERSION,
+        "unit": relative(unit),
+        "status": "incomplete",
+        "selected": list(selected) if selected else None,
+        "sources": {},
+        "harness": relative(harness),
+        "cases": [],
+        "tests": None,
+    }
+
+    def record(**found: object) -> None:
+        inputs.update(found)
+        output.write_text(INPUTS_NAME, canonical_json(inputs))
+
+    record()
 
     cases = find_cases(harness)
     case_digests = _case_digests(harness, cases, args.test_cases)
@@ -149,6 +173,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     except HostBuildError as exc:
         if exc.reason != "compile_failed":
             raise
+        record(status="build_failed")
         _report(stdout, "build_failed", exc.diagnostics, None)
         return EXIT_TOOL_ERROR
     if not tests and not cases:
@@ -163,7 +188,6 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A hand-written test binds to the harness text, a case to its own content.
     digest = hashlib.sha256(harness.read_bytes()).hexdigest()
     digests = {**dict.fromkeys(tests, digest), **{c.case_id: c.digest for c in cases}}
-    selected = _string_list(args.select, "--select")
     if selected:
         unknown = sorted(set(selected) - digests.keys())
         if unknown:
@@ -171,17 +195,14 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 text_for("cli.build_run.unknown_test", names=", ".join(unknown)), reason="unknown_test"
             )
         digests = {name: digests[name] for name in digests if name in set(selected)}
-    # What this run is built from, so a later change to it can be seen (TOOL-UIX-120).
-    built_from = [unit, *(source for source in sources if source != unit and source.name != "stubs.c")]
-    inputs = {
-        "selected": bool(selected),
-        "sources": {
-            source.relative_to(root).as_posix(): hashlib.sha256(source.read_bytes()).hexdigest()
-            for source in built_from
-            if source.is_relative_to(root)
-        },
-        "unit": unit.relative_to(root).as_posix() if unit.is_relative_to(root) else args.unit,
-    }
+    # The code under test: the unit, further sources, the stubs and every project header.
+    built = [unit, *(source for source in sources if source != unit)]
+    built += sorted(included_files([harness, *sources], cwd=root, cflags=cflags, root=root) - {harness, *built})
+    record(
+        sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built},
+        cases=[c.case_id for c in cases],
+        tests=list(tests),
+    )
     attempt = allocate_attempt(
         ExecutionMetadata(where="host", toolchain="gcc"),
         [TestBinding(name, bound) for name, bound in digests.items()],
@@ -208,7 +229,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             timeout_seconds=args.timeout,
             cwd=output.root,
         )
-    output.write_text(INPUTS_NAME, canonical_json(inputs))
     output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
+    record(status="build_failed" if diagnostics else "done")
     _report(stdout, run.outcome, diagnostics, run)
     return _EXIT_BY_OUTCOME.get(run.outcome, EXIT_TOOL_ERROR)

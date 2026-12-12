@@ -9,8 +9,11 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS
@@ -74,18 +77,47 @@ def _record(case: DataDrivenTestCase, outcome: str) -> Any:
     return finalize_result(case.case_id, outcome, case.content_digest, failures=failures)
 
 
+HARNESS = "build/ectt/host/generated/harness.c"
+
+
+def _harness(project: Project, text: str = "/* harness */\n") -> str:
+    """Write the harness the runs were built from; its digest is a hand-written test's."""
+    path = project.root / HARNESS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def _write_run(
-    project: Project, folder: str, records: list[Any], unit: str = UNIT, *, selected: bool = False
+    project: Project,
+    folder: str,
+    records: list[Any],
+    unit: str = UNIT,
+    *,
+    selected: list[str] | None = None,
+    status: str = "done",
+    hand_written: tuple[str, ...] = (),
+    age: int = 0,
 ) -> Path:
+    """One run folder as ``build-run`` leaves it; a later ``age`` is a newer run."""
     directory = project.root / "build" / "ectt" / "host" / "results" / folder
     directory.mkdir(parents=True, exist_ok=True)
-    result_set = ResultSet("run-1", ExecutionMetadata("host", "gcc"), tuple(records))
-    (directory / "results.json").write_text(dump_result_set(result_set), encoding="utf-8")
+    if status == "done":
+        result_set = ResultSet("run-1", ExecutionMetadata("host", "gcc"), tuple(records))
+        (directory / "results.json").write_text(dump_result_set(result_set), encoding="utf-8")
     digest = hashlib.sha256((project.root / unit).read_bytes()).hexdigest()
-    (directory / "inputs.json").write_text(
-        json.dumps({"unit": unit, "sources": {unit: digest}, "selected": selected}), encoding="utf-8"
+    inputs = directory / "inputs.json"
+    inputs.write_text(
+        json.dumps({
+            "schema_version": "1", "unit": unit, "status": status, "selected": selected,
+            "sources": {unit: digest}, "harness": HARNESS, "tests": list(hand_written),
+            "cases": [r.test_id for r in records if r.test_id not in hand_written],
+        }),
+        encoding="utf-8",
     )
-    return directory / "results.json"
+    stamp = (project.root / unit).stat().st_mtime_ns + (age + 1) * 1_000_000_000
+    os.utime(inputs, ns=(stamp, stamp))
+    return inputs
 
 
 def _gcov(project: Project, lines: list[tuple[int, str, int]], unit: str = UNIT, name: str = "a") -> None:
@@ -199,30 +231,141 @@ def test_a_case_whose_recorded_digest_is_wrong_is_stale(tmp_path: Path) -> None:
     assert _nodes(root)[f"{CALC}/fn:add/case:c.1"].stale
 
 
-def test_the_newest_run_of_a_test_wins(tmp_path: Path) -> None:
+def test_a_newer_run_of_selected_tests_lies_over_the_full_run(tmp_path: Path) -> None:
     cases = [_case("c.1", "add"), _case("c.2", "add")]
     project = _project(tmp_path, cases)
-    full = _write_run(project, unit_key(UNIT), [_record(cases[0], "fail"), _record(cases[1], "pass")])
-    one = _write_run(project, f"{unit_key(UNIT)}/select-1", [_record(cases[0], "pass")], selected=True)
-    import os
-
-    os.utime(full, ns=(1_000_000_000, 1_000_000_000))
-    os.utime(one, ns=(2_000_000_000, 2_000_000_000))
+    _write_run(project, "full", [_record(cases[0], "fail"), _record(cases[1], "pass")])
+    _write_run(project, "full/select-1", [_record(cases[0], "pass")], selected=["c.1"], age=1)
 
     root, _problems = build_tree(project)
 
     assert root.counts["pass"] == 2 and root.counts["fail"] == 0
+    # A full run after it is the new baseline: the older selection no longer counts.
+    _write_run(project, "full", [_record(cases[0], "fail"), _record(cases[1], "pass")], age=2)
+    root, _problems = build_tree(project)
+    assert (root.counts["pass"], root.counts["fail"]) == (1, 1)
 
 
-def test_hand_written_tests_of_the_latest_full_run_are_listed_under_their_unit(tmp_path: Path) -> None:
-    project = _project(tmp_path, [_case("c.1", "add")])
-    record = finalize_result("adds_by_hand", "pass", "harness-digest")
-    _write_run(project, unit_key(UNIT), [record])
+@pytest.mark.parametrize(("status", "words"), [("build_failed", "build failed"), ("incomplete", "did not finish")])
+def test_a_full_run_that_did_not_finish_lets_no_older_result_through(
+    tmp_path: Path, status: str, words: str
+) -> None:
+    cases = [_case("c.1", "add"), _case("c.2", "add")]
+    project = _project(tmp_path, cases)
+    harness = _harness(project)
+    by_hand = finalize_result("by_hand", "pass", harness)
+    _write_run(project, "full", [_record(cases[0], "pass"), by_hand], hand_written=("by_hand",))
+    _write_run(project, "full/select-1", [_record(cases[1], "pass")], selected=["c.2"], age=1)
+    _write_run(project, "full", [], status=status, hand_written=("by_hand",), age=2)
 
     root, _problems = build_tree(project)
 
+    nodes = _nodes(root)
+    assert root.counts["pass"] == 0 and root.counts["not_run"] == 3
+    assert f"{CALC}/case:by_hand" in nodes  # still listed
+    assert any(words in note for note in nodes[CALC].notes)
+
+
+def test_a_selected_run_that_did_not_build_clears_only_what_it_selected(tmp_path: Path) -> None:
+    cases = [_case("c.1", "add"), _case("c.2", "add")]
+    project = _project(tmp_path, cases)
+    _write_run(project, "full", [_record(cases[0], "pass"), _record(cases[1], "pass")])
+    _write_run(project, "full/select-1", [], selected=["c.1"], status="build_failed", age=1)
+
+    root, _problems = build_tree(project)
+
+    assert (root.counts["pass"], root.counts["not_run"]) == (1, 1)
+
+
+def test_hand_written_tests_are_listed_and_go_stale_with_their_harness(tmp_path: Path) -> None:
+    project = _project(tmp_path, [_case("c.1", "add")])
+    record = finalize_result("adds_by_hand", "pass", _harness(project))
+    _write_run(project, "full", [record], hand_written=("adds_by_hand",))
+
+    root, _problems = build_tree(project)
     node = _nodes(root)[f"{CALC}/case:adds_by_hand"]
-    assert node.outcome == "pass" and node.test_id == "adds_by_hand"
+    assert (node.outcome, node.stale) == ("pass", False)
+
+    _harness(project, "/* the test body changed */\n")
+    root, _problems = build_tree(project)
+    node = _nodes(root)[f"{CALC}/case:adds_by_hand"]
+    assert (node.outcome, node.stale) == ("not_run", True)
+
+
+@pytest.mark.parametrize("how", ["removed", "unreadable"])
+def test_a_case_that_is_gone_is_not_shown_as_a_hand_written_pass(tmp_path: Path, how: str) -> None:
+    cases = [_case("c.1", "add"), _case("c.2", "add")]
+    project = _project(tmp_path, cases)
+    _write_run(project, "full", [_record(cases[0], "pass"), _record(cases[1], "pass")])
+    path = tmp_path / "tests" / "calc.tests"
+    if how == "removed":
+        save_test_cases_file(TestCasesFile("1", (cases[0],)), path)
+    else:
+        path.write_text("nonsense: [", encoding="utf-8")
+
+    root, _problems = build_tree(project)
+
+    nodes = _nodes(root)
+    assert f"{CALC}/case:c.2" not in nodes and root.stale
+    assert root.counts["pass"] == (1 if how == "removed" else 0)
+    assert any("no longer exist" in note and "c.2" in note for note in nodes[CALC].notes)
+
+
+def test_results_without_a_record_of_their_inputs_are_not_counted(tmp_path: Path) -> None:
+    cases = [_case("c.1", "add")]
+    project = _project(tmp_path, cases)
+    _write_run(project, "full", [_record(cases[0], "pass")]).unlink()
+
+    root, problems = build_tree(project)
+
+    assert root.counts["pass"] == 0 and any("ignored" in p for p in problems)
+
+
+def test_an_unknown_inputs_version_is_reported_not_guessed(tmp_path: Path) -> None:
+    cases = [_case("c.1", "add")]
+    project = _project(tmp_path, cases)
+    inputs = _write_run(project, "full", [_record(cases[0], "pass")])
+    inputs.write_text(inputs.read_text(encoding="utf-8").replace('"schema_version": "1"', '"schema_version": "9"'),
+                      encoding="utf-8")
+
+    root, problems = build_tree(project)
+
+    assert root.counts["pass"] == 0 and any("schema_version" in p for p in problems)
+
+
+def test_coverage_older_than_the_source_is_left_out_and_marked(tmp_path: Path) -> None:
+    project = _project(tmp_path, [_case("c.1", "add")])
+    _gcov(project, [(1, "add", 1), (2, "add", 1)], name="old")
+    source_time = (tmp_path / UNIT).stat().st_mtime_ns
+    os.utime(tmp_path / "build" / "ectt" / "host" / "results" / "old.gcov.json",
+             ns=(source_time - 1_000_000_000,) * 2)
+    _gcov(project, [(10, "add", 0), (11, "add", 0)], name="new")
+    os.utime(tmp_path / "build" / "ectt" / "host" / "results" / "new.gcov.json",
+             ns=(source_time + 1_000_000_000,) * 2)
+
+    root, _problems = build_tree(project)
+
+    assert (root.covered, root.total) == (0, 2) and root.stale
+
+
+def test_the_same_case_id_in_two_units_is_two_cases(tmp_path: Path) -> None:
+    project = _project(tmp_path, [_case("c.1", "add")], sources=(UNIT, OTHER))
+    save_test_cases_file(TestCasesFile("1", (_case("c.1", "read", unit=OTHER),)), tmp_path / "tests" / "io.tests")
+
+    root, problems = build_tree(project)
+
+    assert problems == [] and root.counts["not_run"] == 2
+
+
+@pytest.mark.parametrize("condition", [{"status": "fail"}, {"coverage_below": 60.0}])
+def test_a_name_match_still_applies_the_other_conditions_below_it(
+    tmp_path: Path, condition: dict[str, Any]
+) -> None:
+    root = _measured(tmp_path)
+
+    found = filter_tree(root, match="calc.c", **condition)
+
+    assert _functions(found) == ({"half"} if "status" in condition else {"half", "none"})
 
 
 def test_unreadable_files_are_reported_and_do_not_stop_the_tree(tmp_path: Path) -> None:

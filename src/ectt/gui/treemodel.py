@@ -13,9 +13,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ectt.cli.generate_harness import STUB_RECORD
+from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.gui.engine import call
 from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
+from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 
 __all__ = ["RunUnit", "Tree", "load_tree", "plan_runs", "report_text"]
 
@@ -98,21 +101,36 @@ class RunUnit:
     def commands(self, tree: Tree, cflags: str = "") -> tuple[list[list[str]], str]:
         """``(ectt argument lists, "")`` in order, or ``([], why)``.
 
-        The harness is generated when there is none, and regenerated while it has no stubs: a
-        harness with stubs was made with signatures the window does not have, so it is left alone.
+        With an analysis file the harness is generated again, with the stubs it was last generated
+        with. A harness whose stubs were not recorded is left as it is.
         """
         if len(self.test_files) > 1:
             return [], text_for("gui.tree.many_test_files", unit=self.unit, files=", ".join(self.test_files))
+        cases: list[str] = []
+        stubbed: tuple[DataDrivenTestCase, ...] = ()
+        if self.test_files:
+            path = Path(tree.root) / self.test_files[0]
+            try:
+                loaded = load_test_cases_file(path).cases
+            except (EcttError, OSError, ValueError) as exc:
+                return [], f"{self.test_files[0]}: {exc}"
+            if any(case.unit != self.unit for case in loaded):
+                return [], text_for("gui.tree.shared_test_file", unit=self.unit, file=self.test_files[0])
+            stubbed = tuple(case for case in loaded if case.stubs)
+            cases = ["--test-cases", str(path)]
         key = unit_key(self.unit)
         base = tree.output / self.environment
         generated = base / "generated" / key
         harness = generated / Path(self.unit).stem
-        cases = ["--test-cases", str(Path(tree.root) / self.test_files[0])] if self.test_files else []
+        unrecorded = not (harness / STUB_RECORD).is_file()
+        hand_made_stubs = unrecorded and (harness / "stubs.c").is_file()
+        if stubbed and unrecorded and not hand_made_stubs:
+            return [], text_for("gui.tree.stubs_needed", unit=self.unit, path=str(generated))
         commands: list[list[str]] = []
-        if tree.analysis and not (harness / "stubs.c").is_file():
+        if tree.analysis and not hand_made_stubs:
             commands.append(
                 ["generate-harness", "--analysis", tree.analysis, "--unit", self.unit,
-                 "--output", str(generated), *cases]
+                 "--output", str(generated), *cases, "--reuse-stubs"]
             )
         elif not (harness / "harness.c").is_file():
             return [], text_for("gui.tree.no_harness", unit=self.unit)

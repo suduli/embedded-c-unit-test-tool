@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,11 +14,15 @@ import pytest
 
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE
+from ectt.cli.output_roots import protected_roots
 from ectt.gui.treemodel import load_tree, plan_runs
 from ectt.prj.environments import Environment, create_environment
+from ectt.prj.errors import ProjectError
 from ectt.prj.project import Project
+from ectt.rep.tree import unit_key
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
+    StubSpec,
     TestCaseExpected,
     TestCaseInputs,
     TestCasesFile,
@@ -139,3 +144,98 @@ def test_output_inside_a_source_root_is_still_refused(tmp_path: Path) -> None:
         )
         assert code not in (EXIT_SUCCESS, EXIT_TEST_FAILURE) and err, output
         assert not output.exists()
+
+
+def test_a_header_a_hand_written_test_and_a_failed_build_are_all_seen(tmp_path: Path) -> None:
+    root, analysis = _project(tmp_path)
+    _run_node(root, analysis, CALC)
+    harness = next((root / "build" / "ectt" / "host" / "generated").rglob("harness.c"))
+    end = "/* ectt:user-region: test-cases end */"
+    harness.write_text(
+        harness.read_text(encoding="utf-8").replace(end, "void ectt_test_by_hand(void) {}\n" + end),
+        encoding="utf-8", newline="\n",
+    )
+    _run_node(root, analysis, f"{CALC}/fn:add/case:c.good")  # a selected run beside the full one
+    _run_node(root, analysis, CALC)
+    assert _shown(root, analysis)["counts"]["pass"] == 2
+
+    # A header is part of what was built.
+    header = root / "src" / "calc.h"
+    header.write_text("int add(int a, int b);\n#define UNUSED 1\n", encoding="utf-8")
+    changed = _shown(root, analysis)
+    assert changed["stale"] is True and changed["counts"]["pass"] == 0
+
+    # A build that fails leaves nothing passing, the older selected run included.
+    header.write_text("int add(int a, int b);\n", encoding="utf-8")
+    assert _shown(root, analysis)["counts"]["pass"] == 2
+    harness.write_text(
+        harness.read_text(encoding="utf-8").replace("by_hand(void) {}", "by_hand(void) { nonsense }"),
+        encoding="utf-8", newline="\n",
+    )
+    tree, _error = load_tree(str(root), str(analysis))
+    assert tree is not None
+    commands, _refusal = plan_runs(tree, CALC)[0][0].commands(tree)
+    for argv in commands:
+        _ectt(*argv)
+    failed = _shown(root, analysis)
+    assert failed["counts"]["pass"] == 0 and failed["counts"]["fail"] == 0
+    assert "the last build failed" in failed["children"][0]["children"][0]["notes"]
+
+
+def test_a_unit_with_stubs_runs_again_after_a_case_is_edited(tmp_path: Path) -> None:
+    root, _analysis = _project(tmp_path)
+    (root / "src" / "calc.h").write_text("int add(int a, int b);\nint offset(void);\n", encoding="utf-8")
+    (root / UNIT).write_text(
+        '#include "calc.h"\nint add(int a, int b) { return a + b + offset(); }\n', encoding="utf-8"
+    )
+    cache = root / "build" / "ectt" / "cache2"
+    code, _out, err = _ectt("analyze", "--compdb", str(tmp_path / "compile_commands.json"),
+                            "--root", str(root), "--output", str(cache))
+    assert code == EXIT_SUCCESS, err
+    analysis = next(cache.glob("*.json"))
+    tests = root / "tests" / "calc.tests"
+
+    def write_case(expected: str) -> None:
+        case = refresh_digest(replace(_case("c.good", expected), stubs=(StubSpec("offset", "fixed", ("1",)),)))
+        save_test_cases_file(TestCasesFile("1", (case,)), tests)
+
+    write_case("6")
+    tree, _error = load_tree(str(root), str(analysis))
+    assert tree is not None
+    run_unit = plan_runs(tree, CALC)[0][0]
+    commands, why = run_unit.commands(tree)
+    assert not commands and "--stubs" in why  # nothing recorded yet: say what to do
+
+    generated = tree.output / "host" / "generated" / unit_key(UNIT)
+    code, _out, err = _ectt(
+        "generate-harness", "--analysis", str(analysis), "--unit", UNIT, "--output", str(generated),
+        "--test-cases", str(tests), "--stubs", '[{"name": "offset", "return_type": "int", "parameters": []}]',
+    )
+    assert code == EXIT_SUCCESS, err
+    assert _run_node(root, analysis, CALC)[-1] == EXIT_SUCCESS
+    write_case("7")  # now wrong: the window regenerates with the recorded stubs and runs it
+    assert _run_node(root, analysis, CALC)[-1] == EXIT_TEST_FAILURE
+
+
+def test_a_test_file_shared_by_two_units_is_refused_before_anything_runs(tmp_path: Path) -> None:
+    root, analysis = _project(tmp_path)
+    other = refresh_digest(replace(_case("c.other", "5"), unit="src/io.c"))
+    save_test_cases_file(TestCasesFile("1", (_case("c.good", "5"), other)), root / "tests" / "calc.tests")
+    tree, _error = load_tree(str(root), str(analysis))
+    assert tree is not None
+
+    commands, why = plan_runs(tree, CALC)[0][0].commands(tree)
+
+    assert not commands and "other units" in why
+
+
+@pytest.mark.parametrize("output_root", [".", "tests", "environments/out"])
+def test_an_output_root_among_authored_state_relaxes_nothing(tmp_path: Path, output_root: str) -> None:
+    (tmp_path / "environments").mkdir()
+    try:
+        project = Project.create(tmp_path, name="x", output_root=output_root)
+    except ProjectError:
+        return  # refused at creation, which is as good
+    target = project.root / output_root / "new"
+
+    assert protected_roots(target, project.root, []) == [project.root]
