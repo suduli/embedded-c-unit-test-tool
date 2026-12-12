@@ -8,6 +8,7 @@ responsive and the console shows exactly what a terminal would (TOOL-UIX-010).
 from __future__ import annotations
 
 from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
@@ -158,6 +159,10 @@ class MainWindow(QMainWindow):
         if self._process is not None:
             data = bytes(self._process.readAllStandardOutput().data())
             self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self.build.stop()
+        super().closeEvent(event)
 
     def _finished(self, code: int, _status: QProcess.ExitStatus) -> None:
         self._read_output()

@@ -4,7 +4,11 @@
 from __future__ import annotations
 
 import os
+import shutil
+import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -162,8 +166,6 @@ def test_save_follows_the_project_the_ticks_and_the_name(app: QApplication, tmp_
 
 def test_the_build_tab_runs_shows_diagnostics_and_opens_the_line(app: QApplication, tmp_path: Path) -> None:
     """verifies: TOOL-UIX-090 - progress, then the diagnostics, navigable to the line, from a real build."""
-    import shutil
-
     if shutil.which("gcc") is None:
         pytest.skip("needs gcc on PATH")
     (tmp_path / "src").mkdir()
@@ -195,11 +197,75 @@ def test_the_build_tab_runs_shows_diagnostics_and_opens_the_line(app: QApplicati
     assert not panel.open_diagnostic(99)
 
 
-def test_the_build_tab_reports_a_refused_command_and_can_cancel(app: QApplication, tmp_path: Path) -> None:
+def test_the_build_tab_reports_a_refused_command_a_crash_and_a_cancel(app: QApplication, tmp_path: Path) -> None:
     """verifies: TOOL-UIX-090 - a command that does not run says so."""
     window = MainWindow()
     panel = window.build
     panel.show_result("", "ectt: error: no such file", 1)
     assert "did not run" in panel.status.text() and "no such file" in panel.output.toPlainText()
+    panel.show_result("", "", -1073741819, crashed=True)
+    assert "unexpectedly" in panel.status.text()
     panel.show_result("", "", 0, cancelled=True)
     assert panel.status.text() == "Cancelled."
+
+
+def _alive(pid: int) -> bool:
+    if sys.platform == "win32":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False)
+        return str(pid) in listed.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("how", ["cancel", "close"])
+def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path: Path, how: str) -> None:
+    """verifies: TOOL-UIX-090 - nothing the build started outlives it."""
+    if shutil.which("gcc") is None:
+        pytest.skip("needs gcc on PATH")
+    root, harness, pid_file = tmp_path / "root", tmp_path / "harness", tmp_path / "pid"
+    (root / "src").mkdir(parents=True)
+    harness.mkdir()
+    (root / "src" / "a.c").write_text("int a(void) { return 0; }\n", encoding="utf-8")
+    (harness / "harness.c").write_text(
+        "#include <stdio.h>\n#include <process.h>\n" if sys.platform == "win32" else "#include <stdio.h>\n#include <unistd.h>\n",
+        encoding="utf-8",
+    )
+    with (harness / "harness.c").open("a", encoding="utf-8") as out:
+        out.write(
+            "void ectt_begin_test(const char *i) {} void ectt_end_test(void) {}\n"
+            "void ectt_run_setup(void) {} void ectt_run_teardown(void) {}\n"
+            "void ectt_test_hangs(void) {\n"
+            f'    FILE *f = fopen("{pid_file.as_posix()}", "w"); fprintf(f, "%d\\n", (int)getpid()); fclose(f);\n'
+            "    volatile int spin = 1; while (spin) {}\n}\n"
+        )
+    window = MainWindow()
+    panel = window.build
+    for name, value in (("--root", str(root)), ("--unit", "src/a.c"), ("--harness", str(harness)),
+                        ("--output", str(tmp_path / "out")), ("--timeout", "120")):
+        panel.fields[name].setText(value)
+    panel.start()
+    pid = 0
+    try:
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text().endswith("\n")):
+            app.processEvents()
+            time.sleep(0.05)
+        assert pid_file.exists(), panel.output.toPlainText()
+        pid = int(pid_file.read_text())
+        assert _alive(pid)
+        if how == "cancel":
+            panel.cancel()
+        else:
+            window.close()
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and (panel._process is not None or _alive(pid)):
+            app.processEvents()
+            time.sleep(0.05)
+        assert not _alive(pid)
+        assert panel.status.text() == "Cancelled."
+    finally:
+        if pid and _alive(pid):
+            os.kill(pid, signal.SIGTERM)

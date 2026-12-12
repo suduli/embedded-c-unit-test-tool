@@ -41,7 +41,7 @@ project's source roots. Environments name a scope in the Project tab.
 The **Build** tab runs `build-run`: fill in the project root, the unit, the harness folder and an output folder outside
 the source (optionally extra sources, a test-cases file, compiler flags and a time limit) and press **Build and run**.
 While it runs a busy bar shows that work is in progress with the seconds elapsed; the engine reports no intermediate
-stages, so there is no percentage. **Cancel** stops the run. When the build fails, the table lists each compiler or linker
+stages, so there is no percentage. **Cancel** stops the run, including the compiler and any test it started; closing the window does the same. When the build fails, the table lists each compiler or linker
 diagnostic with its severity, location and message; selecting one opens the source file inside the window with the line
 highlighted (read-only). Lines the parser does not recognise stay visible in the compiler output below. A file outside
 the root is opened when the compiler named it by an absolute path, such as a system header.

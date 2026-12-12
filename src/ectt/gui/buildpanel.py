@@ -35,7 +35,7 @@ from ectt.gui.build import (
     parse_report,
     source_excerpt,
 )
-from ectt.gui.commandline import process_command, show_command
+from ectt.gui.commandline import kill_process_tree, process_command, show_command
 
 __all__ = ["BuildPanel"]
 
@@ -47,6 +47,7 @@ class BuildPanel(QWidget):
         self.report: BuildReport | None = None
         self._process: QProcess | None = None
         self._root = ""
+        self._cancel_requested = False
         self._clock = QElapsedTimer()
         self._tick = QTimer(self)
         self._tick.setInterval(500)
@@ -84,6 +85,7 @@ class BuildPanel(QWidget):
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.cellActivated.connect(lambda row, _column: self.open_diagnostic(row))
         self.table.cellClicked.connect(lambda row, _column: self.open_diagnostic(row))
+        self.table.currentCellChanged.connect(lambda row, *_rest: self.open_diagnostic(row))  # keyboard
         self.source = QPlainTextEdit()
         self.source.setReadOnly(True)
         self.source.setAccessibleName(text_for("gui.build.source"))
@@ -116,6 +118,7 @@ class BuildPanel(QWidget):
         program, arguments = process_command(argv)
         self._root = self.fields["--root"].text().strip()
         self.report = None
+        self._cancel_requested = False
         self.table.setRowCount(0)
         self.source.clear()
         self.output.setPlainText("$ " + show_command(argv))
@@ -131,8 +134,18 @@ class BuildPanel(QWidget):
         process.start(program, arguments)
 
     def cancel(self) -> None:
+        if self._process is None:
+            return
+        self._cancel_requested = True
+        kill_process_tree(self._process.processId())  # gcc and the tests too, not only the command
+        self._process.kill()
+
+    def stop(self) -> None:
+        """Cancel and wait: for a window that is closing."""
         if self._process is not None:
-            self._process.kill()
+            process = self._process
+            self.cancel()
+            process.waitForFinished(5000)
 
     def _show_elapsed(self) -> None:
         self.status.setText(text_for("gui.build.running", seconds=int(self._clock.elapsed() / 1000)))
@@ -152,9 +165,12 @@ class BuildPanel(QWidget):
         self._tick.stop()
         self.busy.hide()
         self.update_buttons()
-        self.show_result(out, err, code, cancelled=status == QProcess.ExitStatus.CrashExit and code != -1)
+        crashed = status == QProcess.ExitStatus.CrashExit and code != -1
+        self.show_result(out, err, code, cancelled=self._cancel_requested, crashed=crashed)
 
-    def show_result(self, out: str, err: str, code: int, *, cancelled: bool = False) -> None:
+    def show_result(
+        self, out: str, err: str, code: int, *, cancelled: bool = False, crashed: bool = False
+    ) -> None:
         """Fill the table and the output from a finished ``build-run``."""
         self.report = parse_report(out)
         self.table.setRowCount(0)
@@ -164,7 +180,8 @@ class BuildPanel(QWidget):
             self.status.setText(text_for("gui.build.cancelled"))
             return
         if self.report is None:
-            self.status.setText(text_for("gui.build.refused", code=code))
+            key = "gui.build.crashed" if crashed else "gui.build.refused"
+            self.status.setText(text_for(key, code=code))
             return
         self.output.appendPlainText("\n".join(self.report.raw))
         for diagnostic in self.report.diagnostics:

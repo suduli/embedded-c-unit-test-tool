@@ -18,6 +18,7 @@ import pytest
 
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
+from ectt.gui.build import parse_report, source_excerpt
 from ectt.prj.project import Project
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
@@ -219,3 +220,37 @@ def test_bad_input_is_refused_by_name(project: Path, option: str, value: str, re
     assert code == EXIT_TOOL_ERROR
     assert out == ""
     assert f"reason={reason}" in err
+
+
+def test_a_failed_build_reports_the_location_a_front_end_reads(project: Path) -> None:
+    """verifies: TOOL-UIX-090 - checked without a window, against the compiler's real output."""
+    _write_tests(project, "void ectt_test_a(void) { missing = 1; }\n")
+    code, out, _ = _build_run(project)
+    assert code == EXIT_TOOL_ERROR
+    report = parse_report(out)
+    assert report is not None and report.outcome == "build_failed"
+    error = next(d for d in report.diagnostics if d.severity == "error")
+    assert error.file.endswith("harness.c") and error.line > 0 and error.column > 0 and "missing" in error.message
+
+
+def test_a_diagnostic_under_a_non_ascii_path_can_be_opened(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-090 - the compiler's path survives decoding."""
+    root = tmp_path / "caf\u00e9"
+    (root / "h").mkdir(parents=True)
+    (root / "a.c").write_text("int a(void) { return nope; }\n", encoding="utf-8")
+    (root / "h" / "harness.c").write_text("void ectt_test_one(void) {}\n", encoding="utf-8")
+    code, out, _ = _cli(
+        "build-run", "--root", str(root), "--unit", "a.c", "--harness", str(root / "h"), "--output", str(tmp_path / "o")
+    )
+    assert code == EXIT_TOOL_ERROR
+    report = parse_report(out)
+    assert report is not None
+    found = next(d for d in report.diagnostics if d.severity == "error")
+    assert source_excerpt(str(root), found)[1] == "", found
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "inf", "nan", "1e12"])
+def test_a_time_limit_outside_the_range_is_refused_before_building(project: Path, value: str) -> None:
+    _write_tests(project, PASSING)
+    code, out, err = _build_run(project, "--timeout", value)
+    assert code == EXIT_TOOL_ERROR and out == "" and "--timeout" in err
