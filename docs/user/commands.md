@@ -127,6 +127,10 @@ harness again. Nothing runs either when the generated cases were edited by hand.
 ectt build-run --root . --unit src/calc.c --harness ../ectt-gen/calc --output ../ectt-build
 ```
 
+The report carries `diagnostics` (the compiler's own lines) and `structured_diagnostics`: one entry per
+problem with `file`, `line`, `column` (0 when unknown), `severity` (`error`, `warning`, `note`) and `message`, parsed
+from GCC and Clang lines and from the GNU linker's unresolved-symbol lines, so a front end can open the location.
+
 Write each test as a `void ectt_test_<name>(void)` function (not `static`) in the
 `test-cases` user region of `harness.c`, and report a failed check with
 `ectt_fail(assertion, expected, actual, file, line)`:

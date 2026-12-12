@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from ectt.api.catalogue import Catalogue, Operation, default_catalogue
 from ectt.core.text import message as text_for
+from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.commandline import (
     build_argv,
     missing_required,
@@ -81,6 +82,8 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.project, text_for("gui.tab.project"))
         self.scope = ScopePanel(self.project.session)
         tabs.addTab(self.scope, text_for("gui.tab.scope"))
+        self.build = BuildPanel()
+        tabs.addTab(self.build, text_for("gui.tab.build"))
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
         tabs.currentChanged.connect(lambda _index: self.scope.update_save())

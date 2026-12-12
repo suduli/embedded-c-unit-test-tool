@@ -158,3 +158,48 @@ def test_save_follows_the_project_the_ticks_and_the_name(app: QApplication, tmp_
     window.tabs.setCurrentIndex(0)
     window.tabs.setCurrentIndex(1)
     assert not panel.save_button.isEnabled()
+
+
+def test_the_build_tab_runs_shows_diagnostics_and_opens_the_line(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-090 - progress, then the diagnostics, navigable to the line, from a real build."""
+    import shutil
+
+    if shutil.which("gcc") is None:
+        pytest.skip("needs gcc on PATH")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.c").write_text("int f(void)\n{\n    return missing;\n}\n", encoding="utf-8")
+    harness = tmp_path / "harness"
+    harness.mkdir()
+    (harness / "harness.c").write_text("void ectt_test_one(void) {}\n", encoding="utf-8")
+
+    window = MainWindow()
+    panel = window.build
+    assert not panel.build_button.isEnabled()
+    for name, value in (("--root", str(tmp_path)), ("--unit", "src/a.c"), ("--harness", str(harness)),
+                        ("--output", str(tmp_path.parent / f"{tmp_path.name}-out"))):
+        panel.fields[name].setText(value)
+    assert panel.build_button.isEnabled()
+    panel.start()
+    assert panel.cancel_button.isEnabled() and not panel.build_button.isEnabled() and "Building" in panel.status.text()
+    assert panel._process is not None and panel._process.waitForFinished(120000)
+    for _ in range(50):
+        app.processEvents()
+        if panel._process is None:
+            break
+    assert panel.report is not None and panel.report.outcome == "build_failed", panel.output.toPlainText()
+    errors = [i for i, d in enumerate(panel.report.diagnostics) if d.severity == "error"]
+    assert errors and panel.table.rowCount() == len(panel.report.diagnostics)
+    assert panel.open_diagnostic(errors[0])
+    assert panel.source.textCursor().blockNumber() == 2
+    assert panel.build_button.isEnabled() and not panel.cancel_button.isEnabled()
+    assert not panel.open_diagnostic(99)
+
+
+def test_the_build_tab_reports_a_refused_command_and_can_cancel(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-090 - a command that does not run says so."""
+    window = MainWindow()
+    panel = window.build
+    panel.show_result("", "ectt: error: no such file", 1)
+    assert "did not run" in panel.status.text() and "no such file" in panel.output.toPlainText()
+    panel.show_result("", "", 0, cancelled=True)
+    assert panel.status.text() == "Cancelled."

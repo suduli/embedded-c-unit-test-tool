@@ -18,9 +18,11 @@ import argparse
 import hashlib
 import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import TextIO
 
+from ectt.bld.diagnostics import parse_build_diagnostics
 from ectt.bld.hostbuild import (
     GeneratedCase,
     HostBuildError,
@@ -99,7 +101,11 @@ def _case_digests(harness: Path, cases: Sequence[GeneratedCase], test_cases: str
 
 
 def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: ExecutedRun | None) -> None:
-    view: dict[str, object] = {"diagnostics": list(diagnostics), "outcome": outcome}
+    view: dict[str, object] = {
+        "diagnostics": list(diagnostics),
+        "outcome": outcome,
+        "structured_diagnostics": [asdict(d) for d in parse_build_diagnostics(diagnostics)],
+    }
     if run is not None:
         view["result_set"] = result_set_to_dict(run.result_set)
     print(json.dumps(view, sort_keys=True, indent=1), file=stdout)
