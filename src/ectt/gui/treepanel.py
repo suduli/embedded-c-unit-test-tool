@@ -6,6 +6,7 @@ module only shows them (TOOL-UIX-110 to 140).
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -34,6 +35,13 @@ from PySide6.QtWidgets import (
 
 from ectt.core.text import message as text_for
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
+from ectt.gui.commandlog import (
+    LOG,
+    LogEntry,
+    cancelled_outcome,
+    exit_outcome,
+    failed_outcome,
+)
 from ectt.gui.environments import ProjectSession
 from ectt.gui.results import RunProgress
 from ectt.gui.resultspanel import show_source
@@ -69,6 +77,7 @@ class TreePanel(QWidget):
         self._queue: list[list[str]] = []
         self._plan: list[list[list[str]]] = []
         self._process: QProcess | None = None
+        self._entry: LogEntry | None = None
         self._cancelled = False
         self.progress: RunProgress | None = None
         self._errors = ""
@@ -365,6 +374,7 @@ class TreePanel(QWidget):
         if argv and argv[0] == "build-run":
             argv = [*argv, "--progress"]
         program, arguments = process_command(argv)
+        self._entry = LOG.begin(argv, os.getcwd())  # the argv that runs, including --progress
         process = QProcess(self)
         process.readyReadStandardError.connect(self._read_errors)
         process.finished.connect(self._step_finished)
@@ -396,15 +406,21 @@ class TreePanel(QWidget):
             self._process.deleteLater()
             self._process = None
 
+    def _record(self, outcome: str) -> None:
+        if self._entry is not None:
+            LOG.finish(self._entry, outcome)
+
     def _step_failed(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart and self._process is not None:
+            self._record(failed_outcome())
             self.console.appendPlainText(self._process.errorString())
             self._process = None
             self._queue, self._plan = [], []
             self._finish_run()
 
-    def _step_finished(self, code: int, _status: QProcess.ExitStatus) -> None:
+    def _step_finished(self, code: int, status: QProcess.ExitStatus) -> None:
         command = self._process.arguments()[2] if self._process is not None else ""
+        self._record(exit_outcome(code, crashed=status == QProcess.ExitStatus.CrashExit))
         self._take_output()
         self.console.appendPlainText(text_for("gui.exit", code=code))
         if code and command == "generate-harness" and not self._cancelled:
@@ -427,6 +443,7 @@ class TreePanel(QWidget):
         if self._process is not None:
             self._cancelled = True
             self._queue, self._plan = [], []
+            self._record(cancelled_outcome())
             kill_process_tree(self._process.processId())
             self._process.kill()
 
@@ -434,6 +451,7 @@ class TreePanel(QWidget):
         """Stop a run and wait, when the window closes."""
         process = self._process
         if process is not None:
+            self._record(cancelled_outcome())
             self._process = None
             self._queue, self._plan = [], []
             process.finished.disconnect()

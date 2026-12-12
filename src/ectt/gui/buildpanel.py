@@ -6,6 +6,8 @@ no intermediate progress, so the bar is indeterminate and the elapsed time count
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QElapsedTimer, QProcess, Qt, QTimer
 from PySide6.QtGui import QColor, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
@@ -36,6 +38,13 @@ from ectt.gui.build import (
     source_excerpt,
 )
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
+from ectt.gui.commandlog import (
+    LOG,
+    LogEntry,
+    cancelled_outcome,
+    exit_outcome,
+    failed_outcome,
+)
 
 __all__ = ["BuildPanel"]
 
@@ -46,6 +55,7 @@ class BuildPanel(QWidget):
         self.fields: dict[str, QLineEdit] = {}
         self.report: BuildReport | None = None
         self._process: QProcess | None = None
+        self._entry: LogEntry | None = None
         self._root = ""
         self._cancel_requested = False
         self._clock = QElapsedTimer()
@@ -122,6 +132,7 @@ class BuildPanel(QWidget):
         self.table.setRowCount(0)
         self.source.clear()
         self.output.setPlainText("$ " + show_command(argv))
+        self._entry = LOG.begin(argv, os.getcwd())
         process = QProcess(self)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._failed)
@@ -137,6 +148,7 @@ class BuildPanel(QWidget):
         if self._process is None:
             return
         self._cancel_requested = True
+        self._record(cancelled_outcome())
         kill_process_tree(self._process.processId())  # gcc and the tests too, not only the command
         self._process.kill()
 
@@ -150,14 +162,20 @@ class BuildPanel(QWidget):
     def _show_elapsed(self) -> None:
         self.status.setText(text_for("gui.build.running", seconds=int(self._clock.elapsed() / 1000)))
 
+    def _record(self, outcome: str) -> None:
+        if self._entry is not None:
+            LOG.finish(self._entry, outcome)
+
     def _failed(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart:
+            self._record(failed_outcome())
             self._finished(-1, QProcess.ExitStatus.CrashExit)
 
     def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
         process = self._process
         if process is None:
             return
+        self._record(exit_outcome(code, crashed=status == QProcess.ExitStatus.CrashExit and code != -1))
         out = bytes(process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
         err = bytes(process.readAllStandardError().data()).decode("utf-8", errors="replace")
         process.deleteLater()
