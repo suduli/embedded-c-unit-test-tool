@@ -26,6 +26,7 @@ from ectt.ana.persist import read_analysis_model
 from ectt.api.catalogue import default_catalogue
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
+from ectt.cli.output_roots import protected_roots
 from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
@@ -136,7 +137,10 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
     stubs = _signatures(namespace.stubs)
     headers = _headers(namespace.headers)
     cases = () if namespace.test_cases is None else load_test_cases_file(namespace.test_cases).cases
-    output = OutputRoot(namespace.output, source_roots=[analysis.resolve().parent])
+    output = OutputRoot(
+        namespace.output,
+        source_roots=protected_roots(Path(namespace.output), analysis.resolve().parent, []),
+    )
     result = write_harness_and_stubs(
         model,
         unit_path=namespace.unit,

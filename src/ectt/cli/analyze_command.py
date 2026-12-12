@@ -13,6 +13,7 @@ from ectt.ana.driver import analyze_database
 from ectt.ana.persist import assemble_analysis_model, write_analysis_model
 from ectt.ana.sysincludes import probe_system_include_dirs
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TOOL_ERROR
+from ectt.cli.output_roots import protected_roots
 from ectt.core.determinism import SystemClock, canonical_json
 from ectt.core.fs import OutputRoot
 from ectt.ing.compdb_adapter import load_compdb
@@ -29,7 +30,7 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Analyse every C entry and write the model; fail when any unit failed."""
     root = Path(args.root).resolve()
     database = load_compdb(args.compdb, project_root=root)
-    output = OutputRoot(args.output, source_roots=[root])
+    output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, []))
     includes = probe_system_include_dirs(args.system_headers_from) if args.system_headers_from else ()
     run = analyze_database(database, root, system_include_dirs=includes)
     model = assemble_analysis_model(run.units, clock=SystemClock(), source_root=root)

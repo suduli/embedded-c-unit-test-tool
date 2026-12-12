@@ -16,6 +16,7 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit
 
 from ectt.api.catalogue import Argument, Catalogue, Operation
@@ -283,3 +284,101 @@ def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path:
     finally:
         if pid and _alive(pid):
             os.kill(pid, signal.SIGTERM)
+
+
+def test_the_tree_tab_shows_filters_runs_and_reports(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """verifies: TOOL-UIX-110, TOOL-UIX-130, TOOL-UIX-140"""
+    from PySide6.QtWidgets import QFileDialog
+
+    from tests.rep.test_tree import CALC, OTHER, UNIT, _case, _project
+
+    window = MainWindow()
+    panel = window.tree
+    assert not panel.load() and "Project tab" in panel.message.text()
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "sub")], sources=(UNIT, OTHER))
+    assert window.project.open_project(str(tmp_path))
+    assert panel.load()
+
+    def names() -> list[str]:
+        found: list[str] = []
+
+        def visit(parent: QModelIndex) -> None:
+            for row in range(panel.model.rowCount(parent)):
+                index = panel.model.index(row, 0, parent)
+                found.append(index.data())
+                visit(index)
+
+        visit(QModelIndex())
+        return found
+
+    def select(node_id: str) -> None:
+        for row in panel.model.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive):
+            if row.data(Qt.ItemDataRole.UserRole) == node_id:
+                panel.view.setCurrentIndex(row.index())
+                return
+        raise AssertionError(node_id)
+
+    assert names()[:3] == ["Demo", "host", UNIT]
+    select(f"{CALC}/fn:add")
+    panel.match.setText("sub")
+    assert "add" not in names() and "sub" in names()
+    panel.match.clear()
+    panel.below.setText("not a number")
+    assert "add" in names()  # an unreadable threshold filters nothing
+    panel.below.clear()
+
+    select(CALC)
+    assert panel.open_file() and f"/* {UNIT} */" in panel.details.toPlainText()
+    target = tmp_path / "report.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a: (str(target), "JSON"))
+    assert panel.save_report() and f'"id": "{CALC}"' in target.read_text(encoding="utf-8")
+
+    # No analysis file and no harness: nothing is started, and the reason is shown.
+    panel.run()
+    assert panel._process is None and "no harness" in panel.console.toPlainText()
+
+
+@pytest.mark.parametrize("how", ["cancel", "close"])
+def test_cancel_and_close_stop_a_tree_run(app: QApplication, tmp_path: Path, how: str) -> None:
+    """verifies: TOOL-UIX-130 - nothing a run started outlives it."""
+    from ectt.gui.treemodel import plan_runs
+    from tests.rep.test_tree import CALC, UNIT, _case, _project
+
+    _project(tmp_path, [_case("c.1", "add")])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path))
+    assert panel.load() and panel.tree is not None
+    runs, _why = plan_runs(panel.tree, CALC)
+    assert [r.unit for r in runs] == [UNIT]
+    panel._plan = [[["version"], ["version"]], [["version"]]]
+    panel._queue, panel._cancelled = [], False
+    panel._next()
+    assert panel._process is not None
+    if how == "cancel":
+        panel.cancel()
+    else:
+        window.close()
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and panel._process is not None:
+        app.processEvents()
+        time.sleep(0.02)
+    assert panel._process is None and not panel._queue and not panel._plan
+    assert panel.console.toPlainText().count("$ ") == 1
+
+
+def test_a_tree_run_goes_through_every_step(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-130"""
+    window = MainWindow()
+    panel = window.tree
+    panel._plan = [[["version"]], [["version"]]]
+    panel._queue, panel._cancelled = [], False
+    panel._next()
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and "Run finished." not in panel.console.toPlainText():
+        app.processEvents()
+        time.sleep(0.02)
+    assert panel.console.toPlainText().count("$ ectt version") == 2, panel.console.toPlainText()
+    assert panel._process is None

@@ -1,0 +1,174 @@
+"""The Tree tab without Qt: load the tree, filter it, and plan what running a node means.
+
+Loading and reporting are the ``project-tree`` operation; running is ``generate-harness`` and
+``build-run`` (TOOL-UIX-010). Filtering uses the same function as the command's filter options,
+on the tree already loaded, so typing does not rescan the project.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ectt.core.text import message as text_for
+from ectt.gui.engine import call
+from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
+
+__all__ = ["RunUnit", "Tree", "load_tree", "plan_runs", "report_text"]
+
+
+@dataclass(frozen=True)
+class Tree:
+    """A loaded project tree and where the project keeps its output."""
+
+    root: str
+    analysis: str
+    node: Node
+    problems: tuple[str, ...]
+    output: Path
+    #: Environments ``build-run`` can execute: host target, GCC.
+    runnable: frozenset[str] = field(default_factory=frozenset)
+
+
+def _node(data: dict[str, Any]) -> Node:
+    coverage = data["coverage"] or {"covered": 0, "total": 0}
+    plain = {
+        k: data[k]
+        for k in ("id", "kind", "name", "environment", "unit", "test_id", "file", "line", "outcome", "stale")
+    }
+    return Node(
+        **plain,
+        counts=dict(data["counts"]),
+        covered=coverage["covered"],
+        total=coverage["total"],
+        notes=list(data["notes"]),
+        children=[_node(child) for child in data["children"]],
+    )
+
+
+def _tree_argv(root: str, analysis: str) -> list[str]:
+    return ["project-tree", "--root", root, *(["--analysis", analysis] if analysis else [])]
+
+
+def load_tree(root: str, analysis: str = "") -> tuple[Tree | None, str]:
+    """``(tree, "")``, or ``(None, why)`` when the engine refuses."""
+    listed = call(_tree_argv(root, analysis))
+    if not listed.ok or not listed.data:
+        return None, listed.error
+    shown = call(["project-show", "--root", root])
+    environments = call(["environment-list", "--root", root])
+    if not (shown.ok and environments.ok):
+        return None, shown.error or environments.error
+    runnable = frozenset(
+        entry["name"]
+        for entry in environments.data["environments"]
+        if (env := entry.get("environment")) and env["target"] == "host" and env["toolchain"] == "gcc"
+    )
+    output = Path(shown.data["root"]) / (shown.data["output_root"] or "build/ectt")
+    return Tree(
+        root=shown.data["root"],
+        analysis=analysis,
+        node=_node(listed.data["tree"]),
+        problems=tuple(listed.data["problems"]),
+        output=output,
+        runnable=runnable,
+    ), ""
+
+
+def report_text(tree: Tree, node_id: str) -> tuple[str, str]:
+    """``(JSON report of one node, "")``, or ``("", why)``."""
+    result = call([*_tree_argv(tree.root, tree.analysis), "--node", node_id])
+    if not result.ok:
+        return "", result.error
+    return json.dumps(result.data, sort_keys=True, indent=1) + "\n", ""
+
+
+@dataclass(frozen=True)
+class RunUnit:
+    """One unit of one environment to build and run."""
+
+    environment: str
+    unit: str
+    test_files: tuple[str, ...]
+    select: tuple[str, ...]  # empty: every test of the unit
+
+    def commands(self, tree: Tree, cflags: str = "") -> tuple[list[list[str]], str]:
+        """``(ectt argument lists, "")`` in order, or ``([], why)``.
+
+        The harness is generated when there is none, and regenerated while it has no stubs: a
+        harness with stubs was made with signatures the window does not have, so it is left alone.
+        """
+        if len(self.test_files) > 1:
+            return [], text_for("gui.tree.many_test_files", unit=self.unit, files=", ".join(self.test_files))
+        key = unit_key(self.unit)
+        base = tree.output / self.environment
+        generated = base / "generated" / key
+        harness = generated / Path(self.unit).stem
+        cases = ["--test-cases", str(Path(tree.root) / self.test_files[0])] if self.test_files else []
+        commands: list[list[str]] = []
+        if tree.analysis and not (harness / "stubs.c").is_file():
+            commands.append(
+                ["generate-harness", "--analysis", tree.analysis, "--unit", self.unit,
+                 "--output", str(generated), *cases]
+            )
+        elif not (harness / "harness.c").is_file():
+            return [], text_for("gui.tree.no_harness", unit=self.unit)
+        results = base / "results" / key
+        select: list[str] = []
+        if self.select:
+            chosen = json.dumps(list(self.select))
+            results /= "select-" + hashlib.sha256(chosen.encode("utf-8")).hexdigest()[:8]
+            select = ["--select", chosen]
+        build = ["build-run", "--root", tree.root, "--unit", self.unit, "--harness", str(harness),
+                 "--output", str(results), *cases, *select]
+        if cflags.strip():
+            build += ["--cflags", cflags.strip()]
+        commands.append(build)
+        return commands, ""
+
+
+def plan_runs(tree: Tree, node_id: str) -> tuple[list[RunUnit], str]:
+    """What running ``node_id`` means, or why it cannot be run.
+
+    The project, an environment or a unit runs every test of its units. A function or a test case
+    runs only its own tests.
+    """
+    node = find_node(tree.node, node_id)
+    if node is None:
+        return [], text_for("gui.tree.nothing_selected")
+    narrowed = node.kind in ("function", "case")
+    wanted = {n.test_id for n in node.walk() if n.kind == "case"}
+    if narrowed and not wanted:
+        return [], text_for("gui.tree.no_tests")
+    units = [
+        candidate
+        for candidate in tree.node.walk()
+        if candidate.kind == "unit"
+        and (
+            candidate.environment == node.environment and candidate.unit == node.unit
+            if node.unit
+            else node.kind == "project" or candidate.environment == node.environment
+        )
+    ]
+    skipped = sorted({u.environment for u in units} - tree.runnable)
+    runs: list[RunUnit] = []
+    for unit in units:
+        if unit.environment not in tree.runnable:
+            continue
+        files = {n.file for n in unit.walk() if n.kind == "case" and n.file != unit.unit}
+        select = tuple(sorted(wanted)) if narrowed else ()
+        runs.append(RunUnit(unit.environment, unit.unit, tuple(sorted(files)), select))
+    if not runs:
+        return [], (
+            text_for("gui.tree.not_runnable", names=", ".join(skipped))
+            if skipped
+            else text_for("gui.tree.no_tests")
+        )
+    return runs, ""
+
+
+def status_choices() -> tuple[str, ...]:
+    return ("", *OUTCOMES, "stale", "untested")

@@ -36,6 +36,7 @@ from ectt.gui.commandline import (
 )
 from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.scopepanel import ScopePanel
+from ectt.gui.treepanel import TreePanel
 
 __all__ = ["MainWindow"]
 
@@ -86,6 +87,8 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.scope, text_for("gui.tab.scope"))
         self.build = BuildPanel()
         tabs.addTab(self.build, text_for("gui.tab.build"))
+        self.tree = TreePanel(self.project.session)
+        tabs.addTab(self.tree, text_for("gui.tab.tree"))
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
         tabs.currentChanged.connect(lambda _index: self.scope.update_save())
@@ -170,6 +173,7 @@ class MainWindow(QMainWindow):
             process.waitForFinished(5000)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.tree.stop()
         self.build.stop()
         self._stop_operation()
         super().closeEvent(event)

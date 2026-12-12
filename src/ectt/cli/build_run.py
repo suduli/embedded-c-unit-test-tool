@@ -32,6 +32,8 @@ from ectt.bld.hostbuild import (
 )
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
+from ectt.cli.output_roots import protected_roots
+from ectt.core.determinism import canonical_json
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
 from ectt.exh.results import ExecutionMetadata, dump_result_set, result_set_to_dict
@@ -46,6 +48,7 @@ from ectt.exh.runner import (
 )
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
+from ectt.rep.tree import INPUTS_NAME
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -132,10 +135,11 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         sources.append(stubs)
     cflags = _string_list(args.cflags, "--cflags")
 
-    output = OutputRoot(args.output, source_roots=[root])
+    output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, [unit, *sources]))
     output.ensure_initialized()
     # A report from an earlier run must never stand for this one.
     output.resolve_path(_RESULTS_NAME).unlink(missing_ok=True)
+    output.resolve_path(INPUTS_NAME).unlink(missing_ok=True)
 
     cases = find_cases(harness)
     case_digests = _case_digests(harness, cases, args.test_cases)
@@ -159,6 +163,25 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A hand-written test binds to the harness text, a case to its own content.
     digest = hashlib.sha256(harness.read_bytes()).hexdigest()
     digests = {**dict.fromkeys(tests, digest), **{c.case_id: c.digest for c in cases}}
+    selected = _string_list(args.select, "--select")
+    if selected:
+        unknown = sorted(set(selected) - digests.keys())
+        if unknown:
+            raise CliError(
+                text_for("cli.build_run.unknown_test", names=", ".join(unknown)), reason="unknown_test"
+            )
+        digests = {name: digests[name] for name in digests if name in set(selected)}
+    # What this run is built from, so a later change to it can be seen (TOOL-UIX-120).
+    built_from = [unit, *(source for source in sources if source != unit and source.name != "stubs.c")]
+    inputs = {
+        "selected": bool(selected),
+        "sources": {
+            source.relative_to(root).as_posix(): hashlib.sha256(source.read_bytes()).hexdigest()
+            for source in built_from
+            if source.is_relative_to(root)
+        },
+        "unit": unit.relative_to(root).as_posix() if unit.is_relative_to(root) else args.unit,
+    }
     attempt = allocate_attempt(
         ExecutionMetadata(where="host", toolchain="gcc"),
         [TestBinding(name, bound) for name, bound in digests.items()],
@@ -185,6 +208,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             timeout_seconds=args.timeout,
             cwd=output.root,
         )
+    output.write_text(INPUTS_NAME, canonical_json(inputs))
     output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
     _report(stdout, run.outcome, diagnostics, run)
     return _EXIT_BY_OUTCOME.get(run.outcome, EXIT_TOOL_ERROR)
