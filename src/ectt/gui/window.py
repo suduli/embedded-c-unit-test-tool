@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSplitter,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -30,6 +31,7 @@ from ectt.gui.commandline import (
     process_command,
     show_command,
 )
+from ectt.gui.projectpanel import ProjectPanel
 
 __all__ = ["MainWindow"]
 
@@ -73,7 +75,12 @@ class MainWindow(QMainWindow):
         split.addWidget(self.operations)
         split.addWidget(right)
         split.setStretchFactor(1, 1)
-        self.setCentralWidget(split)
+        self.project = ProjectPanel()
+        tabs = QTabWidget()
+        tabs.addTab(self.project, text_for("gui.tab.project"))
+        tabs.addTab(split, text_for("gui.tab.operations"))
+        self.tabs = tabs
+        self.setCentralWidget(tabs)
 
         self.operations.currentTextChanged.connect(self._select)
         self.run_button.clicked.connect(self._run)
