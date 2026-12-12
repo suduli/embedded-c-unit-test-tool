@@ -28,8 +28,9 @@ def _run(argv: list[str]) -> tuple[int, str, str]:
 
 
 # ``version``, ``compiler-check`` and ``environment-check`` take no input, so neither can be made to fail by one;
-# test_version_command and tests/tch/test_detect.py run them.
-@pytest.mark.parametrize("name", [n for n in default_catalogue().names() if n not in ("operation.cancel", "version", "compiler-check", "environment-check")])
+# test_version_command and tests/tch/test_detect.py run them. ``project-create`` makes whatever directory it is
+# given, so it cannot fail on a made-up one; tests/cli/test_environment_commands.py runs it.
+@pytest.mark.parametrize("name", [n for n in default_catalogue().names() if n not in ("operation.cancel", "version", "compiler-check", "environment-check", "project-create")])
 def test_every_published_command_has_an_executor(name: str) -> None:
     """Given well-formed but useless values, a command fails on them, not as unwired."""
     argv = [name]
