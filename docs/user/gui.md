@@ -46,7 +46,7 @@ line coverage and a **stale** mark; [`project-tree`](commands.md#project-tree) s
 **Search by name**, **status** and **Coverage below %** filter the tree and keep the parents of every match.
 
 - **Run tests** runs the selected nodes (Ctrl+click or Shift+click for several): every test of the units under a
-  project, environment or unit, and only its own tests for a function or a case, each once. A bar shows the tests done
+  project, environment or unit, and only its own tests for a function or a case, each once. Only highlighted rows run: a row that a search or filter hides is no longer selected. A bar shows the tests done
   out of the total, and the line under it the test now running or that a build is in progress. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
   tree. Only environments with a host target and the `gcc` toolchain can be run. A unit that needs stubs must have its
   harness generated once on the command line with `--stubs`; the window reuses them afterwards. When generating

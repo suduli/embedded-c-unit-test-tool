@@ -476,8 +476,12 @@ def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, ho
     (root / "src").mkdir(parents=True)
     harness.mkdir()
     (root / "src" / "a.c").write_text("int a(void) { return 0; }\n", encoding="utf-8")
-    hang = "volatile int spin = 1; while (spin) {}" if how == "cancel" else ""
+    pid_file = tmp_path / "pid"
+    record = f'FILE *f = fopen("{pid_file.as_posix()}", "w"); fprintf(f, "%d\\n", (int)getpid()); fclose(f);'
+    hang = record + " volatile int spin = 1; while (spin) {}" if how == "cancel" else ""
+    process_header = "process.h" if sys.platform == "win32" else "unistd.h"
     (harness / "harness.c").write_text(
+        f"#include <stdio.h>\n#include <{process_header}>\n"
         "void ectt_begin_test(const char *i) {} void ectt_end_test(void) {}\n"
         "void ectt_run_setup(void) {} void ectt_run_teardown(void) {}\n"
         f"void ectt_test_one(void) {{}}\nvoid ectt_test_two(void) {{ {hang} }}\n",
@@ -500,12 +504,65 @@ def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, ho
     if how == "cancel":
         assert panel.progress is not None and (panel.progress.done, panel.progress.total) == (1, 2)
         assert panel.bar.value() == 1 and panel.bar.maximum() == 2
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text().endswith("\n")):
+            time.sleep(0.02)
+        pid = int(pid_file.read_text())
+        assert _alive(pid)
         panel.cancel()
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and panel._process is not None:
             app.processEvents()
             time.sleep(0.01)
         assert panel.status_line.text() == "Run cancelled."
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and _alive(pid):
+            time.sleep(0.05)
+        assert not _alive(pid)  # the hanging test executable is gone, not only the engine
     else:
         assert panel.status_line.text() == "Run finished.", seen
     assert panel._process is None and panel.bar.isHidden() and "ectt_progress" not in panel.console.toPlainText()
+
+
+def test_only_highlighted_rows_can_be_run(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-210 - a deselected or hidden test is not run."""
+    from PySide6.QtTest import QTest
+
+    from tests.rep.test_tree import CALC, _case, _project
+
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "sub")])
+    window = MainWindow()
+    panel = window.tree
+    assert window.project.open_project(str(tmp_path)) and panel.load()
+    window.resize(900, 600)
+    window.tabs.setCurrentWidget(panel)
+    window.show()
+    panel.view.expandAll()
+    app.processEvents()
+
+    def click(name: str, modifier: Qt.KeyboardModifier = Qt.KeyboardModifier.NoModifier) -> None:
+        (item,) = panel.model.findItems(name, Qt.MatchFlag.MatchRecursive)
+        QTest.mouseClick(
+            panel.view.viewport(), Qt.MouseButton.LeftButton, modifier, panel.view.visualRect(item.index()).center()
+        )
+
+    one, two = f"{CALC}/fn:add/case:c.1", f"{CALC}/fn:sub/case:c.2"
+    click("c.1")
+    assert panel.selected_ids() == [one] and panel.run_button.isEnabled()
+    click("c.1", Qt.KeyboardModifier.ControlModifier)
+    assert panel.selected_ids() == [] and not panel.run_button.isEnabled()
+    panel.run()
+    assert panel._process is None
+    panel.show_tree()  # a reload does not select it again
+    assert panel.selected_ids() == [] and not panel.run_button.isEnabled()
+    assert panel.open_button.isEnabled()  # the current row can still be opened
+
+    panel.view.expandAll()
+    click("c.1")
+    click("c.2", Qt.KeyboardModifier.ControlModifier)
+    assert panel.selected_ids() == [one, two]
+    panel.match.setText("c.2")  # hides c.1, which is then no longer selected
+    assert panel.selected_ids() == [two]
+    panel.match.clear()
+    assert panel.selected_ids() == [two]
+    window.close()

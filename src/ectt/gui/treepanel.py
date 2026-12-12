@@ -247,10 +247,8 @@ class TreePanel(QWidget):
         return str(index.siblingAtColumn(0).data(_ID) or "") if index.isValid() else ""
 
     def selected_ids(self) -> list[str]:
-        """Every selected node, in the order shown; the current one when nothing is highlighted."""
-        rows = self.view.selectionModel().selectedRows(0)
-        ids = [str(index.data(_ID)) for index in rows]
-        return ids or ([self.selected_id()] if self.selected_id() else [])
+        """The highlighted nodes: what Run runs. A row the filter hides is no longer selected."""
+        return [str(index.data(_ID)) for index in self.view.selectionModel().selectedRows(0)]
 
     def selected(self) -> Node | None:
         """The selected node with all its children, whatever the filter hides."""
@@ -261,7 +259,7 @@ class TreePanel(QWidget):
     def _selected(self, *_args: object) -> None:
         node = self.selected()
         running = self._process is not None
-        self.run_button.setEnabled(node is not None and not running)
+        self.run_button.setEnabled(bool(self.selected_ids()) and not running)
         self.open_button.setEnabled(node is not None and bool(node.file))
         self.report_button.setEnabled(node is not None)
         self.load_button.setEnabled(not running)

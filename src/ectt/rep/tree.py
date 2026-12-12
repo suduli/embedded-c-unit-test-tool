@@ -87,7 +87,7 @@ class Node:
     #: Of a failed case: assertion, expected, actual, what the harness reported, and the
     #: ``file``/``line`` to open ("" and 0 when no such file is found).
     failures: list[dict[str, Any]] = field(default_factory=list)
-    #: Of a hand-written test: the harness that defines it, and the line.
+    #: Of a test: the file and line that define it (its ``.tests`` entry, or the harness).
     source_file: str = ""
     source_line: int = 0
     children: list[Node] = field(default_factory=list)
@@ -545,7 +545,9 @@ def _case_node(
                 f"({failure.location.file}:{failure.location.line})"
             )
     node.outcome = outcome
-    if case is None and run is not None and run.harness:
+    if case is not None:
+        node.source_file, node.source_line = cases_file, sources.case_line(cases_file, test_id)
+    elif run is not None and run.harness:
         node.source_file = run.harness
         node.source_line = sources.definition_line(run.harness, test_id)
     node.counts[outcome] = 1

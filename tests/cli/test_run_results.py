@@ -99,6 +99,9 @@ def test_a_test_that_crashes_opens_where_it_is_defined(tmp_path: Path) -> None:
 
     (row,) = [r for r in result_rows(tree.node) if r.test == "crash"]
 
+    cases = {r.test: r for r in result_rows(tree.node)}
+    entry = (root / cases["c.good"].file).read_text(encoding="utf-8").splitlines()[cases["c.good"].line - 1]
+    assert "c.good" in entry  # a case opens at its own entry, whatever its outcome
     assert row.outcome == "error" and (root / row.file).resolve() == harness.resolve()
     assert "ectt_test_crash" in harness.read_text(encoding="utf-8").splitlines()[row.line - 1]
     runs, why = plan_runs(tree, CALC)  # the harness is not mistaken for a test-case file

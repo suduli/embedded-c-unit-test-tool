@@ -204,7 +204,8 @@ It reads `environments/`, `scopes/`, `tests/**/*.tests` and, below the output ro
 | `--status` | no | `pass`, `fail`, `error`, `timeout`, `not_run`, `stale` or `untested` |
 | `--coverage-below` | no | keep nodes whose coverage is strictly below this percentage (0 to 100) |
 
-A failed case lists its `failures`: `assertion`, `expected`, `actual`, `reported` (what the harness printed) and the
+A test case node has `source_file` and `source_line`: its entry in the `.tests` file or, hand-written, its definition
+in the harness. A failed case lists its `failures`: `assertion`, `expected`, `actual`, `reported` (what the harness printed) and the
 `file` and `line` to open. A generated case points at its own entry in the `.tests` file. When no file is found,
 `file` is empty. Blanks inside expected and actual values are printed by the harness as `_`.
 
