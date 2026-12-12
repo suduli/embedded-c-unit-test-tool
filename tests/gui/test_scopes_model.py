@@ -50,3 +50,16 @@ def test_a_scope_of_ticked_units_is_saved_and_listed(tmp_path: Path) -> None:
     assert [(s["name"], s["members"]) for s in ScopeSession.existing(str(root))] == [("drv", ["a.c", "b.c"])]
     session.tick("a.c", False)
     assert not session.save(str(root), "one").ok
+
+
+def test_ticks_are_dropped_when_another_analysis_is_loaded_and_kept_on_a_reload(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-080 - a selection made on one analysis is never saved against another."""
+    first = _analysis(tmp_path / "one")
+    second = _analysis(tmp_path / "two")
+    session = ScopeSession()
+    session.load(str(first))
+    session.tick("a.c", True)
+    session.load(str(first))
+    assert session.ticked == {"a.c"}
+    session.load(str(second))
+    assert session.ticked == set()

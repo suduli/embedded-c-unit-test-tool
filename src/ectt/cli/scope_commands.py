@@ -16,6 +16,8 @@ from ectt.cli.exit_codes import EXIT_SUCCESS
 from ectt.core.determinism import canonical_json
 from ectt.core.text import message as text_for
 from ectt.ing.scopepreview import preview_scope
+from ectt.prj.errors import InvalidRelativePathError, ProjectConfinementError
+from ectt.prj.paths import validate_project_path
 from ectt.prj.project import Project
 from ectt.prj.scopes import Scope, create_scope, list_scopes
 
@@ -32,13 +34,29 @@ def _members(text: str | None) -> tuple[str, ...]:
     return tuple(data)
 
 
+def _normalised(members: tuple[str, ...]) -> tuple[str, ...]:
+    """The members as POSIX project-relative paths, so ``src\\a.c`` and ``./src/a.c`` name ``src/a.c``."""
+    normalised: list[str] = []
+    for member in members:
+        try:
+            posix = validate_project_path(member)
+        except (InvalidRelativePathError, ProjectConfinementError):
+            raise CliError(text_for("cli.scope.invalid_member", member=member), reason="invalid_member_path") from None
+        if posix.casefold() in {m.casefold() for m in normalised}:
+            raise CliError(text_for("cli.scope.duplicate_member", member=member), reason="duplicate_member")
+        normalised.append(posix)
+    return tuple(normalised)
+
+
 def run_scope_preview_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Print what the chosen units would link, what they would need stubbed, and their conflicts."""
     model = read_analysis_model(args.analysis)
-    preview = preview_scope(model, _members(args.members))
+    members = _normalised(_members(args.members))
+    preview = preview_scope(model, members)
     stdout.write(
         canonical_json(
             {
+                "too_small": len(members) < 2,
                 "available": sorted(unit.path for unit in model.units if unit.status != "failed"),
                 "failed": sorted(unit.path for unit in model.units if unit.status == "failed"),
                 "members": list(preview.members),

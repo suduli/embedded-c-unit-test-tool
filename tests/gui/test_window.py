@@ -133,3 +133,28 @@ def test_the_scope_tab_previews_and_saves(app: QApplication, tmp_path: Path) -> 
     panel.name.setText("drv")
     assert panel.save() and "drv" in panel.status.text()
     assert not panel.load_analysis(str(tmp_path / "missing.json"))
+
+
+def test_save_follows_the_project_the_ticks_and_the_name(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-080 - opening a project after ticking enables Save, closing it disables it."""
+    from PySide6.QtCore import Qt
+
+    from tests.cli.test_scope_commands import _analysis
+
+    window = MainWindow()
+    panel = window.scope
+    panel.load_analysis(str(_analysis(tmp_path)))
+    for row in (0, 1):
+        panel.units.item(row).setCheckState(Qt.CheckState.Checked)
+    panel.name.setText("drv")
+    assert not panel.save_button.isEnabled()
+    window.project.create_project(str(tmp_path / "p"), "demo")
+    window.tabs.setCurrentIndex(1)
+    assert panel.save_button.isEnabled()
+    panel.name.setText("  ")
+    assert not panel.save_button.isEnabled()
+    panel.name.setText("drv")
+    window.project.close_project()
+    window.tabs.setCurrentIndex(0)
+    window.tabs.setCurrentIndex(1)
+    assert not panel.save_button.isEnabled()

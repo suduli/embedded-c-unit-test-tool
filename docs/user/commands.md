@@ -338,7 +338,7 @@ through a function pointer (counted, the target is never guessed), and external 
 the members that call it). Symbol conflicts between the members are listed: the same non-static function defined twice,
 a file-static name that collides, or one name with mixed linkage. Units that are not in the analysis, or failed in it,
 are listed as unanalysed. The output also lists every unit the analysis holds (`available`) and the ones that failed
-(`failed`), so a front end can offer them. A static function of another member does not satisfy a call. Run `analyze` first.
+(`failed`), so a front end can offer them. Members are read as project-relative POSIX paths (`src\a.c` and `./src/a.c` name `src/a.c`); a path that is not, or a unit listed twice, is refused. `too_small` is true below two members, the size `scope-create` needs. A member's own definition wins over a system-header declaration of the same name. A static function of another member does not satisfy a call. Run `analyze` first.
 
 | option | required | value |
 |---|---|---|
@@ -348,7 +348,7 @@ are listed as unanalysed. The output also lists every unit the analysis holds (`
 ## `scope-create`
 
 Save a scope of two or more distinct, project-relative source files, inside the declared source roots, as
-`scopes/<name>.scope`. An existing scope, or one that differs only in case, is refused. An environment names a scope
+`scopes/<name>.scope`; a name ending in `.scope` is refused. An existing scope, or one that differs only in case, is refused, as is a member list that differs only in case. A project with no declared source roots accepts any project-relative path. An environment names a scope
 with `--scope`.
 
 | option | required | value |

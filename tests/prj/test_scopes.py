@@ -74,3 +74,17 @@ def test_a_hand_edited_file_with_a_too_small_member_list_is_refused(project: Pro
     with pytest.raises(EnvironmentRefusal) as refused:
         read_scope(project, "x")
     assert refused.value.reason == "scope_too_small"
+
+
+def test_case_variants_a_dotted_suffix_and_an_oversized_list_are_refused(project: Project) -> None:
+    """verifies: TOOL-UIX-080 - what writing accepts, reading accepts."""
+    cases = [
+        (Scope("ct", ("src/a.c", "src/A.c")), "duplicate_member"),
+        (Scope("a.scope", ("src/a.c", "src/b.c")), "invalid_scope_name"),
+        (Scope("big", tuple(f"src/{'x' * 180}{i}.c" for i in range(400))), "scope_too_large"),
+    ]
+    for scope, reason in cases:
+        with pytest.raises(EnvironmentRefusal) as refused:
+            create_scope(project, scope)
+        assert reason in {r for _, r in refused.value.problems}
+    assert not (project.root / "scopes").exists()

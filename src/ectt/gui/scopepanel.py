@@ -59,6 +59,7 @@ class ScopePanel(QWidget):
         layout.addWidget(split, 1)
         layout.addWidget(self.status)
         self.units.itemChanged.connect(self._ticked)
+        self.name.textChanged.connect(self.update_save)
         self.refresh()
 
     def refresh(self) -> None:
@@ -71,7 +72,13 @@ class ScopePanel(QWidget):
             self.units.addItem(item)
         self.units.blockSignals(False)
         self._show_preview()
-        self.save_button.setEnabled(self.project.is_open and len(self.session.ticked) >= 2)
+        self.update_save()
+
+    def update_save(self) -> None:
+        """Save needs an open project, two or more ticked units and a name; call when any of them may have changed."""
+        self.save_button.setEnabled(
+            self.project.is_open and len(self.session.ticked) >= 2 and bool(self.name.text().strip())
+        )
 
     def _show_preview(self) -> None:
         if not self.session.analysis:
@@ -82,7 +89,13 @@ class ScopePanel(QWidget):
 
     def load_analysis(self, path: str) -> bool:
         result = self.session.load(path)
-        self.status.setText(text_for("gui.scope.loaded", count=len(self.session.available)) if result.ok else result.error)
+        if result.ok:
+            text = text_for("gui.scope.loaded", count=len(self.session.available))
+            if self.session.failed:
+                text += " " + text_for("gui.scope.failed", units=", ".join(self.session.failed))
+        else:
+            text = result.error
+        self.status.setText(text)
         self.refresh()
         return result.ok
 
@@ -99,4 +112,4 @@ class ScopePanel(QWidget):
     def _ticked(self, item: QListWidgetItem) -> None:
         self.session.tick(item.text(), item.checkState() == Qt.CheckState.Checked)
         self._show_preview()
-        self.save_button.setEnabled(self.project.is_open and len(self.session.ticked) >= 2)
+        self.update_save()

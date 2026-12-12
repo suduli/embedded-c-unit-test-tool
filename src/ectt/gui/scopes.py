@@ -47,6 +47,8 @@ class ScopeSession:
         """Read the units of an analysis file (the preview of an empty selection lists them)."""
         result = call(["scope-preview", "--analysis", analysis, "--members", "[]"])
         if result.ok and isinstance(result.data, dict):
+            if analysis != self.analysis:
+                self.ticked = set()  # a selection made on another analysis is not carried over
             self.analysis = analysis
             self.available = list(result.data["available"])
             self.failed = list(result.data["failed"])

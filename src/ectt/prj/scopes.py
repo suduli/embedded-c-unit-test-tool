@@ -29,6 +29,7 @@ __all__ = ["SCOPE_DIR", "SCOPE_KIND", "Scope", "ScopeEntry", "create_scope", "li
 SCOPE_DIR = "scopes"
 _SUFFIX = ".scope"
 _MAX_BYTES = 64 * 1024
+_MAX_MEMBER_TEXT = 48 * 1024  # leaves room for the keys within _MAX_BYTES; checked on write as on read
 
 SCOPE_KIND = FileKind(
     name="scope",
@@ -58,7 +59,7 @@ def _refuse(message: str, reason: str, field: str = "name") -> EnvironmentRefusa
 
 
 def _name_problem(name: str) -> str:
-    if not isinstance(name, str) or _NAME_RE.fullmatch(name) is None or name.endswith("."):
+    if not isinstance(name, str) or _NAME_RE.fullmatch(name) is None or name.endswith((".", _SUFFIX)):
         return "invalid_scope_name"
     if name.split(".")[0].lower() in _RESERVED_STEMS:
         return "reserved_scope_name"
@@ -83,6 +84,8 @@ def _problems(scope: Scope, project: Project) -> list[tuple[str, str]]:
         found.append(("name", problem))
     if len(scope.members) < 2:
         found.append(("members", "scope_too_small"))
+    if sum(len(m) + 6 for m in scope.members) > _MAX_MEMBER_TEXT:
+        found.append(("members", "scope_too_large"))
     seen: set[str] = set()
     roots = project.source_roots
     for member in scope.members:
@@ -91,9 +94,9 @@ def _problems(scope: Scope, project: Project) -> list[tuple[str, str]]:
         except (InvalidRelativePathError, ProjectConfinementError):
             found.append(("members", "invalid_member_path"))
             continue
-        if posix in seen:
+        if posix.casefold() in seen:
             found.append(("members", "duplicate_member"))
-        seen.add(posix)
+        seen.add(posix.casefold())
         if roots and not any(posix == r or posix.startswith(r.rstrip("/") + "/") for r in roots):
             found.append(("members", "member_outside_source_roots"))
     return found

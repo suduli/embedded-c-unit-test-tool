@@ -32,6 +32,6 @@ The **Scope** tab turns several source files into one test scope and shows the c
 Choose an analysis file (written by `analyze`), tick two or more of its units, and the preview lists what those units
 would link from each other, which calls need a stub and who makes them, calls into system headers (never stubbed),
 the number of indirect calls through function pointers, and symbol conflicts such as the same function defined in two
-units. The preview is recomputed with every tick, so changing the selection is cheap. **Save scope** writes
+units. The preview is recomputed with every tick. **Save scope** writes
 `scopes/<name>.scope` in the open project (`scope-create`); the unit names must be project-relative and inside the
 project's source roots. Environments name a scope in the Project tab.

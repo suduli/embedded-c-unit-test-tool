@@ -83,6 +83,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.scope, text_for("gui.tab.scope"))
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
+        tabs.currentChanged.connect(lambda _index: self.scope.update_save())
         self.setCentralWidget(tabs)
 
         self.operations.currentTextChanged.connect(self._select)

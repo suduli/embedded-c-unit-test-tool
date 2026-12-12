@@ -81,3 +81,25 @@ def test_an_unknown_member_is_reported_not_guessed(model: AnalysisModel) -> None
     """verifies: TOOL-UIX-080"""
     preview = preview_scope(model, ["a.c", "nope.c"])
     assert preview.unanalysed == ("nope.c",)
+
+
+def test_a_member_definition_wins_over_a_system_header_declaration(tmp_path: Path) -> None:
+    """verifies: TOOL-ING-140 - one name is never both a library call and a linked member."""
+    (tmp_path / "sys").mkdir()
+    (tmp_path / "sys" / "v.h").write_text("int vstr(int);\n", encoding="utf-8")
+    sources = {
+        "d.c": b'#include <v.h>\nint d(int x) { return vstr(x); }\n',
+        "b.c": b"int vstr(int x) { return x; }\n",
+    }
+    units = []
+    for name, code in sources.items():
+        ptu = parse(name, args=["-std=gnu89", "-isystem", str(tmp_path / "sys")], unsaved_files=[(name, code)])
+        units.append(extract_interfaces(ptu))
+    model = assemble_analysis_model(
+        units, clock=FixedClock("2026-11-18T00:00:00Z"), input_digests=dict.fromkeys(sources, "0" * 64),
+        tool_version="test", front_end="libclang",
+    )
+    both = preview_scope(model, ["b.c", "d.c"])
+    assert both.library == () and both.intra_scope == (("vstr", ("d.c",)),)
+    alone = preview_scope(model, ["d.c"])
+    assert alone.library == ("vstr",)

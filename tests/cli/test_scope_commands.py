@@ -63,3 +63,22 @@ def test_refusals_name_the_reason(tmp_path: Path) -> None:
     assert code != EXIT_SUCCESS and "invalid_json_list" in err
     code, _, err = _ectt("scope-preview", "--analysis", str(tmp_path / "missing.json"), "--members", '["a.c"]')
     assert code != EXIT_SUCCESS and err.startswith("ectt: error:")
+
+
+def test_preview_reads_members_as_project_relative_posix_paths(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-080 - Windows and ./ spellings give the same preview as the plain one."""
+    analysis = _analysis(tmp_path)
+    plain = _ectt("scope-preview", "--analysis", str(analysis), "--members", '["a.c","b.c"]')[1]
+    for members in ('["./a.c","b.c"]', '["a.c","./b.c"]'):
+        assert _ectt("scope-preview", "--analysis", str(analysis), "--members", members)[1] == plain
+
+
+def test_preview_refuses_a_bad_or_repeated_member_and_flags_a_scope_that_is_too_small(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-080 - the preview never shows a scope that could not be saved without saying so."""
+    analysis = _analysis(tmp_path)
+    for members, reason in (('["/abs.c","b.c"]', "invalid_member_path"), ('["a.c","A.C"]', "duplicate_member"),
+                            ('["a.c","a.c"]', "duplicate_member")):
+        code, out, err = _ectt("scope-preview", "--analysis", str(analysis), "--members", members)
+        assert code != EXIT_SUCCESS and out == "" and reason in err
+    assert json.loads(_ectt("scope-preview", "--analysis", str(analysis), "--members", '["a.c"]')[1])["too_small"] is True
+    assert json.loads(_ectt("scope-preview", "--analysis", str(analysis), "--members", '["a.c","b.c"]')[1])["too_small"] is False
