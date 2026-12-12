@@ -330,6 +330,41 @@ every problem named) if any is missing or unusable, so a run over a subset never
 | `--root` | yes | project root directory |
 | `--names` | no | JSON list of environment names to select; any unusable one refuses the whole selection |
 
+## `scope-preview`
+
+Show, before anything is built, what a set of units would link and what it would need stubbed: calls to a function
+another member defines (intra-scope, linked real), calls into system headers (library, never stubbed), indirect calls
+through a function pointer (counted, the target is never guessed), and external calls (each is a stub candidate, with
+the members that call it). Symbol conflicts between the members are listed: the same non-static function defined twice,
+a file-static name that collides, or one name with mixed linkage. Units that are not in the analysis, or failed in it,
+are listed as unanalysed. The output also lists every unit the analysis holds (`available`) and the ones that failed
+(`failed`), so a front end can offer them. A static function of another member does not satisfy a call. Run `analyze` first.
+
+| option | required | value |
+|---|---|---|
+| `--analysis` | yes | analysis file written by analyze |
+| `--members` | yes | JSON list of the units (as named in the analysis, or project-relative) forming the scope |
+
+## `scope-create`
+
+Save a scope of two or more distinct, project-relative source files, inside the declared source roots, as
+`scopes/<name>.scope`. An existing scope, or one that differs only in case, is refused. An environment names a scope
+with `--scope`.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--name` | yes | scope name (starts with a letter, digit or _; then letters, digits, _ . -; at most 64) |
+| `--members` | yes | JSON list of the units (as named in the analysis, or project-relative) forming the scope |
+
+## `scope-list`
+
+List the scopes of a project, sorted by name; an unreadable file is listed with its problem.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+
 ## `archive-export`
 
 Write a self-contained record of one verification run and print its id. The
