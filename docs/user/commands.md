@@ -209,6 +209,33 @@ in the harness. A failed case lists its `failures`: `assertion`, `expected`, `ac
 `file` and `line` to open. A generated case points at its own entry in the `.tests` file. When no file is found,
 `file` is empty. Blanks inside expected and actual values are printed by the harness as `_`.
 
+## `coverage-annotate`
+
+Print the per-line coverage status of one unit in one environment, as JSON. It reads the same gcov documents as
+`project-tree`, so the two agree.
+
+```
+ectt coverage-annotate --root . --environment host --unit src/a.c
+```
+
+Each line of the unit is `covered` (executed), `partial` (executed, but a block of it was not) or `uncovered`.
+When a line was executed in several runs, the counts add up, and a block counts as unexecuted if any run left it
+unexecuted. `justified` is not produced yet: recording justifications is WP-COV-09, and the fields that will carry
+them (`justification_id`, `invalidated`, `justifications`) are already in the output with empty values, so that
+adding them changes no format.
+
+When the unit has no coverage, `measured` is false and `reason` is `no_coverage_data`. When its source file is
+missing, `reason` is `source_missing` and there are no lines. Coverage measured before the source changed is left
+out, as the tree leaves it out: if no current coverage remains, `reason` is `stale` and there are no lines, because
+old line numbers are not applied to changed code. If current coverage remains beside it, the lines are the current
+ones and `stale` is `true`. Measure again after a checkout.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--environment` | yes | the environment whose coverage is read |
+| `--unit` | yes | the unit, as the tree names it (a source path) |
+
 ## `host-run`
 
 Run a recorded suite on the host, only if host and target plans match.

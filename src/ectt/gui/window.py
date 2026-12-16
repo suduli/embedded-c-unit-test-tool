@@ -44,6 +44,7 @@ from ectt.gui.commandlog import (
     failed_outcome,
 )
 from ectt.gui.consolepane import ConsolePane
+from ectt.gui.coveragepanel import CoveragePanel
 from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.resultspanel import ResultsPanel
 from ectt.gui.scopepanel import ScopePanel
@@ -104,6 +105,9 @@ class MainWindow(QMainWindow):
         self.results = ResultsPanel()
         tabs.addTab(self.results, text_for("gui.tab.results"))
         self.tree.loaded.connect(self.results.show_tree)
+        self.coverage = CoveragePanel()
+        tabs.addTab(self.coverage, text_for("gui.tab.coverage"))
+        self.tree.loaded.connect(self.coverage.show_tree)
         self.console_pane = ConsolePane()
         tabs.addTab(self.console_pane, text_for("gui.tab.console"))
         tabs.addTab(split, text_for("gui.tab.operations"))

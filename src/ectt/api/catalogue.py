@@ -231,6 +231,12 @@ _PROJECT_TREE_ARGUMENTS = (
     Argument("--coverage-below", kind="float", help=text_for("cli.arg.tree.coverage_below")),
 )
 
+_COVERAGE_ANNOTATE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--environment", required=True, help=text_for("cli.arg.coverage_annotate.environment")),
+    Argument("--unit", required=True, help=text_for("cli.arg.coverage_annotate.unit")),
+)
+
 _ANALYZE_ARGUMENTS = (
     Argument("--compdb", required=True, help=text_for("cli.arg.analyze.compdb")),
     Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
@@ -396,6 +402,7 @@ def default_catalogue() -> Catalogue:
         ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
         ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),
         ("project-tree", text_for("cli.op.project-tree.summary"), _PROJECT_TREE_ARGUMENTS),
+        ("coverage-annotate", text_for("cli.op.coverage-annotate.summary"), _COVERAGE_ANNOTATE_ARGUMENTS),
     ):
         catalogue.register(
             Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)
