@@ -65,6 +65,19 @@ for a generated case its entry in the `.tests` file. An error or timeout has no 
 When the named file cannot be found the window says so. Blanks inside values show as `_`. **Failures, errors and
 timeouts only** hides the rest.
 
+## Coverage tab
+
+The **Coverage** tab takes its environments and units from the tree last loaded on the Tree tab. Choose an
+environment and a unit, and the window asks the engine (`coverage-annotate`) for each line's status: `covered`,
+`partial` (part of the line did not run), `uncovered`, or `justified`. The summary counts a line as covered when it
+ran, the same figure the tree shows. The window reads no coverage files itself.
+
+`justified` is shown when the engine reports it, but the engine reports none yet: recording justifications is
+WP-COV-09. A unit whose coverage was measured before its source changed shows no lines at all, with the reason.
+
+**Open HTML report…** opens a report you have already made (for example with `coverage-run --html`) in the system
+browser. A file that is not there is reported, not opened; the window does not generate reports itself.
+
 ## Console tab
 
 The **Console** tab lists every engine command the window runs, in order: each action on every tab, including

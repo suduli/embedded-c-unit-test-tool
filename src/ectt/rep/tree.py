@@ -35,6 +35,8 @@ from ectt.ana.model import AnalysisModel
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.core.errors import EcttError
 from ectt.cov import read_gcov_document
+from ectt.cov.justification import AnnotatedLine, annotate_coverage
+from ectt.cov.model import GcovDocument, GcovFile, GcovLine
 from ectt.exh.results import ResultRecord
 from ectt.prj.environments import Environment, list_environments
 from ectt.prj.errors import ProjectError
@@ -365,15 +367,40 @@ def _newest_change(root: Path, paths: list[str]) -> int:
     return newest
 
 
-def _load_coverage(
+@dataclass(frozen=True)
+class UnitCoverage:
+    """One unit's coverage as the tree and the annotation both read it."""
+
+    file: str  # the gcov file name the lines were read from; "" when no document records the unit
+    lines: dict[int, GcovLine]  # merged over the current documents, by line number
+    outdated: bool  # a document was measured before a source changed and is left out
+
+
+def _sum_lines(a: GcovLine, b: GcovLine) -> GcovLine:
+    """One line over two runs: counts add, and a block is unexecuted if any run left it so.
+
+    The same rule as ``ectt.cov.merge._merge_lines`` for the fields that matter here. The later
+    document's function name wins where it has one, as the tree has always attributed lines.
+    """
+    return GcovLine(
+        line_number=a.line_number,
+        count=a.count + b.count,
+        unexecuted_block=a.unexecuted_block or b.unexecuted_block,
+        function_name=b.function_name or a.function_name,
+    )
+
+
+def _load_unit_coverage(
     directory: Path, project: Project, units: dict[str, list[str]], problems: list[str]
-) -> tuple[dict[str, dict[int, tuple[str, bool]]], set[str]]:
-    """Per unit: line number to (function name, covered), merged over the current gcov documents.
+) -> dict[str, UnitCoverage]:
+    """Each unit's coverage, merged over the gcov documents of one environment.
 
     ``units`` maps each unit to its source files. A document older than one of them was measured
-    from other code: it is left out and the unit is returned in the second value.
+    from other code: it is left out and the unit is marked outdated. This is the one loader for the
+    tree's coverage counts and for the per-line annotation, so they cannot disagree.
     """
-    lines: dict[str, dict[int, tuple[str, bool]]] = {}
+    merged: dict[str, dict[int, GcovLine]] = {}
+    files: dict[str, str] = {}
     outdated: set[str] = set()
     changed = {unit: _newest_change(project.root, sources) for unit, sources in units.items()}
     paths = _files(directory, "*.gcov.json") + _files(directory, "*.gcov.json.gz")
@@ -393,14 +420,22 @@ def _load_coverage(
             if measured < changed[unit]:
                 outdated.add(unit)
                 continue
-            seen = lines.setdefault(unit, {})
+            files.setdefault(unit, name)  # the first name reported; each document's own lines still count
+            bucket = merged.setdefault(unit, {})
             for gcov_file in document.files:
                 if gcov_file.file != name:
                     continue
                 for line in gcov_file.lines:
-                    function, covered = seen.get(line.line_number, ("", False))
-                    seen[line.line_number] = (line.function_name or function, covered or line.count > 0)
-    return lines, outdated
+                    current = bucket.get(line.line_number)
+                    bucket[line.line_number] = line if current is None else _sum_lines(current, line)
+    return {
+        unit: UnitCoverage(files.get(unit, ""), merged.get(unit, {}), unit in outdated) for unit in units
+    }
+
+
+def _tree_lines(coverage: UnitCoverage) -> dict[int, tuple[str, bool]]:
+    """Per line: (function name, covered), as the tree's counts read them."""
+    return {number: (line.function_name or "", line.count > 0) for number, line in coverage.lines.items()}
 
 
 def _environment_units(project: Project, env: Environment, problems: list[str]) -> list[str]:
@@ -617,7 +652,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         units = _environment_units(project, entry.environment, problems)
         used_units.update(units)
         ran = _load_results(results_dir, problems)
-        coverage, outdated = _load_coverage(
+        coverage = _load_unit_coverage(
             results_dir,
             project,
             {unit: [unit, *sorted(ran[unit].sources if unit in ran else ())] for unit in units},
@@ -638,7 +673,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
                 unit_node.mark_stale("the source file is missing")
             elif unit in digests and sources.digest(unit) != digests[unit]:
                 unit_node.mark_stale("the source changed since it was analysed")
-            if unit in outdated:
+            if coverage.get(unit, UnitCoverage("", {}, False)).outdated:
                 unit_node.mark_stale("coverage measured before the source changed is left out")
             if current.note:
                 unit_node.notes.append(current.note)
@@ -680,7 +715,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
                 if test_id not in own_cases
             ]
 
-            unit_lines = coverage.get(unit, {})
+            unit_lines = _tree_lines(coverage[unit]) if unit in coverage else {}
             for function_name, covered in unit_lines.values():
                 if function_name:
                     holder = function_node(function_name, parent=unit_node, known=functions)
@@ -702,6 +737,65 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         for unit in sorted(set(cases) - used_units)
     )
     return root, problems
+
+
+@dataclass(frozen=True)
+class UnitAnnotation:
+    """One unit's per-line coverage status in one environment (TOOL-UIX-250).
+
+    ``measured`` is False when no per-line status is given, and ``reason`` says why: ``no_coverage_data``,
+    ``stale`` (only coverage measured before the source changed exists; old line numbers are not applied)
+    or ``source_missing``. When some current coverage exists beside stale coverage, the lines are the
+    current ones and ``stale`` is True, the same as the tree, which counts the current coverage too.
+    """
+
+    environment: str
+    unit: str
+    file: str  # the gcov file the lines came from; "" when none
+    measured: bool
+    reason: str  # "" when measured; otherwise why there are no lines
+    #: Some coverage was measured before the source changed and is left out; the lines are the current ones.
+    stale: bool
+    lines: tuple[AnnotatedLine, ...]
+    problems: tuple[str, ...]
+
+
+def environment_units(project: Project, name: str) -> list[str] | None:
+    """The units of the usable environment ``name``, or None when there is no such environment."""
+    problems: list[str] = []
+    for entry in list_environments(project):
+        if entry.name == name and entry.environment is not None:
+            return _environment_units(project, entry.environment, problems)
+    return None
+
+
+def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:
+    """Per-line status of ``unit`` in ``environment``: covered, partial or uncovered.
+
+    ``justified`` is not produced: the justification ledger is WP-COV-09, so no line can be justified yet.
+    The lines come from the loader the tree's counts use, so the two agree.
+    """
+    problems: list[str] = []
+    if not (project.root / unit).is_file():
+        # The tree marks such a unit stale; so does this, rather than measuring against a file that is gone.
+        return UnitAnnotation(environment, unit, "", False, "source_missing", False, (), tuple(problems))
+    results_dir = output_root_of(project) / environment / "results"
+    ran = _load_results(results_dir, problems)
+    sources = [unit, *sorted(ran[unit].sources if unit in ran else ())]
+    coverage = _load_unit_coverage(results_dir, project, {unit: sources}, problems)[unit]
+    if coverage.outdated:
+        problems.append("coverage measured before the source changed is left out")
+    if not coverage.lines:
+        reason = "stale" if coverage.outdated else "no_coverage_data"
+        return UnitAnnotation(environment, unit, "", False, reason, coverage.outdated, (), tuple(problems))
+    numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
+    document = GcovDocument(
+        format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
+    )
+    annotated = annotate_coverage(document, (), {})
+    return UnitAnnotation(
+        environment, unit, coverage.file, True, "", coverage.outdated, annotated.files[0].lines, tuple(problems)
+    )
 
 
 def find_node(root: Node, node_id: str) -> Node | None:
