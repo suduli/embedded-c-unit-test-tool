@@ -7,6 +7,8 @@ responsive and the console shows exactly what a terminal would (TOOL-UIX-010).
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -34,6 +36,14 @@ from ectt.gui.commandline import (
     process_command,
     show_command,
 )
+from ectt.gui.commandlog import (
+    LOG,
+    LogEntry,
+    cancelled_outcome,
+    exit_outcome,
+    failed_outcome,
+)
+from ectt.gui.consolepane import ConsolePane
 from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.resultspanel import ResultsPanel
 from ectt.gui.scopepanel import ScopePanel
@@ -50,6 +60,7 @@ class MainWindow(QMainWindow):
         self._catalogue = catalogue if catalogue is not None else default_catalogue()
         self._fields: dict[str, QLineEdit | QCheckBox] = {}
         self._process: QProcess | None = None
+        self._entry: LogEntry | None = None
         self.setWindowTitle(text_for("gui.window.title"))
 
         self.operations = QListWidget()
@@ -93,6 +104,8 @@ class MainWindow(QMainWindow):
         self.results = ResultsPanel()
         tabs.addTab(self.results, text_for("gui.tab.results"))
         self.tree.loaded.connect(self.results.show_tree)
+        self.console_pane = ConsolePane()
+        tabs.addTab(self.console_pane, text_for("gui.tab.console"))
         tabs.addTab(split, text_for("gui.tab.operations"))
         self.tabs = tabs
         tabs.currentChanged.connect(lambda _index: self.scope.update_save())
@@ -155,10 +168,12 @@ class MainWindow(QMainWindow):
         argv = build_argv(operation, self.values())
         program, arguments = process_command(argv)
         self.console.appendPlainText("$ " + show_command(argv))
+        self._entry = LOG.begin(argv, os.getcwd())
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.readyReadStandardOutput.connect(self._read_output)
         process.finished.connect(self._finished)
+        process.errorOccurred.connect(self._failed)
         self._process = process
         self.run_button.setEnabled(False)
         process.start(program, arguments)
@@ -172,9 +187,14 @@ class MainWindow(QMainWindow):
         """Stop the Operations tab's command, and what it started, and wait."""
         if self._process is not None:
             process = self._process
+            self._record(cancelled_outcome())
             kill_process_tree(process.processId())
             process.kill()
             process.waitForFinished(5000)
+
+    def _record(self, outcome: str) -> None:
+        if self._entry is not None:
+            LOG.finish(self._entry, outcome)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.tree.stop()
@@ -182,8 +202,19 @@ class MainWindow(QMainWindow):
         self._stop_operation()
         super().closeEvent(event)
 
-    def _finished(self, code: int, _status: QProcess.ExitStatus) -> None:
+    def _failed(self, error: QProcess.ProcessError) -> None:
+        """A command that could not start never finishes, so the window clears its own state here."""
+        if error != QProcess.ProcessError.FailedToStart or self._process is None:
+            return
+        self._record(failed_outcome())
+        self.console.appendPlainText(self._process.errorString())
+        self._process.deleteLater()
+        self._process = None
+        self.refresh_command()
+
+    def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
         self._read_output()
+        self._record(exit_outcome(code, crashed=status == QProcess.ExitStatus.CrashExit))
         self.console.appendPlainText(text_for("gui.exit", code=code))
         if self._process is not None:
             self._process.deleteLater()

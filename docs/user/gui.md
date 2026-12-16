@@ -65,6 +65,26 @@ for a generated case its entry in the `.tests` file. An error or timeout has no 
 When the named file cannot be found the window says so. Blanks inside values show as `_`. **Failures, errors and
 timeouts only** hides the rest.
 
+## Console tab
+
+The **Console** tab lists every engine command the window runs, in order: each action on every tab, including
+the ones that only read (a tree node opened, a scope previewed). Each command is one line you can paste into a
+terminal to do the same thing. Before it, a `cd` (or `pushd` on Windows) line moves to the directory it ran in,
+when that changed, because a relative path in a command resolves against it. After it, a numbered comment gives the
+outcome: `# [N] exit code N`, `cancelled`, `crashed`, `failed to start` or `raised an error`. The number ties each
+outcome to its command when two runs overlap.
+
+Copying the whole tab into PowerShell or bash runs the commands and ignores the outcome comments. `cmd.exe` has no
+`#` comments, so it reports each outcome line as not recognised; paste the commands only.
+
+The line names the interpreter and module the window runs (`python -m ectt.cli ...`), because the project installs
+no separate `ectt` command. POSIX lines use shell quoting. On Windows a word is quoted only when it contains a
+character that `cmd.exe` or PowerShell would read as syntax, so `&`, `|`, `<`, `>` and `^` stay literal inside the
+quotes. Three values do not paste exactly: one containing `"` (`cmd.exe` has no escape for it), one containing `%`
+(`cmd.exe` expands it) and one containing `$` (PowerShell expands it). If the interpreter path contains a space,
+PowerShell needs `&` in front of the line. The history is kept for the session only, and the tab keeps the most
+recent 5000 commands.
+
 ## Build tab
 
 The **Build** tab runs `build-run`: fill in the project root, the unit, the harness folder and an output folder outside

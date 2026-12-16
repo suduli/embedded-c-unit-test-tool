@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ectt.cli.dispatch import run
+from ectt.gui.commandlog import LOG, exit_outcome, raised_outcome
 
 __all__ = ["EngineResult", "call"]
 
@@ -31,7 +32,13 @@ class EngineResult:
 def call(argv: list[str]) -> EngineResult:
     """Run ``ectt <argv>``; ``data`` is the parsed JSON output, ``error`` the message of a refusal."""
     out, err = io.StringIO(), io.StringIO()
-    code = run(argv, stdout=out, stderr=err)
+    entry = LOG.begin(argv)
+    try:
+        code = run(argv, stdout=out, stderr=err)
+    except BaseException:
+        LOG.finish(entry, raised_outcome())
+        raise
+    LOG.finish(entry, exit_outcome(code))
     text = out.getvalue()
     try:
         data = json.loads(text) if text.strip() else None
