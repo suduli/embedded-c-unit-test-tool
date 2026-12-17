@@ -107,3 +107,11 @@ stages, so there is no percentage. **Cancel** stops the run, including the compi
 diagnostic with its severity, location and message; selecting one opens the source file inside the window with the line
 highlighted (read-only). Lines the parser does not recognise stay visible in the compiler output below. A file outside
 the root is opened when the compiler named it by an absolute path, such as a system header.
+
+## Colours and spacing
+
+The window follows the Windows light or dark setting and changes when the setting changes; there is nothing to
+configure. All colours come from one palette per scheme (`src/ectt/gui/theme.py`); text on its background meets a
+contrast of at least 7:1 (WCAG 2.1 AAA) for both schemes, and a test checks every pair. Pass, fail, error and timeout
+counts and the stale mark are coloured, and are also written as text, so colour is never the only signal. The Tree
+tab's Name column widens when you open a node, so no name is cut off. Spacing uses a 4, 8, 12 and 16 pixel scale.
