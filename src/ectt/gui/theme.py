@@ -37,7 +37,7 @@ DARK = Palette(
     window="#1b1d22",
     surface="#23262d",
     surface_alt="#292d35",
-    border="#5a6272",
+    border="#717a8c",
     text="#eceef2",
     muted="#b4bac6",
     accent="#7cb7ff",
@@ -55,7 +55,7 @@ LIGHT = Palette(
     window="#f1f2f5",
     surface="#ffffff",
     surface_alt="#f6f7f9",
-    border="#8a92a1",
+    border="#7b8393",
     text="#101216",
     muted="#454b57",
     accent="#0a4fa3",
@@ -196,6 +196,12 @@ def apply(app: Any, scheme: str) -> None:
         (QPalette.ColorRole.HighlightedText, p.accent_text),
         (QPalette.ColorRole.Link, p.accent),
         (QPalette.ColorRole.Mid, p.border),
+        (QPalette.ColorRole.Light, p.surface_alt),
+        (QPalette.ColorRole.Midlight, p.surface_alt),
+        (QPalette.ColorRole.Dark, p.window),
+        (QPalette.ColorRole.Shadow, p.border),
+        (QPalette.ColorRole.BrightText, p.text),
+        (QPalette.ColorRole.LinkVisited, p.stale),
     ):
         palette.setColor(role, QColor(colour))
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText):

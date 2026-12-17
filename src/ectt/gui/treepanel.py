@@ -17,7 +17,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel
+from PySide6.QtGui import QColor, QGuiApplication, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -111,8 +111,13 @@ class TreePanel(QWidget):
         header = self.view.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.view.expanded.connect(lambda _index: self._fit_name())
-        self.view.collapsed.connect(lambda _index: self._fit_name())
+        self._rebuilding = False
+        self.view.expanded.connect(lambda _index: self._grow_name())
+        self.view.collapsed.connect(lambda _index: self._grow_name())
+        # A scheme change sets a new palette; the cell colours are rebuilt from it.
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.paletteChanged.connect(lambda _palette: self.show_tree())
 
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -212,6 +217,14 @@ class TreePanel(QWidget):
         return value if 0 <= value <= 100 else None
 
     def show_tree(self) -> None:
+        # Opening each node would measure the column once per node: measure once, at the end.
+        self._rebuilding = True
+        try:
+            self._show_tree()
+        finally:
+            self._rebuilding = False
+
+    def _show_tree(self) -> None:
         keep = self.selected_id()
         chosen = set(self.selected_ids())
         expanded = self._expanded()
@@ -263,6 +276,14 @@ class TreePanel(QWidget):
         self.view.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
         self._fit_name()
         self._selected()
+
+    def _grow_name(self) -> None:
+        # Opening a node can only need more room; a width the user dragged wider is kept.
+        if self._rebuilding:
+            return
+        before = self.view.columnWidth(0)
+        self._fit_name()
+        self.view.setColumnWidth(0, max(before, self.view.columnWidth(0)))
 
     def _fit_name(self) -> None:
         # Only the rows showing are measured, so this is cheap; it runs again when a node opens or closes.
