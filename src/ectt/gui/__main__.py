@@ -13,9 +13,11 @@ def main() -> int:
     except ImportError:
         print(text_for("gui.needs_pyside"), file=sys.stderr)
         return 1
+    from ectt.gui import theme
     from ectt.gui.window import MainWindow
 
     app = QApplication(sys.argv[:1])
+    theme.install(app)
     window = MainWindow()
     window.resize(1000, 640)
     window.show()

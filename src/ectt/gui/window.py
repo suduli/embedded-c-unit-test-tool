@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from ectt.api.catalogue import Catalogue, Operation, default_catalogue
 from ectt.core.text import message as text_for
+from ectt.gui import theme
 from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.commandline import (
     build_argv,
@@ -114,6 +115,7 @@ class MainWindow(QMainWindow):
         self.tabs = tabs
         tabs.currentChanged.connect(lambda _index: self.scope.update_save())
         self.setCentralWidget(tabs)
+        theme.apply_spacing(tabs)
 
         self.operations.currentTextChanged.connect(self._select)
         self.run_button.clicked.connect(self._run)

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from ectt.api.catalogue import default_catalogue
 from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
+from ectt.gui import theme
 from ectt.gui.build import (
     BuildReport,
     build_command,
@@ -237,8 +238,8 @@ class BuildPanel(QWidget):
                 self.source.setTextCursor(cursor)
                 self.source.centerCursor()
                 mark = QTextEdit.ExtraSelection()
-                mark.format.setBackground(QColor("#ffd54f"))
-                mark.format.setForeground(QColor("#000000"))
+                mark.format.setBackground(QColor(theme.current().mark))
+                mark.format.setForeground(QColor(theme.current().mark_text))
                 mark.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
                 mark.cursor = QTextCursor(block)
                 self.source.setExtraSelections([mark])

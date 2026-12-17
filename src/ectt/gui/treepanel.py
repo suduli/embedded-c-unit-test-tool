@@ -17,11 +17,12 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtGui import QColor, QGuiApplication, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
@@ -34,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from ectt.core.text import message as text_for
+from ectt.gui import theme
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
 from ectt.gui.commandlog import (
     LOG,
@@ -58,6 +60,7 @@ from ectt.rep.tree import OUTCOMES, Node, filter_tree, find_node
 __all__ = ["TreePanel"]
 
 _ID = Qt.ItemDataRole.UserRole
+_NAME_MIN = 240
 
 
 def _coverage(node: Node) -> str:
@@ -104,6 +107,17 @@ class TreePanel(QWidget):
         self.view.setSelectionMode(QTreeView.SelectionMode.ExtendedSelection)
         self.view.setEditTriggers(QTreeView.EditTrigger.NoEditTriggers)
         self.view.setAccessibleName(text_for("gui.tree.label"))
+        self.view.setAlternatingRowColors(True)
+        header = self.view.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self._rebuilding = False
+        self.view.expanded.connect(lambda _index: self._grow_name())
+        self.view.collapsed.connect(lambda _index: self._grow_name())
+        # A scheme change sets a new palette; the cell colours are rebuilt from it.
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.paletteChanged.connect(lambda _palette: self.show_tree())
 
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -139,7 +153,9 @@ class TreePanel(QWidget):
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.view)
         split.addWidget(lower)
-        split.setStretchFactor(0, 3)
+        split.setStretchFactor(0, 5)
+        split.setStretchFactor(1, 1)
+        lower.setMinimumHeight(96)
 
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
@@ -201,6 +217,14 @@ class TreePanel(QWidget):
         return value if 0 <= value <= 100 else None
 
     def show_tree(self) -> None:
+        # Opening each node would measure the column once per node: measure once, at the end.
+        self._rebuilding = True
+        try:
+            self._show_tree()
+        finally:
+            self._rebuilding = False
+
+    def _show_tree(self) -> None:
         keep = self.selected_id()
         chosen = set(self.selected_ids())
         expanded = self._expanded()
@@ -221,7 +245,13 @@ class TreePanel(QWidget):
             name = QStandardItem(node.name)
             name.setData(node.id, _ID)
             cells = [QStandardItem(str(node.counts[o] or "")) for o in OUTCOMES]
-            cells += [QStandardItem(_coverage(node)), QStandardItem(text_for("gui.tree.stale") if node.stale else "")]
+            for cell, outcome in zip(cells, OUTCOMES, strict=True):
+                colour = theme.outcome_colour(outcome) if node.counts[outcome] else None
+                if colour:
+                    cell.setForeground(QColor(colour))
+            stale = QStandardItem(text_for("gui.tree.stale") if node.stale else "")
+            stale.setForeground(QColor(theme.current().stale))
+            cells += [QStandardItem(_coverage(node)), stale]
             parent.appendRow([name, *cells])
             items[node.id] = name
             for child in node.children:
@@ -244,8 +274,21 @@ class TreePanel(QWidget):
             self.view.selectionModel().select(items[node_id].index(), flags)
         # Commit them: Qt replaces the last selection made when Shift extends from the current row.
         self.view.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
-        self.view.resizeColumnToContents(0)
+        self._fit_name()
         self._selected()
+
+    def _grow_name(self) -> None:
+        # Opening a node can only need more room; a width the user dragged wider is kept.
+        if self._rebuilding:
+            return
+        before = self.view.columnWidth(0)
+        self._fit_name()
+        self.view.setColumnWidth(0, max(before, self.view.columnWidth(0)))
+
+    def _fit_name(self) -> None:
+        # Only the rows showing are measured, so this is cheap; it runs again when a node opens or closes.
+        self.view.resizeColumnToContents(0)
+        self.view.setColumnWidth(0, max(self.view.columnWidth(0) + theme.SPACE_4, _NAME_MIN))
 
     def _expanded(self) -> set[str]:
         found: set[str] = set()
