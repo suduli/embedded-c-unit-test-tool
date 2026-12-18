@@ -90,6 +90,27 @@ class MessageCatalog:
 _DEFAULT_MESSAGES: dict[str, str] = field(default_factory=dict)
 
 _DEFAULT_MESSAGES = {
+    "bld.hostcoverage.tool_failed": "coverage tool failed: {exc}",
+    "bld.hostcoverage.tool_exit": "coverage tool failed ({code}): {detail}",
+    "bld.hostcoverage.invalid_version": "invalid GCC/gcov version output: {gcc} / {gcov}",
+    "bld.hostcoverage.version_mismatch": "GCC/gcov version mismatch: {gcc} / {gcov}",
+    "bld.hostcoverage.no_profiles": "no coverage profile data was emitted",
+    "bld.hostcoverage.no_document": "gcov emitted no JSON document for {name}",
+    "cli.build_run.coverage_incomplete": "coverage not published: build or test execution incomplete",
+    "cli.build_run.coverage_cleanup_failed": "coverage temporary directory cleanup failed: {exc}",
+    "rep.html.run_completeness": "Run completeness: the partial flag describes whether the test run was incomplete; it does not describe coverage completeness.",
+    "rep.html.no_tests": "No test results were supplied. Test execution status is unavailable in this report.",
+    "rep.html.no_coverage": "No coverage evidence was supplied.",
+    "rep.html.metric.lines": "Lines",
+    "rep.html.metric.branches": "Branches",
+    "rep.html.metric.functions": "Functions",
+    "rep.html.not_applicable": "Not applicable",
+    "rep.html.line_legend": "Line status: covered = executed; partial = executed with an unexecuted block; uncovered = not executed; justified = an accepted exclusion. MC/DC indicators describe separate independence evidence.",
+    "rep.html.mcdc_legend": "MC/DC outcomes count conditions shown independently deciding a decision outcome. Shown / not shown / unknown describe independence evidence, not line execution or all observed values.",
+    "rep.html.mcdc_line.incomplete": "MC/DC incomplete: {covered}/{total}",
+    "rep.html.mcdc_line.complete": "MC/DC complete: {covered}/{total}",
+    "rep.html.mcdc_line.unmeasured": "MC/DC unmeasured; recorded outcomes: {covered}/{total}",
+    "cli.arg.build_run.coverage": "instrument the host run and collect fresh gcov JSON",
     "app.title": "ECTT - Embedded-C Unit-Test Tool",
     "untrusted_project.warning": (
         "Warning: project '{project}' has not been opened with this tool "
@@ -335,7 +356,9 @@ _DEFAULT_MESSAGES = {
     'gui.tree.column.error': 'Error',
     'gui.tree.column.timeout': 'Timeout',
     'gui.tree.column.not_run': 'Not run',
-    'gui.tree.column.coverage': 'Line coverage',
+    'gui.tree.column.coverage': 'Lines',
+    'gui.tree.column.branches': 'Branches',
+    'gui.tree.column.functions': 'Functions',
     'gui.tree.column.stale': 'Stale',
     'gui.build.run': 'Build and run',
     'cli.op.project-tree.summary': 'Show the project tree with test status, coverage and staleness',

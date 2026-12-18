@@ -10,8 +10,53 @@ SPDX-License-Identifier: Apache-2.0
 > is not in the documentation index yet; adding it there is the owner's call.
 
 Coverage in ectt is measured from GCC's gcov JSON output and processed
-entirely offline. There is no compiler on the machine that runs ectt unless
-you install one; the coverage data always comes from a build you made.
+entirely offline. Install GCC and its matching gcov on PATH to collect new
+coverage with the host build command, or supply existing captured evidence.
+
+## Collecting coverage from a host run
+
+Add `--coverage` to an existing `build-run` invocation:
+
+```powershell
+python -m ectt.cli build-run --root . --unit src/calc.c --harness build/ectt/host/generated/calc --output build/ectt/host/results/calc --coverage
+```
+
+Use the actual generated harness directory for your project. Keep any existing
+`--test-cases`, `--sources` and `--cflags` arguments. The command builds in a fresh
+private directory, executes the tests, invokes gcov with JSON and branch output,
+and writes `ectt-coverage.gcov.json` beside `results.json`. When this output is
+inside the environment's `<output_root>/<environment>/results/` directory,
+the Tree and Coverage tabs discover it on refresh. No copying is needed.
+The Tree Run action also requests coverage when its host GCC environment's
+coverage setting is enabled.
+
+GCC and gcov must report the same version. GCC 14+ adds condition instrumentation;
+older GCC retains line and branch coverage with `mcdc_not_available`. The JSON
+command response states the tool versions, MC/DC availability and collection
+status. A tool/probe/collection error returns a nonzero exit code while retaining
+the test result set. Crashed, timed-out or incomplete execution does not publish
+coverage. Coverage support does not change the existing compiler's timeout policy;
+the new probe and gcov subprocesses each have a 30-second timeout.
+
+Every new invocation in the same output folder removes only this producer's
+previous `ectt-coverage.gcov.json`, including a new run without `--coverage`.
+Other imported documents are preserved. A full run and a selected-test run in
+different output folders remain separate evidence; the tree merges current
+documents across the environment using the existing conservative merge rules.
+
+`coverage-run --gcov capture.gcov.json --html report.html` remains an evidence-only
+operation: it plans flags and renders supplied JSON/gzip evidence without
+executing a compiler. Its report now labels lines, branches, functions and
+MC/DC outcomes separately, with raw totals and one-decimal percentages.
+The tree retains line filters and displays additional branch/function totals;
+parents sum counters rather than averaging percentages. Missing metrics are
+shown as no data/not applicable, not full coverage.
+
+An executed source line can have incomplete MC/DC. The HTML source view keeps
+its line-execution status and adds a separate MC/DC indicator. "Not shown"
+means independence was not demonstrated; it does not establish that a condition
+did not take that value. The report's `partial` flag concerns the test run's
+completeness and says nothing about coverage completeness.
 
 ## Reading gcov output
 
@@ -76,7 +121,5 @@ match no source decision). The findings and the open owner options are in
 
 ## Not yet available
 
-- A CLI operation that runs the build and collects coverage itself.
-  `ectt coverage-run` plans the flags and measures a captured gcov document.
 - A certification-report consumer guide (the certification report exists and
   carries coverage; this page does not walk its JSON).

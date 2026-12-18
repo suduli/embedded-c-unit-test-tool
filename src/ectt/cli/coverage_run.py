@@ -47,6 +47,8 @@ from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.cov import measure_mcdc, read_gcov_document
 from ectt.cov.mcdc import McdcResult
+from ectt.cov.metrics import branch_coverage, function_coverage, statement_coverage
+from ectt.cov.model import GcovDocument
 from ectt.tch.builtin import register_host_builtins
 from ectt.tch.config import CompilerConfigRegistry
 from ectt.tch.mcdc import ConditionLimitProbe
@@ -133,7 +135,7 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     mcdc_plan = build_plan.mcdc
     assert mcdc_plan is not None  # REQUESTED_KINDS always asks for MC/DC
 
-    document = read_gcov_document(Path(args.gcov).read_text(encoding="utf-8")) if args.gcov else None
+    document = read_gcov_document(Path(args.gcov).read_bytes()) if args.gcov else None
     file_name = (
         map_unit_path_to_gcov_file(args.source, document) if document is not None else args.source
     )
@@ -194,8 +196,10 @@ def _write_html_report(
     from ectt.rep.html import render_html
     from ectt.rep.model import CoverageEntry, make_report_model
 
+    files = tuple(file for file in document.files if file.file == file_name) if document is not None else ()
     annotated = (
-        annotate_coverage(document, (), {}) if document is not None else AnnotatedCoverage(files=())
+        annotate_coverage(GcovDocument(document.format_version, document.gcc_version, document.data_file, files), (), {})
+        if document is not None else AnnotatedCoverage(files=())
     )
     covered = measurement.covered
     total = measurement.total
@@ -215,7 +219,12 @@ def _write_html_report(
     sources: dict[str, str] = {}
     if source_path.is_file():
         sources[file_name] = source_path.read_text(encoding="utf-8", errors="replace")
-    html = render_html(model, annotated, sources, mcdc=measurement)
+    metrics = {file_name: {
+        "lines": statement_coverage(files),
+        "branches": branch_coverage(files),
+        "functions": function_coverage(files),
+    }} if document is not None else {}
+    html = render_html(model, annotated, sources, mcdc=measurement, coverage_metrics=metrics)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html, encoding="utf-8", newline="")
     return path

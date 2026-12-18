@@ -230,3 +230,21 @@ def test_the_html_report_is_byte_stable(unit_dir: Path) -> None:
     assert _run([*_argv(unit_dir), "--html", str(first)])[0] == 0
     assert _run([*_argv(unit_dir), "--html", str(second)])[0] == 0
     assert first.read_text(encoding="utf-8") == second.read_text(encoding="utf-8")
+
+
+def test_gzip_evidence_and_multiple_files_report_only_the_requested_unit(unit_dir: Path) -> None:
+    import gzip
+
+    payload = json.loads((unit_dir / "mcdc.gcov.json").read_bytes())
+    other = {"file": "other.c", "lines": [{"line_number": 1, "count": 99}]}
+    payload["files"].append(other)
+    evidence = unit_dir / "multi.gcov.json.gz"
+    evidence.write_bytes(gzip.compress(json.dumps(payload).encode()))
+    report = unit_dir / "multi.html"
+    code, _, err = _run([*_argv(unit_dir, analysis="no", gcov=str(evidence)), "--html", str(report)])
+    assert code == 0, err
+    html = report.read_text(encoding="utf-8")
+    assert "other.c" not in html
+    assert "Lines" in html and "Branches" in html and "Functions" in html
+    assert "MC/DC outcomes" in html
+    assert "No test results were supplied" in html

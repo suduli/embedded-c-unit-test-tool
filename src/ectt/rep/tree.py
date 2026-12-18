@@ -16,7 +16,8 @@ Rules, stated once because every number on screen follows from them:
   counted as pass or fail; the node is marked.
 - A case whose recorded digest no longer matches its content, and a unit whose source differs from
   the one the analysis model was made from, are marked stale too.
-- Coverage is line coverage from the gcov documents, ``covered`` over ``total`` lines. A higher
+- The legacy ``coverage`` field is line execution coverage; ``coverage_metrics`` adds branch
+  and function coverage using the backend metric definitions. A higher
   node is the sum of its units, never an average. No data is ``None``, which is not 0 %. A
   document older than the unit's sources is left out and the unit is marked stale.
 """
@@ -27,7 +28,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,9 @@ from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.core.errors import EcttError
 from ectt.cov import read_gcov_document
 from ectt.cov.justification import AnnotatedLine, annotate_coverage
-from ectt.cov.model import GcovDocument, GcovFile, GcovLine
+from ectt.cov.merge import _merge_files
+from ectt.cov.metrics import branch_coverage, function_coverage
+from ectt.cov.model import GcovDocument, GcovFile, GcovFunction, GcovLine
 from ectt.exh.results import ResultRecord
 from ectt.prj.environments import Environment, list_environments
 from ectt.prj.errors import ProjectError
@@ -93,6 +96,10 @@ class Node:
     source_file: str = ""
     source_line: int = 0
     children: list[Node] = field(default_factory=list)
+    branch_covered: int = 0
+    branch_total: int = 0
+    function_covered: int = 0
+    function_total: int = 0
 
     def mark_stale(self, why: str) -> None:
         self.stale = True
@@ -117,6 +124,10 @@ class Node:
             "outcome": self.outcome,
             "counts": dict(self.counts),
             "coverage": {"covered": self.covered, "total": self.total} if self.total else None,
+            "coverage_metrics": {
+                "branches": {"covered": self.branch_covered, "total": self.branch_total} if self.branch_total else None,
+                "functions": {"covered": self.function_covered, "total": self.function_total} if self.function_total else None,
+            },
             "stale": self.stale,
             "notes": list(self.notes),
             "failures": [dict(failure) for failure in self.failures],
@@ -374,20 +385,7 @@ class UnitCoverage:
     file: str  # the gcov file name the lines were read from; "" when no document records the unit
     lines: dict[int, GcovLine]  # merged over the current documents, by line number
     outdated: bool  # a document was measured before a source changed and is left out
-
-
-def _sum_lines(a: GcovLine, b: GcovLine) -> GcovLine:
-    """One line over two runs: counts add, and a block is unexecuted if any run left it so.
-
-    The same rule as ``ectt.cov.merge._merge_lines`` for the fields that matter here. The later
-    document's function name wins where it has one, as the tree has always attributed lines.
-    """
-    return GcovLine(
-        line_number=a.line_number,
-        count=a.count + b.count,
-        unexecuted_block=a.unexecuted_block or b.unexecuted_block,
-        function_name=b.function_name or a.function_name,
-    )
+    functions: tuple[GcovFunction, ...] = ()
 
 
 def _load_unit_coverage(
@@ -399,7 +397,7 @@ def _load_unit_coverage(
     from other code: it is left out and the unit is marked outdated. This is the one loader for the
     tree's coverage counts and for the per-line annotation, so they cannot disagree.
     """
-    merged: dict[str, dict[int, GcovLine]] = {}
+    merged: dict[str, GcovFile] = {}
     files: dict[str, str] = {}
     outdated: set[str] = set()
     changed = {unit: _newest_change(project.root, sources) for unit, sources in units.items()}
@@ -421,15 +419,27 @@ def _load_unit_coverage(
                 outdated.add(unit)
                 continue
             files.setdefault(unit, name)  # the first name reported; each document's own lines still count
-            bucket = merged.setdefault(unit, {})
             for gcov_file in document.files:
                 if gcov_file.file != name:
                     continue
-                for line in gcov_file.lines:
-                    current = bucket.get(line.line_number)
-                    bucket[line.line_number] = line if current is None else _sum_lines(current, line)
+                try:
+                    combined = _merge_files(merged[unit], gcov_file, unit) if unit in merged else gcov_file
+                    # Tree attribution historically follows the last named record; counters and
+                    # instrumentation compatibility still follow the coverage backend's merger.
+                    incoming_names = {line.line_number: line.function_name for line in gcov_file.lines}
+                    merged[unit] = replace(combined, lines=tuple(
+                        replace(line, function_name=incoming_names.get(line.line_number) or line.function_name)
+                        for line in combined.lines
+                    ))
+                except EcttError as exc:
+                    problems.append(f"coverage {label}: {exc}")
     return {
-        unit: UnitCoverage(files.get(unit, ""), merged.get(unit, {}), unit in outdated) for unit in units
+        unit: UnitCoverage(
+            files.get(unit, ""),
+            {line.line_number: line for line in merged.get(unit, GcovFile(file=unit)).lines},
+            unit in outdated,
+            merged.get(unit, GcovFile(file=unit)).functions,
+        ) for unit in units
     }
 
 
@@ -620,6 +630,10 @@ def _aggregate(node: Node) -> None:
         if node.kind in ("project", "environment"):
             node.covered += child.covered
             node.total += child.total
+            node.branch_covered += child.branch_covered
+            node.branch_total += child.branch_total
+            node.function_covered += child.function_covered
+            node.function_total += child.function_total
 
 
 def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[Node, list[str]]:
@@ -721,6 +735,12 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
                     holder = function_node(function_name, parent=unit_node, known=functions)
                     holder.total += 1
                     holder.covered += int(covered)
+            current_coverage = coverage[unit]
+            metric_file = GcovFile(file=unit, lines=tuple(current_coverage.lines.values()), functions=current_coverage.functions)
+            branches = branch_coverage((metric_file,))
+            function_metric = function_coverage((metric_file,))
+            unit_node.branch_covered, unit_node.branch_total = branches.covered, branches.total or 0
+            unit_node.function_covered, unit_node.function_total = function_metric.covered, function_metric.total or 0
             unit_node.total = len(unit_lines)
             unit_node.covered = sum(int(covered) for _name, covered in unit_lines.values())
 

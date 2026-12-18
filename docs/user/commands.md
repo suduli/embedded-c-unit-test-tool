@@ -168,6 +168,7 @@ on the command line. Coverage and cross compilers are also **not yet available**
 | `--sources` | no | JSON list of further C sources, relative to the root |
 | `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
 | `--cflags` | no | JSON list of extra compiler flags |
+| `--coverage` | no | collect host GCC/gcov line, branch and function coverage beside results; GCC 14+ also records MC/DC outcomes. Requires matching GCC/gcov versions on PATH. |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 | `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
 | `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build"}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome` |
