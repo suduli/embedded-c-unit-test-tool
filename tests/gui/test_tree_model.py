@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from ectt.gui.treemodel import Tree, load_tree, plan_runs, report_text
 from ectt.prj.environments import Environment, create_environment
 from tests.rep.test_tree import CALC, ENV, FRAMEWORK, OTHER, UNIT, _case, _project
@@ -82,3 +84,37 @@ def test_the_report_is_the_engine_s_view_of_the_node(tmp_path: Path) -> None:
     text, error = report_text(tree, f"{CALC}/fn:add")
 
     assert not error and '"name": "add"' in text and "c.2" in text
+
+
+def test_tree_formats_each_metric_and_missing_denominators() -> None:
+    pytest.importorskip("PySide6")
+    from ectt.gui.treepanel import _coverage
+    from ectt.rep.tree import Node
+
+    node = Node("unit", "unit", "x.c", covered=1, total=3,
+                branch_covered=1, branch_total=2, function_covered=2, function_total=2)
+    assert _coverage(node) == "33.3% (1/3)"
+    assert _coverage(node, "branch") == "50.0% (1/2)"
+    assert _coverage(node, "function") == "100.0% (2/2)"
+    node.branch_total = 0
+    assert "%" not in _coverage(node, "branch")
+
+
+@pytest.mark.parametrize("coverage", ["none", "line", "branch", "mcdc"])
+def test_environment_coverage_controls_host_collection(tmp_path: Path, coverage: str) -> None:
+    from dataclasses import replace
+
+    from ectt.prj.environments import read_environment, update_environment
+    from ectt.prj.project import Project
+
+    _loaded(tmp_path)
+    project = Project.open(tmp_path)
+    update_environment(project, replace(read_environment(project, "host"), coverage=coverage))
+    tree, error = load_tree(str(tmp_path))
+    assert tree is not None, error
+    assert tree.coverage_enabled == (frozenset({"host"}) if coverage != "none" else frozenset())
+    runs, why = plan_runs(tree, CALC)
+    assert not why
+    commands, why = runs[0].commands(replace(tree, analysis="analysis.json"))
+    assert not why
+    assert ("--coverage" in commands[-1]) == (coverage != "none")

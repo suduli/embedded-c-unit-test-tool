@@ -558,3 +558,56 @@ def test_a_hand_written_test_is_found_at_its_definition(tmp_path: Path) -> None:
     )
 
     assert tree_module._definition_lines(harness) == {"a": 12, "b": 15}
+
+
+def test_branch_function_metrics_merge_and_aggregate_without_duplicate_denominators(tmp_path: Path) -> None:
+    project = _project(tmp_path, [], sources=(UNIT, OTHER))
+    directory = project.root / "build/ectt/host/results"
+    directory.mkdir(parents=True)
+    for name, counts in (("a", (1, 0)), ("b", (0, 1))):
+        payload = {"format_version": "2", "gcc_version": "14.2", "data_file": name,
+                   "files": [{"file": UNIT, "functions": [
+                       {"name": "add", "start_line": 1, "end_line": 2, "execution_count": counts[0]},
+                       {"name": "sub", "start_line": 3, "end_line": 4, "execution_count": counts[1]}],
+                       "lines": [{"line_number": 1, "function_name": "add", "count": 1,
+                                  "branches": [{"count": counts[0]}, {"count": counts[1]}]}]}]}
+        (directory / f"{name}.gcov.json").write_text(json.dumps(payload))
+    tree, problems = build_tree(project)
+    assert not problems
+    metrics = {"branches": {"covered": 2, "total": 2}, "functions": {"covered": 2, "total": 2}}
+    for node in (tree, tree.children[0], _nodes(tree)[CALC]):
+        assert node.to_dict()["coverage_metrics"] == metrics
+    assert _nodes(tree)[f"{ENV}/unit:{OTHER}"].to_dict()["coverage_metrics"] == {"branches": None, "functions": None}
+    from ectt.gui.treemodel import _node
+    assert _node(tree.to_dict()).to_dict() == tree.to_dict()
+
+
+def test_stale_metric_records_remain_unmeasured(tmp_path: Path) -> None:
+    project = _project(tmp_path, [])
+    _gcov(project, [(1, "add", 1)])
+    directory = project.root / "build/ectt/host/results"
+    path = next(directory.glob("*.gcov.json"))
+    data = json.loads(path.read_text())
+    data["files"][0]["functions"] = [{"name": "add", "start_line": 1, "end_line": 2, "execution_count": 1}]
+    data["files"][0]["lines"][0]["branches"] = [{"count": 1}, {"count": 0}]
+    path.write_text(json.dumps(data))
+    changed = (project.root / UNIT).stat().st_mtime_ns
+    os.utime(path, ns=(changed - 1_000_000_000,) * 2)
+    tree, problems = build_tree(project)
+    assert not problems
+    assert tree.stale
+    assert tree.to_dict()["coverage_metrics"] == {"branches": None, "functions": None}
+
+
+def test_incompatible_instrumentation_is_reported_without_inventing_coverage(tmp_path: Path) -> None:
+    project = _project(tmp_path, [])
+    _gcov(project, [(1, "add", 0)], name="a")
+    _gcov(project, [(1, "add", 1)], name="b")
+    path = project.root / "build/ectt/host/results/b.gcov.json"
+    data = json.loads(path.read_text())
+    data["files"][0]["lines"][0]["branches"] = [{"count": 1}]
+    path.write_text(json.dumps(data))
+    tree, problems = build_tree(project)
+    assert any("branch count" in problem for problem in problems)
+    assert tree.covered == 1  # a line that ran is never lost; only the branch figures are dropped
+    assert tree.to_dict()["coverage_metrics"]["branches"] is None

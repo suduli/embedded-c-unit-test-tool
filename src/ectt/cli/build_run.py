@@ -18,11 +18,13 @@ import argparse
 import hashlib
 import json
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import TextIO
 
+from ectt.bld import hostcoverage
 from ectt.bld.diagnostics import parse_build_diagnostics, with_failure_diagnostic
 from ectt.bld.hostbuild import (
     GeneratedCase,
@@ -36,6 +38,7 @@ from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
 from ectt.cli.output_roots import protected_roots
 from ectt.core.determinism import canonical_json
+from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
 from ectt.exh.results import ExecutionMetadata, dump_result_set, result_set_to_dict
@@ -106,7 +109,7 @@ def _case_digests(harness: Path, cases: Sequence[GeneratedCase], test_cases: str
     return current
 
 
-def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: ExecutedRun | None) -> None:
+def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: ExecutedRun | None, coverage: dict[str, object] | None = None) -> None:
     structured = parse_build_diagnostics(diagnostics)
     if outcome == "build_failed":
         structured = with_failure_diagnostic(structured, diagnostics, text_for("cli.build_run.build_failed_silently"))
@@ -115,6 +118,8 @@ def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: Execu
         "outcome": outcome,
         "structured_diagnostics": [asdict(d) for d in structured],
     }
+    if coverage is not None:
+        view["coverage"] = coverage
     if run is not None:
         view["result_set"] = result_set_to_dict(run.result_set)
     print(json.dumps(view, sort_keys=True, indent=1), file=stdout)
@@ -127,6 +132,10 @@ def _progress(event: str, **facts: object) -> None:
 
 def _test_progress(event: str, index: int, total: int, test_id: str, outcome: str) -> None:
     _progress(event, index=index, total=total, test=test_id, **({"outcome": outcome} if outcome else {}))
+
+
+class _Unpublished(Exception):
+    """Coverage is deliberately not published for this run."""
 
 
 def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
@@ -151,6 +160,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A report from an earlier run must never stand for this one.
     output.resolve_path(_RESULTS_NAME).unlink(missing_ok=True)
     output.resolve_path(INPUTS_NAME).unlink(missing_ok=True)
+    output.resolve_path(hostcoverage.PUBLISHED).unlink(missing_ok=True)
     selected = _string_list(args.select, "--select")
 
     def relative(path: Path) -> str:
@@ -217,32 +227,77 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         ExecutionMetadata(where="host", toolchain="gcc"),
         [TestBinding(name, bound) for name, bound in digests.items()],
     )
-    diagnostics: tuple[str, ...] = ()
-    if args.progress:
-        _progress("build")
+    coverage: dict[str, object] | None = None
+    coverage_build = None
+    build_directory = output.root
+    if getattr(args, "coverage", False):
+        coverage = {"status": "pending"}
+        # MinGW's gcov runtime mangles a non-ASCII object path, so build where the path is ASCII.
+        beside = str(output.root).isascii()
+        try:
+            if not beside and not tempfile.gettempdir().isascii():
+                raise ValueError(text_for("cli.build_run.coverage_needs_ascii"))
+            evidence = hostcoverage.probe(output.root)
+        except ValueError as exc:
+            coverage = {"status": "error", "reason": str(exc)}
+        else:
+            coverage.update(evidence)
+            cflags = (*cflags, *hostcoverage.flags(evidence))
+            coverage_build = tempfile.TemporaryDirectory(
+                prefix=".ectt-coverage-", dir=output.root if beside else None
+            )
+            build_directory = Path(coverage_build.name)
     try:
-        executable = build_host_executable(
-            harness=harness,
-            sources=sources,
-            tests=tests,
-            build_dir=output.root,
-            cwd=root,
-            cflags=cflags,
-            cases=cases,
-        )
-    except HostBuildError as exc:
-        diagnostics = exc.diagnostics
-        run = build_failed_run(record_build_failure(attempt, diagnostics))
-    else:
-        run = run_isolated(
-            mark_built(attempt),
-            executable,
-            current_digests={**digests, **case_digests},
-            timeout_seconds=args.timeout,
-            cwd=output.root,
-            on_progress=_test_progress if args.progress else None,
-        )
-    output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
-    record(status="build_failed" if diagnostics else "done")
-    _report(stdout, run.outcome, diagnostics, run)
-    return _EXIT_BY_OUTCOME.get(run.outcome, EXIT_TOOL_ERROR)
+        diagnostics: tuple[str, ...] = ()
+        if args.progress:
+            _progress("build")
+        try:
+            executable = build_host_executable(
+                harness=harness,
+                sources=sources,
+                tests=tests,
+                build_dir=build_directory,
+                cwd=root,
+                cflags=cflags,
+                cases=cases,
+                separate_objects=coverage_build is not None,
+            )
+        except HostBuildError as exc:
+            diagnostics = exc.diagnostics
+            run = build_failed_run(record_build_failure(attempt, diagnostics))
+        else:
+            run = run_isolated(
+                mark_built(attempt),
+                executable,
+                current_digests={**digests, **case_digests},
+                timeout_seconds=args.timeout,
+                cwd=output.root,
+                on_progress=_test_progress if args.progress else None,
+            )
+        output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
+        record(status="build_failed" if diagnostics else "done")
+        if coverage is not None and coverage["status"] == "pending":
+            try:
+                if diagnostics or any(r.outcome in ("error", "timeout", "not_run") for r in run.result_set.results):
+                    # Not a tool failure: the run's own outcome decides the exit code.
+                    coverage.update(status="not_published", reason=text_for("cli.build_run.coverage_incomplete"))
+                    raise _Unpublished
+                payload = hostcoverage.collect(build_directory, evidence)
+                output.write_bytes(hostcoverage.PUBLISHED, payload)
+                coverage.update(status="measured", document=hostcoverage.PUBLISHED)
+            except _Unpublished:
+                pass
+            except (ValueError, OSError, EcttError) as exc:
+                coverage.update(status="error", reason=str(exc))
+    finally:
+        if coverage_build is not None:
+            try:
+                coverage_build.cleanup()
+            except OSError as exc:
+                assert coverage is not None
+                coverage.update(status="error", reason=text_for("cli.build_run.coverage_cleanup_failed", exc=exc))
+    _report(stdout, run.outcome, diagnostics, run, coverage)
+    code = _EXIT_BY_OUTCOME.get(run.outcome, EXIT_TOOL_ERROR)
+    if coverage is not None and coverage["status"] == "error" and code == EXIT_SUCCESS:
+        return EXIT_TOOL_ERROR
+    return code

@@ -391,6 +391,7 @@ def _merge_lines(a: GcovLine, b: GcovLine, where: str) -> GcovLine:
         branches=merged_branches,
         conditions=merged_conditions,
         calls=merged_calls,
+        shared_functions=tuple(dict.fromkeys((*a.shared_functions, *b.shared_functions))),
     )
 
 
@@ -454,4 +455,10 @@ def _merge_conditions(a: GcovCondition, b: GcovCondition, where: str) -> GcovCon
     not_false = tuple(sorted(set(a.not_covered_false) & set(b.not_covered_false)))
     # Each index is two outcomes, true and false: count each list separately.
     covered = a.count - len(not_true) - len(not_false)
-    return GcovCondition(count=a.count, covered=covered, not_covered_true=not_true, not_covered_false=not_false)
+    return GcovCondition(
+        count=a.count,
+        covered=covered,
+        not_covered_true=not_true,
+        not_covered_false=not_false,
+        function_name=a.function_name or b.function_name,
+    )

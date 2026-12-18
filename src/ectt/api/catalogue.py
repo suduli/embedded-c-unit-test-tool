@@ -210,6 +210,7 @@ _GENERATE_HARNESS_ARGUMENTS = (
 
 
 _BUILD_RUN_ARGUMENTS = (
+    Argument("--coverage", kind="flag", help=text_for("cli.arg.build_run.coverage")),
     Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
     Argument("--unit", required=True, help=text_for("cli.arg.build_run.unit")),
     Argument("--harness", required=True, help=text_for("cli.arg.build_run.harness")),

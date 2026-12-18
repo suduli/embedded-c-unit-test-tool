@@ -204,6 +204,7 @@ def build_host_executable(
     cwd: Path,
     cflags: Sequence[str],
     cases: Sequence[GeneratedCase] = (),
+    separate_objects: bool = False,
 ) -> Path:
     """Compile the harness, driver and ``sources`` into an executable in ``build_dir``.
 
@@ -218,8 +219,14 @@ def build_host_executable(
     transport.write_text(_TRANSPORT_HEADER, encoding="utf-8", newline="\n")
     common = [f"-I{cwd}", *cflags]
     _gcc([*common, "-include", str(transport), "-c", str(harness), "-o", str(harness_object)], cwd=cwd)
-    _gcc(
-        [*common, str(driver), str(harness_object), *(str(source) for source in sources), "-o", str(executable)],
-        cwd=cwd,
-    )
+    linked = [str(source) for source in sources]
+    if separate_objects:
+        # gcc names coverage notes after the object, so two files called calc.c must not share a name.
+        for number, source in enumerate(sources):
+            if Path(source).suffix.lower() != ".c":
+                continue  # an object or library has nothing to compile
+            unit_object = build_dir / f"ectt_{number}_{Path(source).stem}.o"
+            _gcc([*common, "-c", str(source), "-o", str(unit_object)], cwd=cwd)
+            linked[number] = str(unit_object)
+    _gcc([*common, str(driver), str(harness_object), *linked, "-o", str(executable)], cwd=cwd)
     return executable

@@ -28,8 +28,10 @@ from typing import TYPE_CHECKING
 
 from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.core.determinism import canonical_text
+from ectt.core.text import message as text_for
 from ectt.cov.justification import AnnotatedCoverage
 from ectt.cov.mcdc import McdcResult
+from ectt.cov.model import MetricTotals
 from ectt.rep.model import ModifiedCopy, ReportModel
 from ectt.rep.output_text import describe, refuse_characters
 
@@ -93,6 +95,7 @@ def render_html(
     *,
     cases: Sequence[DataDrivenTestCase] = (),
     mcdc: McdcResult | None = None,
+    coverage_metrics: Mapping[str, Mapping[str, MetricTotals]] | None = None,
 ) -> str:
     """Render the combined HTML report (TOOL-REP-030/TOOL-REP-040).
 
@@ -106,6 +109,8 @@ def render_html(
     (TOOL-REP-050) with the result's form and mechanism stated (TOOL-COV-060);
     a condition's directions are worded "shown" / "not shown" / "unknown" —
     never "was never true", which the records cannot establish.
+    ``coverage_metrics`` supplies independently named counters for a coverage-only
+    report. Legacy report-model counters keep their original metric semantics.
 
     Text carrying NUL, or text that cannot be written as UTF-8, is refused
     with a named reason (``html_illegal_character``, ``unencodable_text``). A
@@ -125,24 +130,33 @@ def render_html(
         "<html lang=\"en\">",
         "<head>",
         "<meta charset=\"utf-8\" />",
+        '<meta name="viewport" content="width=device-width, initial-scale=1" />',
         f"<title>{_e(f'ectt report {model.run_id}', run_what)}</title>",
         "<style>",
-        "body{font-family:monospace;margin:1rem}",
-        "table{border-collapse:collapse}td,th{border:1px solid #999;padding:0.2rem 0.6rem;text-align:left}",
+        ":root{color-scheme:light dark;--bg:#fff;--fg:#172033;--line:#627086;--panel:#eef2f7}",
+        "body{font:1rem/1.6 system-ui,sans-serif;margin:clamp(1rem,4vw,3rem);background:var(--bg);color:var(--fg)}",
+        "h1,h2,h3{line-height:1.25}h2{margin-top:2rem}table{border-collapse:collapse;max-width:100%;margin:1rem 0}",
+        "td,th{border:1px solid var(--line);padding:.45rem .8rem;text-align:left;overflow-wrap:anywhere}th{background:var(--panel)}",
         ".covered{background:#cfc}.partial{background:#ffc}.uncovered{background:#fcc}.justified{background:#ccf}",
+        ".covered,.partial,.uncovered,.justified{color:#172033}",
         ".justified::after{content:' [justified]';font-size:0.8em}",
         ".pass{color:#060}.fail{color:#900}.error{color:#900}.skipped{color:#990}",
-        "code.ln{display:inline-block;width:4rem;color:#666}",
+        "pre{overflow:auto;padding:1rem;background:var(--panel)}code.ln{display:inline-block;width:4rem;color:var(--fg)}",
+        ".mcdc-note{display:inline-block;margin-left:1rem;font:0.85rem system-ui,sans-serif;border:1px solid currentColor;padding:0 .3rem}",
+        "@media(prefers-color-scheme:dark){:root{--bg:#121925;--fg:#f3f5f8;--line:#a1aec0;--panel:#222f43}.pass{color:#8ef0a3}.fail,.error{color:#ffb4b4}.skipped{color:#ffe399}}",
         "</style>",
         "</head>",
         "<body>",
         f"<h1>ectt report {_e(model.run_id, run_what)}</h1>",
         f"<p>partial: {'yes' if model.partial else 'no'}</p>",
-        "<h2>Summary</h2>",
-        "<table><tr><th>status</th><th>count</th></tr>",
+        f"<p>{_e(text_for('rep.html.run_completeness'))}</p>",
     ]
-    out.extend(f"<tr><td>{_e(status)}</td><td>{counts[status]}</td></tr>" for status in sorted(counts))
-    out.append("</table>")
+    if statuses:
+        out.extend(["<h2>Summary</h2>", "<table><tr><th>status</th><th>count</th></tr>"])
+        out.extend(f"<tr><td>{_e(status)}</td><td>{counts[status]}</td></tr>" for status in sorted(counts))
+        out.append("</table>")
+    else:
+        out.append(f"<p>{_e(text_for('rep.html.no_tests'))}</p>")
     if facts:
         out.append("<table><tr><th>fact</th><th>value</th></tr>")
         out.extend(
@@ -152,14 +166,15 @@ def render_html(
         out.append("</table>")
 
 
-    out.append("<h2>Tests</h2>")
-    out.append("<table><tr><th>test</th><th>status</th></tr>")
-    out.extend(
-        f'<tr><td>{_e(test_id, f"test id {describe(test_id)}")}</td>'
-        f'<td class="{_e(_STATUS_BADGE[statuses[test_id]])}">{_e(statuses[test_id])}</td></tr>'
-        for test_id in sorted(statuses)
-    )
-    out.append("</table>")
+    if statuses:
+        out.append("<h2>Tests</h2>")
+        out.append("<table><tr><th>test</th><th>status</th></tr>")
+        out.extend(
+            f'<tr><td>{_e(test_id, f"test id {describe(test_id)}")}</td>'
+            f'<td class="{_e(_STATUS_BADGE[statuses[test_id]])}">{_e(statuses[test_id])}</td></tr>'
+            for test_id in sorted(statuses)
+        )
+        out.append("</table>")
 
     marks = report_marks(cases)
     if marks["cases"]:
@@ -177,13 +192,31 @@ def render_html(
         out.append("</table>")
 
     out.append("<h2>Coverage</h2>")
-    out.append("<table><tr><th>unit</th><th>covered</th><th>total</th></tr>")
-    out.extend(
-        f'<tr><td>{_e(unit, f"coverage unit {describe(unit)}")}</td>'
-        f"<td>{figures[unit][0]}</td><td>{figures[unit][1]}</td></tr>"
-        for unit in sorted(figures)
-    )
-    out.append("</table>")
+    has_coverage_rows = bool(coverage_metrics if coverage_metrics is not None else figures)
+    if not has_coverage_rows:
+        out.append(f"<p>{_e(text_for('rep.html.no_coverage'))}</p>")
+    elif coverage_metrics is not None:
+        out.append("<table><tr><th>unit</th><th>metric</th><th>covered</th><th>total</th><th>percentage</th></tr>")
+        labels = {kind: text_for(f"rep.html.metric.{kind}") for kind in ("lines", "branches", "functions")}
+        for unit in sorted(coverage_metrics):
+            for kind, label in labels.items():
+                metric = coverage_metrics[unit].get(kind)
+                if metric is not None:
+                    out.append(
+                        f"<tr><td>{_e(unit)}</td><td>{label}</td><td>{metric.covered}</td>"
+                        f"<td>{metric.total if metric.total is not None else '—'}</td>"
+                        f"<td>{_percentage(metric.covered, metric.total)}</td></tr>"
+                    )
+    else:
+        out.append("<table><tr><th>unit</th><th>covered</th><th>total</th><th>percentage</th></tr>")
+        out.extend(
+            f'<tr><td>{_e(unit, f"coverage unit {describe(unit)}")}</td>'
+            f"<td>{figures[unit][0]}</td><td>{figures[unit][1]}</td>"
+            f"<td>{_percentage(*figures[unit])}</td></tr>"
+            for unit in sorted(figures)
+        )
+    if has_coverage_rows:
+        out.append("</table>")
 
     if mcdc is not None:
         out.extend(_mcdc_section(mcdc))
@@ -191,9 +224,11 @@ def render_html(
         out.extend(_modified_copy_section(model.modified_copies))
 
     annotated_by_path = {file.file: file for file in annotated.files}
+    mcdc_notes = _mcdc_line_notes(mcdc)
     missing_sources = [path for path in sorted(annotated_by_path) if path not in sources]
 
     out.append("<h2>Annotated source</h2>")
+    out.append(f"<p>{_e(text_for('rep.html.line_legend'))}</p>")
     for path in sorted(annotated_by_path):
         if path not in sources:
             continue
@@ -215,6 +250,7 @@ def render_html(
                 out.append(
                     f'<code class="ln">{_e(str(number))}</code>'
                     f'<span class="{_e(entry.status)}" title="{_e(entry.justification_id or "", id_what)}">{_e(text, line_what)}</span>'
+                    + mcdc_notes.get((path, number), "")
                 )
         # annotation lines beyond the supplied source text remain visible
         max_source = len(source_lines)
@@ -224,6 +260,7 @@ def render_html(
             out.append(
                 f'<code class="ln">{_e(str(number))}</code>'
                 f'<span class="{_e(entry.status)}" title="{_e(entry.justification_id or "", id_what)}"></span>'
+                + mcdc_notes.get((path, number), "")
             )
         out.append("</pre>")
 
@@ -236,6 +273,27 @@ def render_html(
     out.append("</body>")
     out.append("</html>")
     return canonical_text("\n".join(out))
+
+
+def _percentage(covered: int, total: int | None) -> str:
+    return f"{100 * covered / total:.1f}%" if total else _e(text_for("rep.html.not_applicable"))
+
+
+def _mcdc_line_notes(result: McdcResult | None) -> dict[tuple[str, int], str]:
+    if result is None or result.status != "measured":
+        return {}
+    totals: dict[int, tuple[int, int]] = {}
+    for decision in result.decisions:
+        covered, total = totals.get(decision.line, (0, 0))
+        totals[decision.line] = (covered + decision.covered, total + decision.total)
+    missing = {d.line for d in result.unmeasured if d.reason != "constant_decision"}
+    notes = {}
+    for number in totals.keys() | missing:
+        covered, total = totals.get(number, (0, 0))
+        state = "unmeasured" if number in missing else "complete" if covered == total else "incomplete"
+        note = text_for(f"rep.html.mcdc_line.{state}", covered=covered, total=total)
+        notes[(result.file, number)] = f'<small class="mcdc-note" data-mcdc="{state}">{_e(note)}</small>'
+    return notes
 
 
 def _modified_copy_section(copies: Sequence[ModifiedCopy]) -> list[str]:
@@ -271,6 +329,7 @@ def _mcdc_section(result: McdcResult) -> list[str]:
     surfaced, never silently omitted.
     """
     out = ["<h2>MC/DC</h2>"]
+    out.append(f"<p>{_e(text_for('rep.html.mcdc_legend'))}</p>")
     out.append(
         f"<p>form: {_e(result.form)}; mechanism: {_e(result.mechanism)}; "
         f"compiler: {_e(result.compiler_version or 'unknown')}</p>"
@@ -281,9 +340,18 @@ def _mcdc_section(result: McdcResult) -> list[str]:
         return out
 
     (covered, total) = (result.covered, result.total)
+    inventory = (
+        "decision inventory complete" if result.complete else
+        "decision inventory incomplete: some decisions have no record" if result.decisions_known else
+        "decision inventory unavailable"
+    )
+    if not total:
+        outcomes = "no outcomes to cover"
+    else:
+        outcomes = "outcome coverage complete" if covered == total else "outcome coverage incomplete"
     out.append(
-        f"<p>measured outcomes: {covered}/{total}; "
-        f"{'complete' if result.complete else 'incomplete: some decisions have no record'}</p>"
+        f"<p>MC/DC outcomes — measured outcomes: {covered}/{total} ({_percentage(covered or 0, total)}); "
+        f"{inventory}; {outcomes}</p>"
     )
     for decision in result.decisions:
         head = f"decision {describe(decision.expression or 'unknown expression')}"

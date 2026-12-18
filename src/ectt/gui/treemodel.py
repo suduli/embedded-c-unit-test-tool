@@ -36,6 +36,7 @@ class Tree:
     output: Path
     #: Environments ``build-run`` can execute: host target, GCC.
     runnable: frozenset[str] = field(default_factory=frozenset)
+    coverage_enabled: frozenset[str] = field(default_factory=frozenset)
 
 
 def _node(data: dict[str, Any]) -> Node:
@@ -45,8 +46,13 @@ def _node(data: dict[str, Any]) -> Node:
         for k in ("id", "kind", "name", "environment", "unit", "test_id", "file", "line", "outcome", "stale",
                   "source_file", "source_line")
     }
+    metrics = data.get("coverage_metrics", {})
+    branches = metrics.get("branches") or {"covered": 0, "total": 0}
+    functions = metrics.get("functions") or {"covered": 0, "total": 0}
     return Node(
         **plain,
+        branch_covered=branches["covered"], branch_total=branches["total"],
+        function_covered=functions["covered"], function_total=functions["total"],
         counts=dict(data["counts"]),
         covered=coverage["covered"],
         total=coverage["total"],
@@ -82,6 +88,10 @@ def load_tree(root: str, analysis: str = "") -> tuple[Tree | None, str]:
         problems=tuple(listed.data["problems"]),
         output=output,
         runnable=runnable,
+        coverage_enabled=frozenset(
+            entry["name"] for entry in environments.data["environments"]
+            if entry["name"] in runnable and entry["environment"]["coverage"] != "none"
+        ),
     ), ""
 
 
@@ -147,6 +157,8 @@ class RunUnit:
             select = ["--select", chosen]
         build = ["build-run", "--root", tree.root, "--unit", self.unit, "--harness", str(harness),
                  "--output", str(results), *cases, *select]
+        if self.environment in tree.coverage_enabled:
+            build.append("--coverage")
         if cflags.strip():
             build += ["--cflags", cflags.strip()]
         commands.append(build)

@@ -225,7 +225,7 @@ def _records(document: GcovDocument, file: str) -> list[DecisionCoverage] | None
                 found.append(
                     DecisionCoverage(
                         file=file,
-                        function=line.function_name,
+                        function=record.function_name or line.function_name,
                         line=line.line_number,
                         expression=None,
                         conditions=tuple(

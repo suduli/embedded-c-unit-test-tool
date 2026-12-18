@@ -46,14 +46,18 @@ class GcovCondition:
     covered: int
     not_covered_true: tuple[int, ...] = ()
     not_covered_false: tuple[int, ...] = ()
+    function_name: str | None = None  # set only where one line holds more than one function
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        res: dict[str, Any] = {
             "count": self.count,
             "covered": self.covered,
             "not_covered_true": list(self.not_covered_true),
             "not_covered_false": list(self.not_covered_false),
         }
+        if self.function_name is not None:
+            res["function_name"] = self.function_name
+        return res
 
 
 @dataclass(frozen=True)
@@ -150,6 +154,7 @@ class GcovLine:
     branches: tuple[GcovBranch, ...] = ()
     conditions: tuple[GcovCondition, ...] = ()
     calls: tuple[GcovCall, ...] = ()
+    shared_functions: tuple[str, ...] = ()  # further functions that have code on this line
 
     def to_dict(self) -> dict[str, Any]:
         res: dict[str, Any] = {
@@ -165,6 +170,8 @@ class GcovLine:
             res["conditions"] = [c.to_dict() for c in self.conditions]
         if self.calls:
             res["calls"] = [c.to_dict() for c in self.calls]
+        if self.shared_functions:
+            res["shared_functions"] = list(self.shared_functions)
         return res
 
 

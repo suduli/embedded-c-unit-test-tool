@@ -16,7 +16,8 @@ Rules, stated once because every number on screen follows from them:
   counted as pass or fail; the node is marked.
 - A case whose recorded digest no longer matches its content, and a unit whose source differs from
   the one the analysis model was made from, are marked stale too.
-- Coverage is line coverage from the gcov documents, ``covered`` over ``total`` lines. A higher
+- The legacy ``coverage`` field is line execution coverage; ``coverage_metrics`` adds branch
+  and function coverage using the backend metric definitions. A higher
   node is the sum of its units, never an average. No data is ``None``, which is not 0 %. A
   document older than the unit's sources is left out and the unit is marked stale.
 """
@@ -27,16 +28,19 @@ import hashlib
 import json
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from ectt.ana.model import AnalysisModel
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
+from ectt.bld.hostcoverage import PUBLISHED
 from ectt.core.errors import EcttError
 from ectt.cov import read_gcov_document
 from ectt.cov.justification import AnnotatedLine, annotate_coverage
-from ectt.cov.model import GcovDocument, GcovFile, GcovLine
+from ectt.cov.merge import _merge_files
+from ectt.cov.metrics import branch_coverage, function_coverage
+from ectt.cov.model import GcovDocument, GcovFile, GcovFunction, GcovLine
 from ectt.exh.results import ResultRecord
 from ectt.prj.environments import Environment, list_environments
 from ectt.prj.errors import ProjectError
@@ -93,6 +97,10 @@ class Node:
     source_file: str = ""
     source_line: int = 0
     children: list[Node] = field(default_factory=list)
+    branch_covered: int = 0
+    branch_total: int = 0
+    function_covered: int = 0
+    function_total: int = 0
 
     def mark_stale(self, why: str) -> None:
         self.stale = True
@@ -117,6 +125,10 @@ class Node:
             "outcome": self.outcome,
             "counts": dict(self.counts),
             "coverage": {"covered": self.covered, "total": self.total} if self.total else None,
+            "coverage_metrics": {
+                "branches": {"covered": self.branch_covered, "total": self.branch_total} if self.branch_total else None,
+                "functions": {"covered": self.function_covered, "total": self.function_total} if self.function_total else None,
+            },
             "stale": self.stale,
             "notes": list(self.notes),
             "failures": [dict(failure) for failure in self.failures],
@@ -158,6 +170,7 @@ class _Current:
     cases: frozenset[str] = frozenset()  # ids that were generated cases when they ran
     sources: frozenset[str] = frozenset()
     note: str = ""
+    superseded: frozenset[str] = frozenset()  # folders of runs a newer full run replaced
 
 
 def unit_key(unit: str) -> str:
@@ -330,6 +343,7 @@ def _current(attempts: list[_Attempt]) -> _Current:
         for record in attempt.records:
             out.runs[record.test_id] = _Run(record, attempt.sources, attempt.harness)
     out.hand_written = tuple(sorted(names))
+    out.superseded = frozenset(a.order[1] for a in attempts) - frozenset(a.order[1] for a in layers)
     last = layers[-1] if layers else None
     if last is not None and last.status != "done":
         out.note = "the last build failed" if last.status == "build_failed" else "the last run did not finish"
@@ -374,24 +388,34 @@ class UnitCoverage:
     file: str  # the gcov file name the lines were read from; "" when no document records the unit
     lines: dict[int, GcovLine]  # merged over the current documents, by line number
     outdated: bool  # a document was measured before a source changed and is left out
+    functions: tuple[GcovFunction, ...] = ()
 
 
-def _sum_lines(a: GcovLine, b: GcovLine) -> GcovLine:
-    """One line over two runs: counts add, and a block is unexecuted if any run left it so.
-
-    The same rule as ``ectt.cov.merge._merge_lines`` for the fields that matter here. The later
-    document's function name wins where it has one, as the tree has always attributed lines.
-    """
-    return GcovLine(
-        line_number=a.line_number,
-        count=a.count + b.count,
-        unexecuted_block=a.unexecuted_block or b.unexecuted_block,
-        function_name=b.function_name or a.function_name,
+def _merge_counts(existing: GcovFile, incoming: GcovFile) -> GcovFile:
+    """Line and function counts only, for two records that cannot be merged in full."""
+    lines = {line.line_number: line for line in existing.lines}
+    for line in incoming.lines:
+        have = lines.get(line.line_number)
+        lines[line.line_number] = line if have is None else replace(
+            have, count=have.count + line.count, unexecuted_block=have.unexecuted_block or line.unexecuted_block
+        )
+    functions = {fn.name: fn for fn in existing.functions}
+    for fn in incoming.functions:
+        old = functions.get(fn.name)
+        functions[fn.name] = fn if old is None else replace(old, execution_count=old.execution_count + fn.execution_count)
+    return GcovFile(
+        file=existing.file,
+        functions=tuple(functions[name] for name in sorted(functions)),
+        lines=tuple(lines[number] for number in sorted(lines)),
     )
 
 
 def _load_unit_coverage(
-    directory: Path, project: Project, units: dict[str, list[str]], problems: list[str]
+    directory: Path,
+    project: Project,
+    units: dict[str, list[str]],
+    problems: list[str],
+    superseded: frozenset[str] = frozenset(),
 ) -> dict[str, UnitCoverage]:
     """Each unit's coverage, merged over the gcov documents of one environment.
 
@@ -399,13 +423,18 @@ def _load_unit_coverage(
     from other code: it is left out and the unit is marked outdated. This is the one loader for the
     tree's coverage counts and for the per-line annotation, so they cannot disagree.
     """
-    merged: dict[str, dict[int, GcovLine]] = {}
+    merged: dict[str, GcovFile] = {}
     files: dict[str, str] = {}
     outdated: set[str] = set()
+    mixed: set[str] = set()  # units whose documents were instrumented differently
     changed = {unit: _newest_change(project.root, sources) for unit, sources in units.items()}
     paths = _files(directory, "*.gcov.json") + _files(directory, "*.gcov.json.gz")
     for path in paths:
         label = path.relative_to(directory).as_posix()
+        # What build-run collected belongs to its run: a replaced run no longer counts.
+        # A document copied in by hand has no run, and always counts.
+        if path.name == PUBLISHED and path.parent.relative_to(directory).as_posix() in superseded:
+            continue
         try:
             document = read_gcov_document(_read(path))
             measured = path.stat().st_mtime_ns
@@ -421,21 +450,46 @@ def _load_unit_coverage(
                 outdated.add(unit)
                 continue
             files.setdefault(unit, name)  # the first name reported; each document's own lines still count
-            bucket = merged.setdefault(unit, {})
             for gcov_file in document.files:
                 if gcov_file.file != name:
                     continue
-                for line in gcov_file.lines:
-                    current = bucket.get(line.line_number)
-                    bucket[line.line_number] = line if current is None else _sum_lines(current, line)
+                try:
+                    combined = _merge_files(merged[unit], gcov_file, unit) if unit in merged else gcov_file
+                except EcttError as exc:
+                    problems.append(f"coverage {label}: {exc}")
+                    mixed.add(unit)
+                    combined = _merge_counts(merged[unit], gcov_file)
+                try:
+                    # Tree attribution historically follows the last named record; counters and
+                    # instrumentation compatibility still follow the coverage backend's merger.
+                    incoming_names = {line.line_number: line.function_name for line in gcov_file.lines}
+                    merged[unit] = replace(combined, lines=tuple(
+                        replace(line, function_name=incoming_names.get(line.line_number) or line.function_name)
+                        for line in combined.lines
+                    ))
+                except EcttError as exc:
+                    problems.append(f"coverage {label}: {exc}")
+    # Branch and condition figures of differently instrumented documents cannot be combined.
+    for unit in mixed:
+        merged[unit] = replace(merged[unit], lines=tuple(
+            replace(line, branches=(), conditions=(), calls=()) for line in merged[unit].lines
+        ))
     return {
-        unit: UnitCoverage(files.get(unit, ""), merged.get(unit, {}), unit in outdated) for unit in units
+        unit: UnitCoverage(
+            files.get(unit, ""),
+            {line.line_number: line for line in merged.get(unit, GcovFile(file=unit)).lines},
+            unit in outdated,
+            merged.get(unit, GcovFile(file=unit)).functions,
+        ) for unit in units
     }
 
 
-def _tree_lines(coverage: UnitCoverage) -> dict[int, tuple[str, bool]]:
-    """Per line: (function name, covered), as the tree's counts read them."""
-    return {number: (line.function_name or "", line.count > 0) for number, line in coverage.lines.items()}
+def _tree_lines(coverage: UnitCoverage) -> dict[int, tuple[tuple[str, ...], bool]]:
+    """Per line: (function names, covered), as the tree's counts read them."""
+    return {
+        number: ((line.function_name or "", *line.shared_functions), line.count > 0)
+        for number, line in coverage.lines.items()
+    }
 
 
 def _environment_units(project: Project, env: Environment, problems: list[str]) -> list[str]:
@@ -620,6 +674,10 @@ def _aggregate(node: Node) -> None:
         if node.kind in ("project", "environment"):
             node.covered += child.covered
             node.total += child.total
+            node.branch_covered += child.branch_covered
+            node.branch_total += child.branch_total
+            node.function_covered += child.function_covered
+            node.function_total += child.function_total
 
 
 def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[Node, list[str]]:
@@ -657,6 +715,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
             project,
             {unit: [unit, *sorted(ran[unit].sources if unit in ran else ())] for unit in units},
             problems,
+            frozenset().union(*(current.superseded for current in ran.values())),
         )
         for unit in units:
             current = ran.get(unit, _Current())
@@ -716,11 +775,17 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
             ]
 
             unit_lines = _tree_lines(coverage[unit]) if unit in coverage else {}
-            for function_name, covered in unit_lines.values():
-                if function_name:
+            for names, covered in unit_lines.values():
+                for function_name in filter(None, names):
                     holder = function_node(function_name, parent=unit_node, known=functions)
                     holder.total += 1
                     holder.covered += int(covered)
+            current_coverage = coverage[unit]
+            metric_file = GcovFile(file=unit, lines=tuple(current_coverage.lines.values()), functions=current_coverage.functions)
+            branches = branch_coverage((metric_file,))
+            function_metric = function_coverage((metric_file,))
+            unit_node.branch_covered, unit_node.branch_total = branches.covered, branches.total or 0
+            unit_node.function_covered, unit_node.function_total = function_metric.covered, function_metric.total or 0
             unit_node.total = len(unit_lines)
             unit_node.covered = sum(int(covered) for _name, covered in unit_lines.values())
 
@@ -782,7 +847,8 @@ def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnota
     results_dir = output_root_of(project) / environment / "results"
     ran = _load_results(results_dir, problems)
     sources = [unit, *sorted(ran[unit].sources if unit in ran else ())]
-    coverage = _load_unit_coverage(results_dir, project, {unit: sources}, problems)[unit]
+    superseded = frozenset().union(*(current.superseded for current in ran.values()))
+    coverage = _load_unit_coverage(results_dir, project, {unit: sources}, problems, superseded)[unit]
     if coverage.outdated:
         problems.append("coverage measured before the source changed is left out")
     if not coverage.lines:

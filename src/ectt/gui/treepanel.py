@@ -63,10 +63,12 @@ _ID = Qt.ItemDataRole.UserRole
 _NAME_MIN = 240
 
 
-def _coverage(node: Node) -> str:
-    if not node.total:
+def _coverage(node: Node, metric: str = "") -> str:
+    covered = getattr(node, f"{metric}_covered") if metric else node.covered
+    total = getattr(node, f"{metric}_total") if metric else node.total
+    if not total:
         return text_for("gui.tree.no_data")
-    return f"{100 * node.covered / node.total:.1f}% ({node.covered}/{node.total})"
+    return f"{100 * covered / total:.1f}% ({covered}/{total})"
 
 
 class TreePanel(QWidget):
@@ -229,7 +231,7 @@ class TreePanel(QWidget):
         chosen = set(self.selected_ids())
         expanded = self._expanded()
         self.model.clear()
-        headers = ["name", *OUTCOMES, "coverage", "stale"]
+        headers = ["name", *OUTCOMES, "coverage", "branches", "functions", "stale"]
         self.model.setHorizontalHeaderLabels([text_for(f"gui.tree.column.{h}") for h in headers])
         if self.tree is None:
             self._selected()
@@ -251,7 +253,8 @@ class TreePanel(QWidget):
                     cell.setForeground(QColor(colour))
             stale = QStandardItem(text_for("gui.tree.stale") if node.stale else "")
             stale.setForeground(QColor(theme.current().stale))
-            cells += [QStandardItem(_coverage(node)), stale]
+            cells += [QStandardItem(_coverage(node)), QStandardItem(_coverage(node, "branch")),
+                      QStandardItem(_coverage(node, "function")), stale]
             parent.appendRow([name, *cells])
             items[node.id] = name
             for child in node.children:
