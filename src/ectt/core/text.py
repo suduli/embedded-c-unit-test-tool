@@ -96,6 +96,10 @@ _DEFAULT_MESSAGES = {
     "bld.hostcoverage.version_mismatch": "GCC/gcov version mismatch: {gcc} / {gcov}",
     "bld.hostcoverage.no_profiles": "no coverage profile data was emitted",
     "bld.hostcoverage.no_document": "gcov emitted no JSON document for {name}",
+    "cli.build_run.coverage_needs_ascii": (
+        "coverage needs a build folder with an ASCII-only path: neither the output folder nor the "
+        "temporary folder has one"
+    ),
     "cli.build_run.coverage_incomplete": "coverage not published: build or test execution incomplete",
     "cli.build_run.coverage_cleanup_failed": "coverage temporary directory cleanup failed: {exc}",
     "rep.html.run_completeness": "Run completeness: the partial flag describes whether the test run was incomplete; it does not describe coverage completeness.",

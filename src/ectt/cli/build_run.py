@@ -134,6 +134,10 @@ def _test_progress(event: str, index: int, total: int, test_id: str, outcome: st
     _progress(event, index=index, total=total, test=test_id, **({"outcome": outcome} if outcome else {}))
 
 
+class _Unpublished(Exception):
+    """Coverage is deliberately not published for this run."""
+
+
 def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Build one unit's harness and run its tests."""
     if not 0 < args.timeout <= _MAX_TIMEOUT_SECONDS:  # also refuses nan and inf
@@ -228,14 +232,20 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     build_directory = output.root
     if getattr(args, "coverage", False):
         coverage = {"status": "pending"}
+        # MinGW's gcov runtime mangles a non-ASCII object path, so build where the path is ASCII.
+        beside = str(output.root).isascii()
         try:
+            if not beside and not tempfile.gettempdir().isascii():
+                raise ValueError(text_for("cli.build_run.coverage_needs_ascii"))
             evidence = hostcoverage.probe(output.root)
         except ValueError as exc:
             coverage = {"status": "error", "reason": str(exc)}
         else:
             coverage.update(evidence)
             cflags = (*cflags, *hostcoverage.flags(evidence))
-            coverage_build = tempfile.TemporaryDirectory(prefix=".ectt-coverage-", dir=output.root)
+            coverage_build = tempfile.TemporaryDirectory(
+                prefix=".ectt-coverage-", dir=output.root if beside else None
+            )
             build_directory = Path(coverage_build.name)
     try:
         diagnostics: tuple[str, ...] = ()
@@ -250,6 +260,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 cwd=root,
                 cflags=cflags,
                 cases=cases,
+                separate_objects=coverage_build is not None,
             )
         except HostBuildError as exc:
             diagnostics = exc.diagnostics
@@ -268,10 +279,14 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         if coverage is not None and coverage["status"] == "pending":
             try:
                 if diagnostics or any(r.outcome in ("error", "timeout", "not_run") for r in run.result_set.results):
-                    raise ValueError(text_for("cli.build_run.coverage_incomplete"))
+                    # Not a tool failure: the run's own outcome decides the exit code.
+                    coverage.update(status="not_published", reason=text_for("cli.build_run.coverage_incomplete"))
+                    raise _Unpublished
                 payload = hostcoverage.collect(build_directory, evidence)
                 output.write_bytes(hostcoverage.PUBLISHED, payload)
                 coverage.update(status="measured", document=hostcoverage.PUBLISHED)
+            except _Unpublished:
+                pass
             except (ValueError, OSError, EcttError) as exc:
                 coverage.update(status="error", reason=str(exc))
     finally:
@@ -282,6 +297,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 assert coverage is not None
                 coverage.update(status="error", reason=text_for("cli.build_run.coverage_cleanup_failed", exc=exc))
     _report(stdout, run.outcome, diagnostics, run, coverage)
-    if coverage is not None and coverage["status"] == "error":
+    code = _EXIT_BY_OUTCOME.get(run.outcome, EXIT_TOOL_ERROR)
+    if coverage is not None and coverage["status"] == "error" and code == EXIT_SUCCESS:
         return EXIT_TOOL_ERROR
-    return _EXIT_BY_OUTCOME.get(run.outcome, EXIT_TOOL_ERROR)
+    return code

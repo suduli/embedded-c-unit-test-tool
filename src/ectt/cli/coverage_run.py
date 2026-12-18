@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -168,6 +169,7 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 document=document,
                 source_path=source_path,
                 file_name=file_name,
+                shown=args.source,
             )
         )
     _print_json(view, stdout)
@@ -181,6 +183,7 @@ def _write_html_report(
     document: Any,
     source_path: Path,
     file_name: str,
+    shown: str,
 ) -> Path:
     """Write the HTML report with the per-decision MC/DC detail (TOOL-REP-050).
 
@@ -197,6 +200,9 @@ def _write_html_report(
     from ectt.rep.model import CoverageEntry, make_report_model
 
     files = tuple(file for file in document.files if file.file == file_name) if document is not None else ()
+    # The report names the unit as it was given, not by the document's absolute local path.
+    label = shown.replace("\\", "/")
+    files = tuple(replace(file, file=label) for file in files)
     annotated = (
         annotate_coverage(GcovDocument(document.format_version, document.gcc_version, document.data_file, files), (), {})
         if document is not None else AnnotatedCoverage(files=())
@@ -205,9 +211,9 @@ def _write_html_report(
     total = measurement.total
     coverage: tuple[CoverageEntry, ...] = ()
     if covered is not None and total is not None:
-        coverage = (CoverageEntry(unit=file_name, covered=covered, total=total),)
+        coverage = (CoverageEntry(unit=label, covered=covered, total=total),)
     model = make_report_model(
-        run_id=f"coverage-run:{file_name}",
+        run_id=f"coverage-run:{label}",
         tests=(),
         coverage=coverage,
         partial=False,
@@ -218,13 +224,15 @@ def _write_html_report(
     )
     sources: dict[str, str] = {}
     if source_path.is_file():
-        sources[file_name] = source_path.read_text(encoding="utf-8", errors="replace")
-    metrics = {file_name: {
+        sources[label] = source_path.read_text(encoding="utf-8", errors="replace")
+    metrics = {label: {
         "lines": statement_coverage(files),
         "branches": branch_coverage(files),
         "functions": function_coverage(files),
     }} if document is not None else {}
-    html = render_html(model, annotated, sources, mcdc=measurement, coverage_metrics=metrics)
+    html = render_html(
+        model, annotated, sources, mcdc=replace(measurement, file=label), coverage_metrics=metrics
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html, encoding="utf-8", newline="")
     return path

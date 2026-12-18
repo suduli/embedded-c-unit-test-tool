@@ -98,7 +98,7 @@ def test_new_failed_build_cannot_reuse_previous_coverage(project):
     _write_tests(project, 'void ectt_test_broken(void) { missing_symbol(); }\n')
     code, out, _ = _build_run(project, '--coverage')
     assert code == 1
-    assert json.loads(out)['coverage']['status'] == 'error'
+    assert json.loads(out)['coverage']['status'] == 'not_published'
     assert not (project / 'build out/ectt-coverage.gcov.json').exists()
 
 @pytest.mark.parametrize('gcc,gcov', [('14.2.0', ''), ('', 'gcov 14.2.0'), ('garbage', 'gcov 14.2.0'), ('14.2.0', 'garbage')])

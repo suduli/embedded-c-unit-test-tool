@@ -157,7 +157,7 @@ Exit code 0 when every test passed, 10 when a test failed, crashed or timed out,
 1 for a build failure, a harness with no tests or bad input.
 
 The authored link plan is **not yet available** here: the link is the files named
-on the command line. Coverage and cross compilers are also **not yet available**.
+on the command line. Cross compilers are also **not yet available**.
 
 | option | required | value |
 |---|---|---|

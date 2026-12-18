@@ -345,7 +345,10 @@ def _mcdc_section(result: McdcResult) -> list[str]:
         "decision inventory incomplete: some decisions have no record" if result.decisions_known else
         "decision inventory unavailable"
     )
-    outcomes = "outcome coverage complete" if total and covered == total else "outcome coverage incomplete"
+    if not total:
+        outcomes = "no outcomes to cover"
+    else:
+        outcomes = "outcome coverage complete" if covered == total else "outcome coverage incomplete"
     out.append(
         f"<p>MC/DC outcomes — measured outcomes: {covered}/{total} ({_percentage(covered or 0, total)}); "
         f"{inventory}; {outcomes}</p>"

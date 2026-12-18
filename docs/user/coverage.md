@@ -33,9 +33,10 @@ coverage setting is enabled.
 GCC and gcov must report the same version. GCC 14+ adds condition instrumentation;
 older GCC retains line and branch coverage with `mcdc_not_available`. The JSON
 command response states the tool versions, MC/DC availability and collection
-status. A tool/probe/collection error returns a nonzero exit code while retaining
-the test result set. Crashed, timed-out or incomplete execution does not publish
-coverage. Coverage support does not change the existing compiler's timeout policy;
+status. The exit code keeps the test outcome: 10 for a failed, crashed or timed-out
+test, 1 for a build failure. When every test passed but coverage could not be
+collected, the status is `error` and the exit code is 1. A crashed, timed-out or
+incomplete run publishes no coverage; its status is `not_published`. Coverage support does not change the existing compiler's timeout policy;
 the new probe and gcov subprocesses each have a 30-second timeout.
 
 Every new invocation in the same output folder removes only this producer's
@@ -43,6 +44,15 @@ previous `ectt-coverage.gcov.json`, including a new run without `--coverage`.
 Other imported documents are preserved. A full run and a selected-test run in
 different output folders remain separate evidence; the tree merges current
 documents across the environment using the existing conservative merge rules.
+Coverage collected by a run that a newer full run replaced is not counted.
+Documents you copied in yourself always count. Where two documents were
+instrumented differently, line counts are still added up, but branch and
+condition figures are dropped for that unit and the tree lists a problem.
+In a project whose output path has non-ASCII characters the build runs in the
+system temporary folder, because GCC's coverage runtime on Windows cannot write
+to such a path.
+If neither the output folder nor the temporary folder has an ASCII-only path, coverage
+is refused with that reason and the tests still run.
 
 `coverage-run --gcov capture.gcov.json --html report.html` remains an evidence-only
 operation: it plans flags and renders supplied JSON/gzip evidence without

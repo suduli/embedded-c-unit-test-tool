@@ -29,6 +29,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from ectt.cov.errors import CoverageParseError
@@ -234,16 +235,35 @@ def _build_file(value: Any, idx: int) -> GcovFile:
             reason="missing_or_invalid_key",
         )
     lines: list[GcovLine] = []
-    seen_lines: set[int] = set()
+    at: dict[int, int] = {}  # line number to its place in ``lines``
+    owners: dict[int, set[str | None]] = {}
     for line_idx, line_raw in enumerate(lines_raw):
         line = _build_line(line_raw, f"{where}.lines[{line_idx}]")
-        if line.line_number in seen_lines:
+        if line.line_number not in at:
+            at[line.line_number] = len(lines)
+            owners[line.line_number] = {line.function_name}
+            lines.append(line)
+            continue
+        # gcc writes one record per function for a line that holds several; anything else is malformed.
+        if line.function_name is None or None in owners[line.line_number] or line.function_name in owners[line.line_number]:
             raise CoverageParseError(
                 f"gcov document {where} records line_number {line.line_number} more than once",
                 reason="duplicate_line",
             )
-        seen_lines.add(line.line_number)
-        lines.append(line)
+        owners[line.line_number].add(line.function_name)
+        first = lines[at[line.line_number]]
+        # Each condition keeps the function it belongs to, so a decision is matched to the right one.
+        conditions = tuple(replace(c, function_name=c.function_name or first.function_name) for c in first.conditions)
+        line = replace(line, conditions=tuple(replace(c, function_name=line.function_name) for c in line.conditions))
+        lines[at[line.line_number]] = replace(
+            first,
+            count=first.count + line.count,
+            unexecuted_block=first.unexecuted_block or line.unexecuted_block,
+            branches=first.branches + line.branches,
+            conditions=conditions + line.conditions,
+            calls=first.calls + line.calls,
+            shared_functions=(*first.shared_functions, str(line.function_name)),
+        )
     lines.sort(key=lambda line: line.line_number)
     return GcovFile(file=file_name, functions=tuple(functions), lines=tuple(lines))
 
@@ -294,6 +314,7 @@ def _build_line(value: Any, where: str) -> GcovLine:
         branches=branches,
         conditions=conditions,
         calls=calls,
+        shared_functions=_build_names(entry, "shared_functions", where),
     )
 
 def _build_function(value: Any, where: str) -> GcovFunction:
@@ -348,7 +369,18 @@ def _build_condition(value: Any, where: str) -> GcovCondition:
         covered=covered,
         not_covered_true=_build_term_list(entry, "not_covered_true", where),
         not_covered_false=_build_term_list(entry, "not_covered_false", where),
+        function_name=_optional_str(entry, "function_name"),
     )
+
+
+def _build_names(container: Mapping[str, Any], key: str, where: str) -> tuple[str, ...]:
+    raw = container.get(key, [])
+    if not isinstance(raw, list) or not all(isinstance(name, str) for name in raw):
+        raise CoverageParseError(
+            f"gcov document {where} field '{key}' must be an array of names when present",
+            reason="invalid_optional_key",
+        )
+    return tuple(raw)
 
 
 def _build_term_list(container: Mapping[str, Any], key: str, where: str) -> tuple[int, ...]:

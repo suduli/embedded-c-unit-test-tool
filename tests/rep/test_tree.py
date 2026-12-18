@@ -609,5 +609,5 @@ def test_incompatible_instrumentation_is_reported_without_inventing_coverage(tmp
     path.write_text(json.dumps(data))
     tree, problems = build_tree(project)
     assert any("branch count" in problem for problem in problems)
-    assert tree.covered == 0
+    assert tree.covered == 1  # a line that ran is never lost; only the branch figures are dropped
     assert tree.to_dict()["coverage_metrics"]["branches"] is None
