@@ -41,7 +41,13 @@ from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
-from ectt.exh.results import ExecutionMetadata, dump_result_set, result_set_to_dict
+from ectt.exh.results import (
+    ExecutionMetadata,
+    ResultRecord,
+    ResultSet,
+    dump_result_set,
+    result_set_to_dict,
+)
 from ectt.exh.runner import (
     ExecutedRun,
     TestBinding,
@@ -53,7 +59,7 @@ from ectt.exh.runner import (
 )
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
-from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION
+from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -160,6 +166,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A report from an earlier run must never stand for this one.
     output.resolve_path(_RESULTS_NAME).unlink(missing_ok=True)
     output.resolve_path(INPUTS_NAME).unlink(missing_ok=True)
+    journal = output.resolve_path(JOURNAL_NAME)
+    journal.unlink(missing_ok=True)
     output.resolve_path(hostcoverage.PUBLISHED).unlink(missing_ok=True)
     selected = _string_list(args.select, "--select")
 
@@ -227,6 +235,13 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         ExecutionMetadata(where="host", toolchain="gcc"),
         [TestBinding(name, bound) for name, bound in digests.items()],
     )
+    def keep(record_: ResultRecord) -> None:
+        # One line per finished test, so a killed run keeps what it had (#478). Appended, not
+        # rewritten: the cost does not grow with the number of tests already run.
+        one = ResultSet(attempt.attempt_id, attempt.execution, (record_,))
+        with journal.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(result_set_to_dict(one), sort_keys=True) + "\n")
+
     coverage: dict[str, object] | None = None
     coverage_build = None
     build_directory = output.root
@@ -273,9 +288,11 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 timeout_seconds=args.timeout,
                 cwd=output.root,
                 on_progress=_test_progress if args.progress else None,
+                on_record=keep,
             )
         output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
         record(status="build_failed" if diagnostics else "done")
+        journal.unlink(missing_ok=True)
         if coverage is not None and coverage["status"] == "pending":
             try:
                 if diagnostics or any(r.outcome in ("error", "timeout", "not_run") for r in run.result_set.results):

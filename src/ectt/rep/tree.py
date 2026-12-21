@@ -9,8 +9,8 @@ Rules, stated once because every number on screen follows from them:
 
 - Outcomes are counted per environment. For each unit the newest run of all its tests is the
   baseline, and newer runs of selected tests lie over it. A baseline or overlay that did not build
-  or did not finish gives ``not_run``: nothing older shows through. A test with no countable
-  result is ``not_run``.
+  gives ``not_run``; one that did not finish keeps only the tests it had finished. Nothing older
+  shows through. A test with no countable result is ``not_run``.
 - A result is *stale* when it was produced for an older version of its case or, hand-written, of
   its harness, or from a source, header or stub file that has changed since. A stale result is not
   counted as pass or fail; the node is marked.
@@ -54,6 +54,7 @@ __all__ = [
     "INPUTS_VERSION",
     "OUTCOMES",
     "RESULTS_NAME",
+    "JOURNAL_NAME",
     "Node",
     "build_tree",
     "filter_tree",
@@ -64,6 +65,8 @@ __all__ = [
 
 OUTCOMES: tuple[str, ...] = ("pass", "fail", "error", "timeout", "not_run")
 RESULTS_NAME = "results.json"
+#: One result set per line, one line per finished test; only an unfinished run leaves it.
+JOURNAL_NAME = "results.partial.jsonl"
 INPUTS_NAME = "inputs.json"
 #: ``inputs.json``, written by ``build-run`` beside the results it describes (SDD-003 §5).
 INPUTS_VERSION = "1"
@@ -308,6 +311,13 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
             # The run happened and its results are lost: it still supersedes older ones.
             problems.append(f"results {label}: {exc}")
             status = "incomplete"
+    elif status == "incomplete" and path.with_name(JOURNAL_NAME).is_file():
+        try:
+            # The text after the last newline is a line the run was stopped while writing.
+            lines = _read(path.with_name(JOURNAL_NAME)).split(b"\n")[:-1]
+            records = tuple(r for line in lines for r in result_set_from_dict(json.loads(line)).results)
+        except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            problems.append(f"results {label}: {exc}")
     selected, tests = data["selected"], data["tests"]
     return _posix(str(data["unit"])), _Attempt(
         order=(path.stat().st_mtime_ns, label),

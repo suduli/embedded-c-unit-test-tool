@@ -24,6 +24,7 @@ from ectt.exh.results import (
     SourceLocation,
     dump_result_set,
     finalize_result,
+    result_set_to_dict,
 )
 from ectt.prj.environments import (
     ENVIRONMENT_FRAMEWORKS,
@@ -265,6 +266,30 @@ def test_a_full_run_that_did_not_finish_lets_no_older_result_through(
     assert root.counts["pass"] == 0 and root.counts["not_run"] == 3
     assert f"{CALC}/case:by_hand" in nodes  # still listed
     assert any(words in note for note in nodes[CALC].notes)
+
+
+def test_an_unfinished_run_keeps_the_results_of_the_tests_that_had_finished(tmp_path: Path) -> None:
+    cases = [_case("c.1", "add"), _case("c.2", "add"), _case("c.3", "add")]
+    project = _project(tmp_path, cases)
+    _write_run(project, "full", [_record(c, "pass") for c in cases])
+    inputs = _write_run(project, "full", [], status="incomplete", age=1)
+    lines = [
+        json.dumps(result_set_to_dict(ResultSet("run-2", ExecutionMetadata("host", "gcc"), (record,))))
+        for record in (_record(cases[0], "pass"), _record(cases[1], "fail"))
+    ]
+    # The last line was being written when the process was killed.
+    journal = "".join(line + "\n" for line in lines) + lines[0][:20]
+    inputs.with_name("results.partial.jsonl").write_text(journal, encoding="utf-8")
+
+    root, problems = build_tree(project)
+
+    nodes = _nodes(root)
+    assert problems == []
+    assert nodes[f"{CALC}/fn:add/case:c.1"].outcome == "pass"
+    assert nodes[f"{CALC}/fn:add/case:c.2"].outcome == "fail"
+    assert nodes[f"{CALC}/fn:add/case:c.2"].failures
+    assert nodes[f"{CALC}/fn:add/case:c.3"].outcome == "not_run"  # the older pass stays hidden
+    assert any("did not finish" in note for note in nodes[CALC].notes)
 
 
 def test_a_selected_run_that_did_not_build_clears_only_what_it_selected(tmp_path: Path) -> None:

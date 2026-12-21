@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
@@ -519,6 +520,8 @@ def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, ho
         while time.monotonic() < deadline and _alive(pid):
             time.sleep(0.05)
         assert not _alive(pid)  # the hanging test executable is gone, not only the engine
+        journal = (tmp_path / "out" / "results.partial.jsonl").read_text(encoding="utf-8")
+        assert [json.loads(line)["results"][0]["test_id"] for line in journal.splitlines()] == ["one"]
     else:
         assert panel.status_line.text() == "Run finished.", seen
     assert panel._process is None and panel.bar.isHidden() and "ectt_progress" not in panel.console.toPlainText()
