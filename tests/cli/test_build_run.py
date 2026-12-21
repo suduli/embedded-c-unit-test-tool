@@ -10,7 +10,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +22,7 @@ import pytest
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
 from ectt.gui.build import parse_report, source_excerpt
+from ectt.gui.commandline import kill_process_tree
 from ectt.prj.project import Project
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
@@ -171,6 +175,34 @@ def test_a_hanging_test_times_out(project: Path) -> None:
     code, out, _ = _build_run(project, "--timeout", "2")
     assert code == EXIT_TEST_FAILURE
     assert _outcomes(json.loads(out)) == {"hangs": "timeout"}
+
+
+def test_a_killed_run_keeps_the_results_of_finished_tests(project: Path) -> None:
+    _write_tests(project, PASSING + HANGING)
+    argv = [
+        sys.executable, "-m", "ectt.cli", "build-run", "--root", str(project / "my project"),
+        "--unit", "src/calc.c", "--harness", str(project / "gen" / "calc"),
+        "--output", str(project / "build out"), "--sources", '["src/offset.c"]',
+        "--cflags", '["-DOFFSET=7"]', "--progress",
+    ]
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=env)
+    assert process.stderr is not None
+    try:
+        for line in process.stderr:
+            if '"hangs"' in line:  # the third test has started
+                break
+    finally:
+        kill_process_tree(process.pid)
+        process.kill()
+        process.communicate(timeout=30)
+    journal = (project / "build out" / "results.partial.jsonl").read_text(encoding="utf-8")
+    assert [json.loads(line)["results"][0]["test_id"] for line in journal.splitlines()] == ["adds", "stubbed"]
+    assert not (project / "build out" / "results.json").exists()
+    # A run that finishes leaves only the result set.
+    _write_tests(project, PASSING)
+    assert _build_run(project)[0] == EXIT_SUCCESS
+    assert not (project / "build out" / "results.partial.jsonl").exists()
 
 
 def test_a_build_failure_replaces_the_previous_results(project: Path) -> None:

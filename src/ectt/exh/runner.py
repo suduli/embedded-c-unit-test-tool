@@ -408,6 +408,7 @@ def run_isolated(
     argv_prefix: Sequence[str] = (),
     cwd: Path | str | None = None,
     on_progress: ProgressListener | None = None,
+    on_record: Callable[[ResultRecord], None] | None = None,
 ) -> ExecutedRun:
     """Execute each bound test in its own harness process (DSN-EXH-020/030).
 
@@ -458,6 +459,9 @@ def run_isolated(
     to_run = [b.test_id for b in attempt.allocations if b.test_id not in stale_ids]
 
     def tell(event: str, index: int, outcome: str = "") -> None:
+        # Handed over before the progress line: what was reported done is already kept.
+        if event == "done" and on_record is not None:
+            on_record(records[-1])
         if on_progress is not None:
             on_progress(event, index, len(to_run), to_run[index - 1], outcome)
 
