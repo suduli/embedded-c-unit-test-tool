@@ -119,6 +119,8 @@ def test_a_run_that_cannot_start_is_recorded_as_failed_and_the_window_is_usable_
     window = MainWindow()
     _select(window, "version")
     window.run_button.click()
+    # Qt reports a failed start synchronously on Windows but from the event loop on Linux.
+    _wait_until(app, lambda: window._process is None)
     assert _lines(window.console_pane)[-1].endswith("failed to start")
     assert window._process is None and window.run_button.isEnabled()
 
