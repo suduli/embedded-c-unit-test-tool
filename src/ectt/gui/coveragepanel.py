@@ -9,24 +9,36 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QEvent, Qt, QUrl
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPushButton,
+    QScrollArea,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
+from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
+from ectt.gui import theme
+from ectt.gui.build import source_excerpt
 from ectt.gui.coverage import Annotation, annotate, unit_choices
+from ectt.gui.coveragebars import CoverageBars
 from ectt.gui.treemodel import Tree
 
 __all__ = ["CoveragePanel"]
+
+
+#: The palette field that colours each line status; the status is also written as a word.
+_TONE = {"covered": "pass_", "partial": "timeout", "uncovered": "fail", "justified": "info"}
 
 
 class CoveragePanel(QWidget):
@@ -35,38 +47,71 @@ class CoveragePanel(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self._tree: Tree | None = None
+        self._annotation: Annotation | None = None
+        self.bars = CoverageBars()
+        self.bars.chosen.connect(self.choose)
         self.environment = QComboBox()
         self.environment.setAccessibleName(text_for("gui.coverage.environment"))
         self.unit = QComboBox()
         self.unit.setAccessibleName(text_for("gui.coverage.unit"))
         self.summary = QLabel(text_for("gui.coverage.none"))
         self.summary.setWordWrap(True)
-        self.table = QTableWidget(0, 3)
+        self.table = QTableWidget(0, 4)
+        self.table.setTabKeyNavigation(False)  # Tab goes on to the next control; the arrow keys move in the table
         self.table.setHorizontalHeaderLabels(
             [text_for("gui.coverage.column.line"), text_for("gui.coverage.column.count"),
-             text_for("gui.coverage.column.status")]
+             text_for("gui.coverage.column.status"), text_for("gui.coverage.column.source")]
         )
+        self.table.verticalHeader().setVisible(False)
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(True)
+        header.setResizeContentsPrecision(50)  # rows looked at: a unit can have thousands of lines
+        for column in range(3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(text_for("gui.tab.coverage"))
         self.report = QPushButton(text_for("gui.coverage.open_report"))
         self.message = QLabel()
         self.message.setWordWrap(True)
 
+        overview = QScrollArea()
+        overview.setWidget(self.bars)
+        overview.setWidgetResizable(True)
+        self.bars.moved.connect(overview.ensureWidgetVisible)
+        overview.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lines = QWidget()
+        lines.setProperty("own_spacing", True)
+        right = QVBoxLayout(lines)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(theme.SPACE_2)
+        choice = QHBoxLayout()
+        choice.addWidget(self.environment, 1)
+        choice.addWidget(self.unit, 2)
+        right.addLayout(choice)
+        right.addWidget(self.summary)
+        right.addWidget(self.table, 1)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(overview)
+        split.addWidget(lines)
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 3)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.environment)
-        layout.addWidget(self.unit)
-        layout.addWidget(self.summary)
-        layout.addWidget(self.table, 1)
-        layout.addWidget(self.report)
-        layout.addWidget(self.message)
+        layout.addWidget(split, 1)
+        last = QHBoxLayout()
+        last.addWidget(self.message, 1)
+        last.addWidget(self.report)
+        layout.addLayout(last)
 
         self.environment.currentTextChanged.connect(self._fill_units)
         self.unit.currentTextChanged.connect(lambda _unit: self._show())
-        self.report.clicked.connect(self._open_report)
+        self.report.clicked.connect(lambda _checked: self.open_report())
 
     def show_tree(self, tree: Tree | None) -> None:
         """Offer the environments and units of a freshly loaded tree."""
         self._tree = tree
+        units = [n for n in tree.node.walk() if n.kind == "unit"] if tree is not None else []
+        self.bars.show_units([(n.environment, n.unit, n.covered, n.total) for n in units])
         choices = unit_choices(tree.node) if tree is not None else {}
         self.environment.blockSignals(True)
         self.environment.clear()
@@ -89,8 +134,25 @@ class CoveragePanel(QWidget):
             return
         self.show_annotation(annotate(self._tree.root, self.environment.currentText(), self.unit.currentText()))
 
+    def choose(self, environment: str, unit: str) -> None:
+        """Show the lines of one unit."""
+        self.environment.setCurrentText(environment)
+        self.unit.setCurrentText(unit)
+
+    def _source_lines(self) -> list[str]:
+        if self._tree is None:
+            return []
+        text, problem = source_excerpt(self._tree.root, BuildDiagnostic(self.unit.currentText(), 0, 0, "note", ""))
+        return [] if problem else text.split("\n")  # as gcov counts: a form feed does not start a line
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and self._annotation is not None:
+            self.show_annotation(self._annotation)
+
     def show_annotation(self, annotation: Annotation | None) -> None:
         """Show one unit's answer; ``None`` clears the view."""
+        self._annotation = annotation
         self.table.setRowCount(0)
         if annotation is None:
             self.summary.setText(text_for("gui.coverage.none"))
@@ -106,12 +168,20 @@ class CoveragePanel(QWidget):
             summary += " " + text_for("gui.coverage.stale_note")
         self.summary.setText(summary)
         self.table.setRowCount(len(annotation.rows))
+        source = self._source_lines()
+        palette, code = theme.current(), theme.mono_font()
         for row, (line, count, status) in enumerate(annotation.rows):
             # The status is written as a word as well as the row's place, so no state is shown by colour alone.
             for column, value in enumerate((str(line), str(count), text_for(f"gui.coverage.status.{status}"))):
-                self.table.setItem(row, column, QTableWidgetItem(value))
+                item = QTableWidgetItem(value)
+                if column == 2 and status in _TONE:
+                    item.setForeground(QColor(getattr(palette, _TONE[status])))
+                self.table.setItem(row, column, item)
+            text = QTableWidgetItem(source[line - 1].expandtabs(4) if 0 < line <= len(source) else "")
+            text.setFont(code)
+            self.table.setItem(row, 3, text)
 
-    def _open_report(self) -> None:
+    def open_report(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
             self, text_for("gui.coverage.choose_report"), "", text_for("gui.coverage.report_filter")
         )

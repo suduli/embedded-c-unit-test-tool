@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QElapsedTimer, QProcess, Qt, QTimer
-from PySide6.QtGui import QColor, QTextCursor, QTextFormat
+from PySide6.QtCore import QElapsedTimer, QProcess, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -19,10 +19,10 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -46,11 +46,16 @@ from ectt.gui.commandlog import (
     exit_outcome,
     failed_outcome,
 )
+from ectt.gui.sourceview import SourceView
 
 __all__ = ["BuildPanel"]
 
 
 class BuildPanel(QWidget):
+    build_started = Signal()
+    #: A build ended: "done", "failed", "cancelled", "refused" or "crashed", and the seconds it took.
+    build_finished = Signal(str, float)
+
     def __init__(self) -> None:
         super().__init__()
         self.fields: dict[str, QLineEdit] = {}
@@ -64,7 +69,9 @@ class BuildPanel(QWidget):
         self._tick.setInterval(500)
         self._tick.timeout.connect(self._show_elapsed)
 
-        form = QFormLayout()
+        fields = QWidget()
+        form = QFormLayout(fields)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         for argument in default_catalogue().get("build-run").arguments:
             field = QLineEdit()
             field.setPlaceholderText(argument.help)
@@ -73,10 +80,11 @@ class BuildPanel(QWidget):
             self.fields[argument.name] = field
             form.addRow(argument.name + (" *" if argument.required else ""), field)
 
-        self.build_button = QPushButton(text_for("gui.build.run"))
+        self.build_button = theme.primary(QPushButton(text_for("gui.build.run")))
         self.build_button.clicked.connect(self.start)
         self.cancel_button = QPushButton(text_for("gui.build.cancel"))
         self.cancel_button.clicked.connect(self.cancel)
+        self.cancel_button.setMinimumHeight(theme.TARGET)
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
         self.busy.hide()
@@ -85,37 +93,65 @@ class BuildPanel(QWidget):
         row = QHBoxLayout()
         for widget in (self.build_button, self.cancel_button, self.busy):
             row.addWidget(widget)
+        row.addStretch(1)
 
         self.table = QTableWidget(0, 3)
+        self.table.setTabKeyNavigation(False)  # Tab goes on to the next control; the arrow keys move in the table
         self.table.setAccessibleName(text_for("gui.build.table"))
         self.table.setHorizontalHeaderLabels(
             [text_for("gui.build.severity"), text_for("gui.build.location"), text_for("gui.build.message")]
         )
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(0, 2 * theme.TARGET)
+        self.table.setColumnWidth(1, 4 * theme.TARGET)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)  # the end of a location is its line
+        self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.cellActivated.connect(lambda row, _column: self.open_diagnostic(row))
         self.table.cellClicked.connect(lambda row, _column: self.open_diagnostic(row))
         self.table.currentCellChanged.connect(lambda row, *_rest: self.open_diagnostic(row))  # keyboard
-        self.source = QPlainTextEdit()
-        self.source.setReadOnly(True)
+        self.source = SourceView()
         self.source.setAccessibleName(text_for("gui.build.source"))
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setAccessibleName(text_for("gui.build.output"))
 
-        split = QSplitter(Qt.Orientation.Vertical)
+        # The form scrolls and the Build button does not, so the button is in sight in a small window too.
+        scroll = QScrollArea()
+        scroll.setWidget(fields)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        request = QWidget()
+        request.setProperty("own_spacing", True)
+        left = QVBoxLayout(request)
+        left.setSpacing(theme.SPACE_2)
+        left.setContentsMargins(0, 0, 0, 0)
+        left.addWidget(scroll, 1)
+        left.addLayout(row)
+        left.addWidget(self.status)
+        found = QSplitter(Qt.Orientation.Vertical)
         for pane in (self.table, self.source, self.output):
-            split.addWidget(pane)
+            found.addWidget(pane)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(request)
+        split.addWidget(found)
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 3)
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addLayout(row)
-        layout.addWidget(self.status)
         layout.addWidget(split, 1)
         self.update_buttons()
 
     def values(self) -> dict[str, str | bool]:
         return {name: field.text() for name, field in self.fields.items()}
+
+    @property
+    def running(self) -> bool:
+        return self._process is not None
+
+    def can_start(self) -> bool:
+        return not self.running and not missing_fields(self.values())
 
     def update_buttons(self) -> None:
         running = self._process is not None
@@ -140,6 +176,7 @@ class BuildPanel(QWidget):
         self._process = process
         self.busy.show()
         self._clock.start()
+        self.build_started.emit()
         self._tick.start()
         self._show_elapsed()
         self.update_buttons()
@@ -186,6 +223,13 @@ class BuildPanel(QWidget):
         self.update_buttons()
         crashed = status == QProcess.ExitStatus.CrashExit and code != -1
         self.show_result(out, err, code, cancelled=self._cancel_requested, crashed=crashed)
+        if self._cancel_requested:
+            ending = "cancelled"
+        elif self.report is None:
+            ending = "crashed" if crashed else "refused"
+        else:
+            ending = {"build_failed": "failed", "pass": "done"}.get(self.report.outcome, "tests_failed")
+        self.build_finished.emit(ending, self._clock.elapsed() / 1000)
 
     def show_result(
         self, out: str, err: str, code: int, *, cancelled: bool = False, crashed: bool = False
@@ -221,26 +265,8 @@ class BuildPanel(QWidget):
             return False
         diagnostic = self.report.diagnostics[row]
         text, problem = source_excerpt(self._root, diagnostic)
-        self.source.setExtraSelections([])
         if problem:
-            self.source.setPlainText(text_for(f"gui.build.{problem}", file=diagnostic.file))
+            self.source.show_message(text_for(f"gui.build.{problem}", file=diagnostic.file))
             return False
-        self.source.setPlainText(text)
-        if diagnostic.line:
-            block = self.source.document().findBlockByNumber(diagnostic.line - 1)
-            if block.isValid():
-                cursor = QTextCursor(block)
-                if diagnostic.column:
-                    cursor.movePosition(
-                        QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.MoveAnchor,
-                        min(diagnostic.column - 1, max(block.length() - 1, 0)),
-                    )
-                self.source.setTextCursor(cursor)
-                self.source.centerCursor()
-                mark = QTextEdit.ExtraSelection()
-                mark.format.setBackground(QColor(theme.current().mark))
-                mark.format.setForeground(QColor(theme.current().mark_text))
-                mark.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
-                mark.cursor = QTextCursor(block)
-                self.source.setExtraSelections([mark])
+        self.source.show_source(text, diagnostic.file, diagnostic.line or 0, diagnostic.column or 0)
         return True

@@ -7,9 +7,11 @@ module only shows them (TOOL-UIX-110 to 140).
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QElapsedTimer,
     QItemSelection,
     QItemSelectionModel,
     QModelIndex,
@@ -17,7 +19,13 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QGuiApplication, QStandardItem, QStandardItemModel
+from PySide6.QtGui import (
+    QColor,
+    QGuiApplication,
+    QResizeEvent,
+    QStandardItem,
+    QStandardItemModel,
+)
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -28,7 +36,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSplitter,
+    QTabWidget,
     QTreeView,
     QVBoxLayout,
     QWidget,
@@ -44,9 +54,11 @@ from ectt.gui.commandlog import (
     exit_outcome,
     failed_outcome,
 )
+from ectt.gui.coverage import percent
 from ectt.gui.environments import ProjectSession
-from ectt.gui.results import RunProgress
+from ectt.gui.results import FinishedTest, RunOutcome, RunProgress
 from ectt.gui.resultspanel import show_source
+from ectt.gui.sourceview import SourceView
 from ectt.gui.treemodel import (
     Tree,
     can_build_anyway,
@@ -61,6 +73,10 @@ __all__ = ["TreePanel"]
 
 _ID = Qt.ItemDataRole.UserRole
 _NAME_MIN = 240
+_COLUMNS = ("name", *OUTCOMES, "coverage", "branches", "functions", "stale", "state")
+_STATE = len(_COLUMNS) - 1
+#: Narrower than this the tree shows each node's name and state only; the other columns need the room.
+_WIDE = 760
 
 
 def _coverage(node: Node, metric: str = "") -> str:
@@ -68,7 +84,25 @@ def _coverage(node: Node, metric: str = "") -> str:
     total = getattr(node, f"{metric}_total") if metric else node.total
     if not total:
         return text_for("gui.tree.no_data")
-    return f"{100 * covered / total:.1f}% ({covered}/{total})"
+    return f"{percent(covered, total)}% ({covered}/{total})"
+
+
+def _state(node: Node) -> tuple[str, str]:
+    """A node's state in a few characters, and the palette field that colours it."""
+    counts = node.counts
+    if node.kind == "case":
+        text = text_for(f"gui.outcome.{node.outcome or 'not_run'}")
+    elif total := sum(counts.values()):
+        text = text_for("gui.tree.badge.ratio", passed=counts["pass"], total=total)
+    else:
+        text = ""
+    worst = next((o for o in ("fail", "error", "timeout") if counts[o]), "" if counts["not_run"] else "pass")
+    if node.stale:
+        return f"{text} {text_for('gui.tree.stale')}".strip(), "stale"
+    return text, theme.OUTCOME_FIELD.get(worst, "muted")
+
+#: Height the tabs under the tree ask for; the tree asks for three times as much.
+_DEFAULT_LOWER = 3 * theme.TARGET
 
 
 class TreePanel(QWidget):
@@ -76,6 +110,16 @@ class TreePanel(QWidget):
     loaded = Signal(object)
     #: Emitted with the node whose cases are to be edited.
     edit_requested = Signal(object)
+    #: A run began, with how many tests are planned.
+    run_started = Signal(int)
+    #: The numbers moved: tests done, tests in all, and what is happening now.
+    progressed = Signal(int, int, str)
+    #: One test ended (a ``FinishedTest``).
+    test_finished = Signal(object)
+    #: The run is over and the tree is loaded again (a ``RunOutcome``).
+    run_finished = Signal(object)
+    #: Nothing could be run, or a command did not start, and why.
+    refused = Signal(str)
 
     def __init__(self, session: ProjectSession) -> None:
         super().__init__()
@@ -88,6 +132,9 @@ class TreePanel(QWidget):
         self._cancelled = False
         self.progress: RunProgress | None = None
         self._errors = ""
+        self._units: tuple[tuple[str, str], ...] = ()  # (environment, unit) of each planned unit
+        self._left_out: tuple[tuple[str, int], ...] = ()
+        self._clock = QElapsedTimer()
 
         def line(name: str) -> QLineEdit:
             field = QLineEdit()
@@ -112,6 +159,7 @@ class TreePanel(QWidget):
         self.view.setEditTriggers(QTreeView.EditTrigger.NoEditTriggers)
         self.view.setAccessibleName(text_for("gui.tree.label"))
         self.view.setAlternatingRowColors(True)
+        self.view.setIndentation(theme.SPACE_4)
         header = self.view.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -126,8 +174,8 @@ class TreePanel(QWidget):
         self.message = QLabel()
         self.message.setWordWrap(True)
         self.message.setTextFormat(Qt.TextFormat.PlainText)
-        self.details = QPlainTextEdit()
-        self.details.setReadOnly(True)
+        self.message.hide()  # until it says something: an empty line would push the tree down
+        self.details = SourceView()
         self.details.setAccessibleName(text_for("gui.tree.details"))
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
@@ -146,25 +194,45 @@ class TreePanel(QWidget):
         self.report_button = button("report")
         self.edit_button = button("edit")
 
+        theme.primary(self.run_button)
+        self.cancel_button.setMinimumHeight(theme.TARGET)
+
         filters = QHBoxLayout()
-        for widget in (self.match, self.status, self.below):
-            filters.addWidget(widget)
+        filters.addWidget(self.status, 1)
+        filters.addWidget(self.below, 1)
+        run_row = QHBoxLayout()
+        run_row.addWidget(self.run_button, 2)
+        run_row.addWidget(self.cancel_button, 1)
         actions = QHBoxLayout()
-        for action in (self.run_button, self.cancel_button, self.open_button, self.edit_button, self.report_button):
+        for action in (self.open_button, self.edit_button, self.report_button):
             actions.addWidget(action)
-        lower = QSplitter(Qt.Orientation.Horizontal)
-        lower.addWidget(self.details)
-        lower.addWidget(self.console)
+        inputs = QWidget()
+        fields = QVBoxLayout(inputs)
+        for field, name in ((self.analysis, "analysis"), (self.cflags, "cflags")):
+            label = QLabel(text_for(f"gui.tree.{name}"))
+            label.setWordWrap(True)
+            label.setBuddy(field)
+            fields.addWidget(label)
+            fields.addWidget(field)
+        fields.addStretch(1)
+        self.lower_tabs = lower = QTabWidget()
+        lower.addTab(self.details, text_for("gui.tree.details_tab"))
+        lower.addTab(self.console, text_for("gui.tree.output_tab"))
+        scroll = QScrollArea()
+        scroll.setWidget(inputs)
+        scroll.setWidgetResizable(True)
+        lower.addTab(scroll, text_for("gui.tree.advanced"))
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.view)
         split.addWidget(lower)
-        split.setStretchFactor(0, 5)
+        split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
-        lower.setMinimumHeight(96)
+        split.setSizes([3 * _DEFAULT_LOWER, _DEFAULT_LOWER])  # the size hints alone leave the tree no rows
+        self.details.show_message(text_for("gui.tree.details_none"))
 
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
-        top.addWidget(self.analysis, 1)
+        top.addWidget(self.match, 1)
         top.addWidget(self.load_button)
         layout.addLayout(top)
         layout.addLayout(filters)
@@ -176,7 +244,7 @@ class TreePanel(QWidget):
         self.status_line.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.bar)
         layout.addWidget(self.status_line)
-        layout.addWidget(self.cflags)
+        layout.addLayout(run_row)
         layout.addLayout(actions)
 
         self.load_button.clicked.connect(self.load)
@@ -197,16 +265,16 @@ class TreePanel(QWidget):
         """Read the open project's tree; the selection and what was open stay where they can."""
         if not self._session.root:
             self.tree = None
-            self.message.setText(text_for("gui.tree.no_project"))
+            self._tell(text_for("gui.tree.no_project"))
             self.show_tree()
             self.loaded.emit(None)
             return False
         tree, error = load_tree(self._session.root, self.analysis.text().strip())
         self.tree = tree
         if tree is None:
-            self.message.setText(error)
+            self._tell(error)
         else:
-            self.message.setText("\n".join(tree.problems[:5]))
+            self._tell("\n".join(tree.problems[:5]))
             self.message.setToolTip("\n".join(tree.problems))
         self.show_tree()
         self.loaded.emit(tree)
@@ -235,8 +303,8 @@ class TreePanel(QWidget):
         chosen = set(self.selected_ids())
         expanded = self._expanded()
         self.model.clear()
-        headers = ["name", *OUTCOMES, "coverage", "branches", "functions", "stale"]
-        self.model.setHorizontalHeaderLabels([text_for(f"gui.tree.column.{h}") for h in headers])
+        self.model.setHorizontalHeaderLabels([text_for(f"gui.tree.column.{h}") for h in _COLUMNS])
+        self._show_columns()
         if self.tree is None:
             self._selected()
             return
@@ -257,8 +325,11 @@ class TreePanel(QWidget):
                     cell.setForeground(QColor(colour))
             stale = QStandardItem(text_for("gui.tree.stale") if node.stale else "")
             stale.setForeground(QColor(theme.current().stale))
+            words, tone = _state(node)
+            state = QStandardItem(words)
+            state.setForeground(QColor(getattr(theme.current(), tone)))
             cells += [QStandardItem(_coverage(node)), QStandardItem(_coverage(node, "branch")),
-                      QStandardItem(_coverage(node, "function")), stale]
+                      QStandardItem(_coverage(node, "function")), stale, state]
             parent.appendRow([name, *cells])
             items[node.id] = name
             for child in node.children:
@@ -295,7 +366,30 @@ class TreePanel(QWidget):
     def _fit_name(self) -> None:
         # Only the rows showing are measured, so this is cheap; it runs again when a node opens or closes.
         self.view.resizeColumnToContents(0)
-        self.view.setColumnWidth(0, max(self.view.columnWidth(0) + theme.SPACE_4, _NAME_MIN))
+        width = max(self.view.columnWidth(0) + theme.SPACE_4, _NAME_MIN)
+        if self._narrow:  # the state column then ends at the right edge
+            self.view.resizeColumnToContents(_STATE)
+            width = max(width, self.view.viewport().width() - self.view.columnWidth(_STATE))
+        self.view.setColumnWidth(0, width)
+
+    @property
+    def _narrow(self) -> bool:
+        return self.width() < _WIDE
+
+    def _show_columns(self) -> None:
+        # Hidden in the view only: the model always holds every column. Emptying the model forgets this, so it is set again.
+        for column in range(1, _STATE):
+            self.view.setColumnHidden(column, self._narrow)
+
+    def _tell(self, text: str) -> None:
+        self.message.setText(text)
+        self.message.setVisible(bool(text))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if self.model.columnCount():
+            self._show_columns()
+            self._fit_name()
 
     def _expanded(self) -> set[str]:
         found: set[str] = set()
@@ -337,7 +431,7 @@ class TreePanel(QWidget):
         self.load_button.setEnabled(not running)
         self.cancel_button.setEnabled(running)
         if node is not None:
-            self.details.setPlainText("\n".join([node.id, *node.notes]))
+            self.details.show_message("\n".join([node.id, *node.notes]))
 
     # -- actions -------------------------------------------------------------
 
@@ -346,6 +440,7 @@ class TreePanel(QWidget):
         node = self.selected()
         if node is None or self.tree is None or not node.file:
             return False
+        self.lower_tabs.setCurrentWidget(self.details)
         if node.source_file:
             return not show_source(self.details, self.tree.root, node.source_file, node.source_line)
         return not show_source(self.details, self.tree.root, node.file, node.line)
@@ -370,34 +465,69 @@ class TreePanel(QWidget):
                 Path(path).write_text(text, encoding="utf-8", newline="\n")
             except OSError as exc:
                 error = str(exc)
-        self.message.setText(error or text_for("gui.tree.saved", path=path))
+        self._tell(error or text_for("gui.tree.saved", path=path))
         return not error
 
+    @property
+    def running(self) -> bool:
+        return self._process is not None
+
+    @property
+    def cancelling(self) -> bool:
+        return self.running and self._cancelled
+
     def run(self) -> None:
+        self._run(self.selected_ids())
+
+    def run_all(self) -> None:
+        if self.tree is not None:
+            self._run([self.tree.node.id])
+
+    def _run(self, ids: list[str]) -> None:
         if self.tree is None or self._process is not None:
             return
-        runs, why = plan_runs(self.tree, self.selected_ids())
+        runs, why = plan_runs(self.tree, ids)
         self.console.clear()
         plan: list[list[list[str]]] = []
+        refusals = [why] if why else []
         planned: list[int] = []
+        units: list[tuple[str, str]] = []
         for unit_run in runs:
             commands, refusal = unit_run.commands(self.tree, self.cflags.text())
             if refusal:
                 self.console.appendPlainText(refusal)
+                refusals.append(refusal)
             else:
                 plan.append(commands)
                 planned.append(unit_run.expected)
-        self.message.setText(why)
-        if not plan:
-            return
-        self.start(plan, planned)
+                units.append((unit_run.environment, unit_run.unit))
+        self._tell(why)
+        if plan:
+            everywhere = replace(self.tree, runnable=frozenset(n.environment for n in self.tree.node.walk()))
+            asked, _why = plan_runs(everywhere, ids)
+            left_out = tuple((u.unit, u.expected) for u in asked if (u.environment, u.unit) not in units)
+            self.start(plan, planned, tuple(units), left_out)
+        if refusals:  # after the start, which clears the messages of the run before
+            self.refused.emit("\n".join(refusals))
 
-    def start(self, plan: list[list[list[str]]], planned: list[int]) -> None:
-        """Run each unit's commands in turn, showing progress."""
+    def start(
+        self,
+        plan: list[list[list[str]]],
+        planned: list[int],
+        units: tuple[tuple[str, str], ...] = (),
+        left_out: tuple[tuple[str, int], ...] = (),
+    ) -> None:
+        """Run each unit's commands in turn, showing progress.
+
+        ``left_out`` are chosen units that were refused, with their number of tests: a run without them is no success.
+        """
+        self._left_out = left_out
         self._plan, self._queue, self._cancelled = plan, [], False
         self.progress = RunProgress(planned)
-        self._units = len(plan)
+        self._units = units or (("", ""),) * len(plan)
         self.bar.setVisible(True)
+        self._clock.start()
+        self.run_started.emit(sum(planned))
         self._next()
 
     def _show_progress(self) -> None:
@@ -411,22 +541,23 @@ class TreePanel(QWidget):
             text_for(
                 "gui.tree.progress",
                 unit=progress.unit + 1,
-                units=self._units,
+                units=len(self._units),
                 done=progress.done,
                 total=progress.total,
                 now=now,
             )
         )
+        self.progressed.emit(progress.done, progress.total, now)
 
     def _next(self) -> None:
         if not self._queue:
-            if self.progress is not None and len(self._plan) < self._units:
+            if self.progress is not None and len(self._plan) < len(self._units):
                 self.progress.finish_unit()
             if not self._plan or self._cancelled:
                 self._finish_run()
                 return
             if self.progress is not None:
-                self.progress.start_unit(self._units - len(self._plan))
+                self.progress.start_unit(len(self._units) - len(self._plan))
             self._queue = self._plan.pop(0)
         argv = self._queue.pop(0)
         self.console.appendPlainText("$ " + show_command(argv))
@@ -454,6 +585,8 @@ class TreePanel(QWidget):
         for line in (raw.rstrip("\r") for raw in lines):
             if self.progress is not None and self.progress.feed(line):
                 self._show_progress()
+                if self.progress.finished is not None:
+                    self.test_finished.emit(FinishedTest(*self._units[self.progress.unit], *self.progress.finished))
             elif line:
                 self.console.appendPlainText(line)
 
@@ -472,9 +605,11 @@ class TreePanel(QWidget):
     def _step_failed(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart and self._process is not None:
             self._record(failed_outcome())
-            self.console.appendPlainText(self._process.errorString())
+            problem = self._process.errorString()
+            self.console.appendPlainText(problem)
             self._process = None
             self._queue, self._plan = [], []
+            self.refused.emit(problem)
             self._finish_run()
 
     def _step_finished(self, code: int, status: QProcess.ExitStatus) -> None:
@@ -493,15 +628,23 @@ class TreePanel(QWidget):
         done = text_for("gui.tree.cancelled" if self._cancelled else "gui.tree.finished")
         self.bar.setVisible(False)
         self.status_line.setText(done)
-        self.progress = None
+        progress, self.progress = self.progress, None
+        seconds = self._clock.elapsed() / 1000
         self.load()
         self.console.appendPlainText(done)
         self._selected()
+        if progress is not None:
+            unrun = [self._units[i][1] for i in progress.unrun] + [unit for unit, _tests in self._left_out]
+            total = progress.total + sum(tests for _unit, tests in self._left_out)
+            self.run_finished.emit(RunOutcome(
+                progress.counts, total, seconds, self._cancelled, () if self._cancelled else tuple(unrun)
+            ))
 
     def cancel(self) -> None:
         if self._process is not None:
             self._cancelled = True
             self._queue, self._plan = [], []
+            self.cancel_button.setEnabled(False)
             self._record(cancelled_outcome())
             kill_process_tree(self._process.processId())
             self._process.kill()
