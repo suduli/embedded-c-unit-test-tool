@@ -12,6 +12,7 @@ Satisfies: TOOL-PAR-130.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -80,8 +81,9 @@ def _analyze_one(
     root: Path,
     language_standard: str | None,
     system_include_dirs: Sequence[str],
-) -> tuple[AnalysisUnit, list[str], list[str]]:
-    """One unit with what it depends on; a per-unit failure becomes a failed unit."""
+) -> tuple[AnalysisUnit, list[str], list[str], int]:
+    """One unit, what it depends on and when its parse began; a per-unit failure is a failed unit."""
+    started = time.time_ns()
     try:
         parsed = parse(
             source,
@@ -92,10 +94,10 @@ def _analyze_one(
         )
         unit = unit_from_parsed(parsed)
         if unit.status != "parsed":
-            return unit, [], []
-        return (unit, *_dependencies(parsed, root, args))
+            return unit, [], [], started
+        return (unit, *_dependencies(parsed, root, args), started)
     except PER_UNIT_FAILURES as exc:
-        return failed_unit_from_error(source, exc), [], []
+        return failed_unit_from_error(source, exc), [], [], started
 
 
 def analyze_database(
@@ -127,8 +129,10 @@ def analyze_database(
         key = (args, entry.language_standard, list(system_include_dirs))
         unit = cache.load(source, key) if cache is not None else None
         if unit is None:
-            unit, files, directories = _analyze_one(source, args, root, entry.language_standard, system_include_dirs)
+            unit, files, directories, started = _analyze_one(
+                source, args, root, entry.language_standard, system_include_dirs
+            )
             if cache is not None:
-                cache.store(source, key, unit, files, directories)
+                cache.store(source, key, unit, files, directories, started)
         units.append(unit)
     return AnalysisRun(units=tuple(units), skipped=tuple(skipped))
