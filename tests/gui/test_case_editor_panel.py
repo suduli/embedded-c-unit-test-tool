@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -11,10 +14,11 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
 
+from ectt.gui.engine import call
 from ectt.gui.window import MainWindow
 from ectt.tcm.datacases import TestCasesFile, load_test_cases_file, save_test_cases_file
 from tests.rep.test_tree import _case, _project
@@ -168,3 +172,58 @@ def test_only_functions_and_generated_cases_can_be_edited(app: QApplication, tmp
     window = opened(tmp_path)
     window.tree.view.setCurrentIndex(node_named(window, "src/calc.c"))
     assert not window.tree.edit_button.isEnabled()
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
+def test_a_case_made_in_the_editor_builds_and_runs(app: QApplication, tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150 - what the tab saves, the harness generator accepts and the run judges."""
+    from ectt.prj.environments import Environment, create_environment
+    from ectt.prj.project import Project
+
+    root = tmp_path / "project"  # the analysis output must be outside it
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "calc.c").write_text("int add(int a, int b) { return a + b; }\n", encoding="utf-8")
+    (root / "src" / "calc.h").write_text("int add(int a, int b);\n", encoding="utf-8")
+    project = Project.create(root, name="Demo")
+    create_environment(project, Environment("host", "gcc", "host", "unity", sources=("src/calc.c",)))
+    compdb = [{"directory": str(root), "file": "src/calc.c", "arguments": ["gcc", "-c", "src/calc.c"]}]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+    analysed = call(
+        ["analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
+         "--output", str(tmp_path / "ana"), "--system-headers-from", "gcc"]
+    )
+    assert analysed.ok, analysed.error
+    analysis = next((tmp_path / "ana").rglob("analysis*.json"))
+
+    window = MainWindow()
+    assert window.project.open_project(str(root))
+    window.tree.analysis.setText(str(analysis))
+    assert window.tree.load()
+    window.tree.view.expandAll()
+    window.tree.view.setCurrentIndex(node_named(window, "add"))
+    window.tree.edit_button.click()
+    window.editor.add_button.click()
+    for title, value in (("a (int)", "2"), ("b (int)", "3"), ("returns (int)", "5")):
+        cell(window, "add.1", title).setText(value)
+    assert window.editor.save(), window.editor.message.text()
+
+    def run_tree() -> tuple[int, int]:
+        window.tree.view.setCurrentIndex(node_named(window, "add"))
+        window.tree.view.selectionModel().select(
+            node_named(window, "add"),
+            QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows,
+        )
+        window.tree.run()
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline and window.tree.progress is not None:
+            app.processEvents()
+            time.sleep(0.02)
+        node = window.tree.selected()
+        assert node is not None, window.tree.console.toPlainText()
+        assert node.counts["pass"] + node.counts["fail"] == 1, window.tree.console.toPlainText()
+        return node.counts["pass"], node.counts["fail"]
+
+    assert run_tree() == (1, 0)
+    cell(window, "add.1", "returns (int)").setText("6")
+    assert window.editor.save()
+    assert run_tree() == (0, 1)
