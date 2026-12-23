@@ -18,6 +18,7 @@ Satisfies: TOOL-PRJ-010, TOOL-PRJ-020, TOOL-PRJ-050, TOOL-SEC-070, DSN-PRJ-010, 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -44,6 +45,20 @@ __all__ = [
     "RestrictedYamlAdapter",
     "detect_yaml_comments",
 ]
+
+#: libyaml when PyYAML was built with it: about ten times faster than the pure parser.
+_FAST_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+#: libyaml reads these differently from the pure parser, to the point of other keys and values.
+_PURE_ONLY = re.compile("[\t\x85\u2028\u2029\ufeff]|[|>][-+0-9]*#")
+
+
+def _parse_events(text: str) -> list[yaml.Event]:
+    if not _PURE_ONLY.search(text):
+        try:
+            return list(yaml.parse(text, Loader=_FAST_LOADER))
+        except (yaml.YAMLError, UnicodeError):
+            pass  # again with the pure parser: its messages and line numbers are the ones reported
+    return list(yaml.parse(text))
 
 
 @runtime_checkable
@@ -135,7 +150,7 @@ class RestrictedYamlAdapter:
         normalized_text = text.replace("\r\n", "\n").replace("\r", "\n")
 
         try:
-            events = list(yaml.parse(normalized_text))
+            events = _parse_events(normalized_text)
         except yaml.error.MarkedYAMLError as exc:
             line = exc.problem_mark.line + 1 if exc.problem_mark else None
             col = exc.problem_mark.column + 1 if exc.problem_mark else None
