@@ -53,3 +53,8 @@ territory):
   (the analysis model is not consulted at import time).
 - Compound or iterative structures (slots and per-slot histories): TOOL-MIG-110 requires
   these to be reported as deferred; that detection is WP-MIG-05.
+
+**Status 2026-12-24 (#165):** adapters for commercial tools' own formats are **deferred, no public
+format**: no public format description has been identified in the repository. No exhaustive search
+of vendor sites was made, and none of those formats is guessed at.
+
