@@ -636,3 +636,23 @@ def test_incompatible_instrumentation_is_reported_without_inventing_coverage(tmp
     assert any("branch count" in problem for problem in problems)
     assert tree.covered == 1  # a line that ran is never lost; only the branch figures are dropped
     assert tree.to_dict()["coverage_metrics"]["branches"] is None
+
+
+def test_failures_naming_the_same_file_search_for_it_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Issue #477: a search per failure reads the disk thousands of times.
+    cases = [_case(f"c.{i}", "add") for i in range(3)]
+    project = _project(tmp_path, cases)
+    _write_run(project, unit_key(UNIT), [_record(case, "fail") for case in cases])
+    searched: list[str] = []
+    find = tree_module._find_reported
+
+    def counting(sources: Any, reported: str, run: Any) -> str:
+        searched.append(reported)
+        return find(sources, reported, run)
+
+    monkeypatch.setattr(tree_module, "_find_reported", counting)
+
+    root, _problems = build_tree(project)
+
+    assert searched == ["calc.c"]
+    assert [(f["file"], f["line"]) for node in root.walk() for f in node.failures] == [(UNIT, 3)] * 3

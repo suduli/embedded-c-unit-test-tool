@@ -228,6 +228,8 @@ class _Sources:
         self._cases: dict[str, dict[str, int]] = {}
         self._beside: dict[str, list[str]] = {}
         self._tests: dict[str, dict[str, int]] = {}
+        #: Where a reported name was found, by (name, harness, sources): thousands of failures share few.
+        self.located: dict[tuple[str, str, tuple[str, ...]], str] = {}
 
     def definition_line(self, harness: str, test: str) -> int:
         """The line of a hand-written test in ``harness``, which is read once."""
@@ -580,21 +582,32 @@ def _definition_lines(path: Path) -> dict[str, int]:
 def _locate(sources: _Sources, reported: str, line: int, run: _Run, case_id: str, cases_file: str) -> tuple[str, int]:
     """The file and line to open for a failure, or ``("", 0)``.
 
-    A generated check names no source: the case that states the expectation is opened. Otherwise
-    the reported name is matched against what the run was built from (exactly, then by its end),
-    then against the files beside the harness and under the project root.
+    A generated check names no source: the case that states the expectation is opened.
     """
-    root = sources.root
     if reported == _GENERATED:
         return (cases_file, sources.case_line(cases_file, case_id)) if cases_file else ("", 0)
+    key = (reported, run.harness, tuple(run.sources))
+    if key not in sources.located:
+        sources.located[key] = _find_reported(sources, reported, run)
+    found = sources.located[key]
+    return (found, line) if found else ("", 0)
+
+
+def _find_reported(sources: _Sources, reported: str, run: _Run) -> str:
+    """The file ``reported`` names, or ``""``.
+
+    It is matched against what the run was built from (exactly, then by its end), then against
+    the files beside the harness and under the project root.
+    """
+    root = sources.root
     wanted = _as_reported(reported).removeprefix("./")
     built = [run.harness, *run.sources]
     for candidate in built:
         if wanted in (_as_reported(candidate), _as_reported(str(root / candidate))):
-            return candidate, line
+            return candidate
     for candidate in built:
         if _as_reported(str(root / candidate)).endswith("/" + wanted):
-            return candidate, line
+            return candidate
     beside = sources.beside(run.harness)
     for base in (Path(run.harness).parent, Path()):
         relative = base / reported
@@ -603,15 +616,15 @@ def _locate(sources: _Sources, reported: str, line: int, run: _Run, case_id: str
             inside = path.resolve().is_relative_to(root) or relative.is_absolute()
             if inside and path.is_file():
                 real = path.resolve()
-                return (real.relative_to(root) if real.is_relative_to(root) else real).as_posix(), line
+                return (real.relative_to(root) if real.is_relative_to(root) else real).as_posix()
         except (OSError, ValueError):
             continue
     # A name with blanks in it only matches after the same mangling.
     for candidate in beside:
         full = _as_reported(str(root / candidate))
         if wanted in (full, _as_reported(Path(candidate).name)) or full.endswith("/" + wanted):
-            return candidate, line
-    return "", 0
+            return candidate
+    return ""
 
 
 def _case_node(
