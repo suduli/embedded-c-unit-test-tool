@@ -1,0 +1,23 @@
+# UNTESTED: never run with the real compiler (issue #45).
+# From Arm's armclang guides on developer.arm.com (search summaries, 2026-12-24):
+# -c, -o, -g, -O0, -O2, -Oz. Add --target and -mcpu for your part.
+schema_version: 1
+name: keil-armclang
+family: armclang
+invocation:
+  executable: armclang
+  compile_only_flag: "-c"
+  output_flag: "-o"
+flags:
+  debug: ["-g"]
+  optimization:
+    none: ["-O0"]
+    size: ["-Oz"]
+    speed: ["-O2"]
+output:
+  object_suffix: ".o"
+  executable_suffix: ".axf"
+# No coverage options are confirmed for this compiler, so none is offered.
+coverage:
+  kinds: []
+  flags: {}

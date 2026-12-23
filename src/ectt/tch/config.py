@@ -249,9 +249,10 @@ def validate_compiler_config_document(
 
     coverage_doc = _expect_mapping(doc.get("coverage"), "coverage", path)
     kinds_raw = coverage_doc.get("kinds")
-    if not isinstance(kinds_raw, list) or not kinds_raw:
+    # Empty is allowed: the compiler then offers no coverage, and a request for one is refused.
+    if not isinstance(kinds_raw, list):
         raise InvalidCompilerConfigError(
-            "compiler config field 'coverage.kinds' must be a non-empty list",
+            "compiler config field 'coverage.kinds' must be a list",
             path=path,
         )
     kinds: set[str] = set()
