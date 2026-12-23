@@ -86,3 +86,17 @@ def test_signed_overflow_fails_the_real_run(project: Path, tmp_path_factory: pyt
     assert code == EXIT_TEST_FAILURE, err + out
     (result,) = json.loads(out)["result_set"]["results"]
     assert result["failures"][0]["assertion"] == "sanitizer:undefined"
+    assert result["failures"][0]["location"]["file"].endswith("my project/src/calc.c")
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("/tmp/my project/src/calc.c:3:5: runtime error: signed integer overflow", "/tmp/my project/src/calc.c"),
+        ("C:/my project/calc.c:3:5: runtime error: signed integer overflow", "C:/my project/calc.c"),
+        ("SUMMARY: AddressSanitizer: heap-buffer-overflow /tmp/my project/calc.c:3 in f", "/tmp/my project/calc.c"),
+    ],
+)
+def test_a_path_with_a_space_is_kept_whole(line: str, expected: str) -> None:
+    (failure,) = build_run._sanitizer_failures(line, "u.c")
+    assert (failure.location.file, failure.location.line) == (expected, 3)

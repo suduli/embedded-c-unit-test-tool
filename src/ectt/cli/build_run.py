@@ -98,6 +98,13 @@ def _string_list(text: str | None, option: str) -> tuple[str, ...]:
     return tuple(data)
 
 
+# Where a report line names its source. The path may hold spaces, so each form is anchored.
+_SANITIZER_LOCATIONS = (
+    re.compile(r"^(.+?):(\d+):\d+: runtime error:"),
+    re.compile(r"^SUMMARY: \w+Sanitizer: \S+ (.+?\.[ch]):(\d+)"),
+)
+
+
 def _sanitizers(text: str | None) -> SanitizerSettings:
     modes = frozenset(part.strip() for part in (text or "").split(",") if part.strip())
     try:
@@ -110,7 +117,7 @@ def _sanitizer_failures(stderr: str, unit: str) -> list[AssertionFailure]:
     """One failure per sanitizer that reported; the unit's line 1 when the report names no line."""
     best: dict[str, tuple[str, SourceLocation | None]] = {}
     for finding in classify_run_output(stderr):
-        at = re.search(r"([^\s:]+\.[ch]):(\d+)", finding.summary)
+        at = next(filter(None, (form.search(finding.summary) for form in _SANITIZER_LOCATIONS)), None)
         location = SourceLocation(file=at[1], line=int(at[2])) if at and int(at[2]) else None
         if finding.sanitizer not in best or (location and best[finding.sanitizer][1] is None):
             best[finding.sanitizer] = (finding.summary, location)
