@@ -32,3 +32,4 @@ def test_source_text_spread_over_lines_stays_on_one_line() -> None:
     skipped = UnmeasuredDecision("f", 7, "a &&\n\tb", 2, "no_condition_record", "none")
     text = render_text(_model(), mcdc=_measured(decisions=(), unmeasured=(skipped,)))
     assert "  decision f:7 not recorded: no_condition_record: a && b" in text.splitlines()
+    assert "    none" in text.splitlines()

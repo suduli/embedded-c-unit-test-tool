@@ -118,6 +118,7 @@ def mcdc_detail(result: McdcResult) -> list[str]:
         function = _one_line(skipped.function, "function name")
         expression = _one_line(skipped.expression or "unknown expression", "decision expression")
         lines.append(f"  decision {function}:{skipped.line} not recorded: {skipped.reason}: {expression}")
+        lines.append(f"    {_one_line(skipped.detail, 'unmeasured decision reason')}")
     return lines
 
 
