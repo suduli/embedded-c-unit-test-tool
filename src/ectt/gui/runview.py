@@ -303,6 +303,9 @@ class ElidedLabel(QLabel):
     def sizeHint(self) -> QSize:
         return QSize(0, self.fontMetrics().height())
 
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         heading = self.property("kind") == "heading"
@@ -557,8 +560,8 @@ class RunView(QWidget):
         self._seconds(outcome.seconds)
         self._phase("cancelled" if outcome.cancelled else "finished")
         self._show(counts, outcome.total - outcome.not_run, outcome.total)
-        if outcome.unrun and outcome.total:
-            # Tests that could not even be built did not pass, so what did run must not read as 100 percent.
+        if outcome.not_run and not outcome.cancelled:
+            # Planned tests that never ran did not pass, so what did run must not read as 100 percent.
             self.ring.set_rate(100 * counts["pass"] / outcome.total)
 
     # -- showing ------------------------------------------------------------------------------------------------------

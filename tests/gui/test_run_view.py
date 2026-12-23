@@ -191,3 +191,10 @@ def test_the_run_button_asks_to_run_or_to_cancel(app: QApplication) -> None:
     view.set_can_run(False)
     view.run_button.click()
     assert asked == ["run", "cancel"]
+
+
+def test_a_unit_that_stops_part_way_does_not_read_as_everything_passed(app: QApplication) -> None:
+    view = RunView()
+    view.begin(2)
+    view.finish(RunOutcome(_counts(passed=1), 2, 1.0))
+    assert view.ring.number == "50%" and view.tiles["not_run"].text() == "1"

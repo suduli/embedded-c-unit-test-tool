@@ -12,6 +12,7 @@ responsive and the console shows exactly what a terminal would (TOOL-UIX-010).
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from pathlib import PurePath
 
 from PySide6.QtCore import QEvent, QProcess, Qt
@@ -96,6 +97,13 @@ _KEYS = {
     "open": "Ctrl+O",
     "shortcuts": "F1",
 }
+
+
+def _first_few(items: Sequence[str]) -> list[str]:
+    """A message must fit in the window, however many units it speaks of; the run output names them all."""
+    shown = 3
+    more = len(items) - shown
+    return [*items[:shown], text_for("gui.toast.more", count=more)] if more > 0 else list(items)
 
 
 class MainWindow(QMainWindow):
@@ -324,7 +332,10 @@ class MainWindow(QMainWindow):
         self.tree.test_finished.connect(self.run_view.add_result)
         self.tree.run_finished.connect(self._run_finished)
         self.tree.refused.connect(
-            lambda why: self.toasts.show(text_for("gui.toast.refused"), why, "fail", lasting=True)
+            lambda why: self.toasts.show(
+                text_for("gui.toast.refused"), "\n".join(_first_few(why.splitlines())), "fail",
+                [(text_for("gui.toast.show_output"), self.show_run_output)], lasting=True,
+            )
         )
         self.tree.cancel_button.clicked.connect(self._cancelling)
         self.build.build_started.connect(self._build_started)
@@ -418,6 +429,9 @@ class MainWindow(QMainWindow):
         if moved:
             self._finished_build = ""
             self.run_view.show_tree(None)
+            self.toasts.clear()  # they, and the state, speak of the project before
+            if not self.tree.running and not self.build.running:
+                self.chip.set_state("idle")
         if moved or entries != self._shown_environments:
             self._shown_root, self._shown_environments = session.root, entries
             if not self.tree.running:  # the run loads the tree again when it ends
@@ -462,6 +476,7 @@ class MainWindow(QMainWindow):
         )
 
     def _remember(self, text: str) -> None:
+        text = " ".join(text.splitlines())
         self.said.setText(text)
         history = [text, *self.said.toolTip().split("\n")][:20]
         self.said.setToolTip("\n".join(line for line in history if line))
@@ -539,7 +554,7 @@ class MainWindow(QMainWindow):
             else:
                 self.chip.set_state("unrun", count=len(outcome.unrun))
             if outcome.unrun:
-                told += " " + text_for("gui.toast.run.unrun_units", units=", ".join(outcome.unrun))
+                told += " " + text_for("gui.toast.run.unrun_units", units=", ".join(_first_few(outcome.unrun)))
             self.toasts.show(
                 text_for("gui.toast.run.unrun" if outcome.unrun else "gui.toast.run.failed"), told, "fail",
                 [*([failures] if failed else []), *([output] if outcome.unrun or not failed else [])], lasting=True,
@@ -567,11 +582,20 @@ class MainWindow(QMainWindow):
                 "done": "build_done", "cancelled": "cancelled", "tests_failed": "build_tests_failed",
             }.get(ending, "build_failed")
             self.chip.set_state(state)
-        if self._build_of[0] == self.project.session.root:
+        root, name = self._build_of
+        here = root == self.project.session.root
+        if here:
             self._finished_build = {"cancelled": ""}.get(ending, ending if ending in ("done", "tests_failed") else "failed")
         self._refresh()
         shown = [(text_for("gui.toast.show_build"), lambda: self._show(self.build))]
-        if ending == "done":
+        if not here:  # nothing on screen may take this for a build of the open project
+            if not self.tree.running:
+                self.chip.set_state("idle")
+            told = text_for(f"gui.toast.build.{'refused' if ending == 'crashed' else ending}")
+            text = text_for("gui.toast.build.elsewhere_text", ending=told, seconds=f"{seconds:.1f}")
+            tone = {"done": "pass", "cancelled": "timeout"}.get(ending, "fail")
+            self.toasts.show(text_for("gui.toast.build.elsewhere", project=name), text, tone, shown, lasting=tone == "fail")
+        elif ending == "done":
             text = text_for("gui.toast.build.done_text", seconds=f"{seconds:.1f}")
             self.toasts.show(text_for("gui.toast.build.done"), text, "pass", shown)
         elif ending == "cancelled":

@@ -10,8 +10,9 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QStandardItem
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTreeView
 
 from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.gui import motion, settings, theme
@@ -383,22 +384,38 @@ def test_each_step_of_the_start_page_opens_its_panel(window: MainWindow) -> None
         assert window.tabs.currentWidget() is panel
 
 
-def test_the_state_column_stays_in_view_when_nodes_open_and_the_panel_changes(window: MainWindow) -> None:
+def _tall_tree(window: MainWindow) -> tuple[QTreeView, QStandardItem]:
+    """A closed node with more rows than fit: opening it brings up the scroll bar, which narrows the tree."""
+    window.tree._rebuilding = True
+    node = QStandardItem("many")
+    node.appendRows([QStandardItem(f"row {n}") for n in range(300)])
+    window.tree.model.appendRow(node)
+    window.tree._rebuilding = False
+    QApplication.processEvents()
+    return window.tree.view, node
+
+
+def _state_in_view(view: QTreeView) -> bool:
+    return view.columnWidth(0) + view.columnWidth(view.model().columnCount() - 1) <= view.viewport().width()
+
+
+def test_the_state_column_is_in_view_once_the_window_is_shown(window: MainWindow) -> None:
     """The name column kept the width it was given before the window was laid out, and pushed the state out of sight."""
-    view = window.tree.view
+    window.tree.view.expandAll()
+    QApplication.processEvents()
+    assert _state_in_view(window.tree.view)
 
-    def state_ends_in_view() -> bool:
-        QApplication.processEvents()
-        return view.columnWidth(0) + view.columnWidth(view.model().columnCount() - 1) <= view.viewport().width()
 
-    view.expandAll()
-    assert state_ends_in_view()
-    for width in (700, 400):
-        window.resizeDocks([window.docks["tree"]], [width], Qt.Orientation.Horizontal)
-        assert state_ends_in_view(), width
-        view.collapseAll()
-        view.expandAll()
-        assert state_ends_in_view(), width
+@pytest.mark.parametrize("dragged", [False, True])
+def test_a_scroll_bar_moves_the_state_column_but_not_a_dragged_width(window: MainWindow, dragged: bool) -> None:
+    view, node = _tall_tree(window)
+    before = view.viewport().width()
+    if dragged:
+        view.setColumnWidth(0, 700)
+    view.expand(node.index())
+    QApplication.processEvents()
+    assert view.viewport().width() < before  # the scroll bar is there
+    assert view.columnWidth(0) == 700 if dragged else _state_in_view(view)
 
 
 def test_a_long_project_path_does_not_widen_the_window(app: QApplication, tmp_path: Path) -> None:
@@ -412,3 +429,79 @@ def test_a_long_project_path_does_not_widen_the_window(app: QApplication, tmp_pa
         made.close()
     assert widths[0] == widths[1]
     assert str(short) in tips[0] and str(long) in tips[1]  # the whole path is still there to read
+
+
+def test_many_refused_units_fit_in_the_window_and_leave_the_status_bar_alone(window: MainWindow) -> None:
+    window.resize(1280, 800)
+    QApplication.processEvents()
+    height = window.statusBar().height()
+    names = [f"src/unit_{n}.c" for n in range(60)]
+    window.tree.run_started.emit(61)
+    window.tree.refused.emit("\n".join(f"{name}: no harness, so it cannot be built" for name in names))
+    window.tree.run_finished.emit(RunOutcome({**NONE, "pass": 1}, 61, 1.0, unrun=tuple(names)))
+    QApplication.processEvents()
+    assert window.statusBar().height() == height
+    assert len(window.toasts.toasts) == 2
+    for toast in window.toasts.toasts:
+        assert toast.y() >= 0 and "and 57 more" in toast.text.text() and names[0] in toast.text.text()
+
+
+@pytest.mark.parametrize("tests", [0, 3])
+def test_only_a_refused_unit_with_tests_counts_against_a_run(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, tests: int
+) -> None:
+    from ectt.gui import treepanel
+    from ectt.gui.treemodel import RunUnit
+
+    good, bad = RunUnit("host", "a.c", (), (), 2), RunUnit("host", "b.c", (), (), tests)
+    planned = [good, bad]
+    monkeypatch.setattr(treepanel, "plan_runs", lambda _tree, _ids: (planned, ""))
+    monkeypatch.setattr(
+        RunUnit, "commands", lambda self, *_: ([["x"]], "") if self.unit == "a.c" else ([], "b.c: no harness")
+    )
+    monkeypatch.setattr(window.tree, "_next", lambda: None)  # no command is started
+    ended: list[RunOutcome] = []
+    window.tree.run_finished.connect(ended.append)
+    window.tree.run_all()
+    assert len(window.toasts.toasts) == (1 if tests else 0)
+    assert "b.c: no harness" in window.tree.console.toPlainText()  # told in any case
+    window.tree.progress._reported = [2]
+    window.tree.progress.counts["pass"] = 2
+    window.tree._finish_run()
+    assert ended[0].clean is (tests == 0) and window.chip.state == ("failed" if tests else "finished")
+    # With nothing else to run, the reason is the answer.
+    planned.remove(good)
+    window.toasts.clear()
+    window.tree.run_all()
+    assert [toast.text.text() for toast in window.toasts.toasts] == ["b.c: no harness"]
+
+
+def test_the_run_output_also_names_an_environment_that_cannot_run(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ectt.gui import treepanel
+
+    monkeypatch.setattr(treepanel, "plan_runs", lambda _tree, _ids: ([], "arm cannot be run here"))
+    window.tree.run_all()
+    assert "arm cannot be run here" in window.tree.console.toPlainText()
+    assert "arm cannot be run here" in window.said.text()
+
+
+def test_another_project_does_not_inherit_the_state_and_messages(window: MainWindow, tmp_path: Path) -> None:
+    window.tree.run_started.emit(2)
+    window.tree.run_finished.emit(RunOutcome({**NONE, "pass": 1, "fail": 1}, 2, 1.0))
+    assert window.chip.state == "failed" and window.toasts.toasts
+    window.project.create_project(str(tmp_path / "other"), "other")
+    assert window.chip.state == "idle" and not window.toasts.toasts
+
+
+@pytest.mark.parametrize(("ending", "words"), [("done", "Build succeeded"), ("crashed", "did not run"), ("failed", "failed")])
+def test_a_build_of_another_project_is_told_by_name(
+    window: MainWindow, tmp_path: Path, ending: str, words: str
+) -> None:
+    before = window.project.session.name
+    window._build_started()
+    window.project.create_project(str(tmp_path / "other"), "other")
+    window._build_ended(ending, 0.9)
+    assert window.said.text().startswith(f"Build of {before} ended") and words in window.said.text()
+    assert window.chip.state == "idle"

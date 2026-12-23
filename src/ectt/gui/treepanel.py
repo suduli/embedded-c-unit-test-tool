@@ -406,7 +406,7 @@ class TreePanel(QWidget):
             and event.size().width() != event.oldSize().width()
             and self.model.columnCount()
         ):
-            self._fit_name()
+            self._grow_name()
         return super().eventFilter(watched, event)
 
     def _expanded(self) -> set[str]:
@@ -505,16 +505,17 @@ class TreePanel(QWidget):
         if self.tree is None or self._process is not None:
             return
         runs, why = plan_runs(self.tree, ids)
-        self.console.clear()
+        self.console.setPlainText(why)
         plan: list[list[list[str]]] = []
         refusals = [why] if why else []
+        untested: list[str] = []  # refusals of units without a test: they cost the run nothing
         planned: list[int] = []
         units: list[tuple[str, str]] = []
         for unit_run in runs:
             commands, refusal = unit_run.commands(self.tree, self.cflags.text())
             if refusal:
                 self.console.appendPlainText(refusal)
-                refusals.append(refusal)
+                (refusals if unit_run.expected else untested).append(refusal)
             else:
                 plan.append(commands)
                 planned.append(unit_run.expected)
@@ -523,8 +524,10 @@ class TreePanel(QWidget):
         if plan:
             everywhere = replace(self.tree, runnable=frozenset(n.environment for n in self.tree.node.walk()))
             asked, _why = plan_runs(everywhere, ids)
-            left_out = tuple((u.unit, u.expected) for u in asked if (u.environment, u.unit) not in units)
+            left_out = tuple((u.unit, u.expected) for u in asked if u.expected and (u.environment, u.unit) not in units)
             self.start(plan, planned, tuple(units), left_out)
+        else:
+            refusals += untested
         if refusals:  # after the start, which clears the messages of the run before
             self.refused.emit("\n".join(refusals))
 

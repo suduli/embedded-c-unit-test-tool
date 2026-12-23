@@ -31,6 +31,12 @@ checker confirmed all 22 findings, 20 of them distinct; all were corrected and m
 serious ones: a run that left out a refused unit, and a build whose tests failed, were both announced as a success;
 a run or a build of one project could be shown as the result of the next project opened.
 
+Two more reviewers and a checker then read those corrections and the repair of the first Windows CI failure. All eight
+findings were confirmed and corrected. The serious ones: many refused units made the status bar as tall as their number
+and pushed the message out of the window; the state and messages of one project stayed when another was opened; a unit
+without tests kept a run in which every test passed from being a success. These last corrections have tests, most of
+which were seen to fail on the code before, but no review of their own.
+
 ## Where it differs from the plan
 
 - `Alt+Home` opens the start page, not `Ctrl+Home`: tables and the tree use that key to go to their first row.
