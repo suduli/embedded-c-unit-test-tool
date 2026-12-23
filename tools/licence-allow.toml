@@ -1,0 +1,19 @@
+# Licence allow list for tools/licence_check.py (TOOL-LIC-060).
+# An entry rescues only an UNKNOWN licence, never a denied one (GPL, AGPL, EPL, SSPL, CC-BY-NC).
+# Every field is required. "version" is exact, or a prefix ending in ".*".
+#
+# [[allow]]
+# name = "some-package"
+# version = "1.2.*"
+# licence = "what the licence really is"
+# reason = "why it is acceptable"
+# reviewer = "who checked"
+# date = 2026-01-31
+
+[[allow]]
+name = "setuptools"
+version = "79.0.*"
+licence = "MIT"
+reason = "Comes with Python 3.11.14 and later. Its metadata names no licence; the LICENSE file of v79.0.1 is the MIT text."
+reviewer = "Claude (AI agent, issue #494); to be confirmed by the project owner"
+date = 2026-12-23
