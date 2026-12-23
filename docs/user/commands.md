@@ -532,7 +532,8 @@ ask where its headers are.
 
 Results are cached per file in `cache/` under the output directory, so a second run parses only the
 files whose source, included headers or compiler flags changed, or all of them after an upgrade of the
-tool or libclang. Delete the folder to parse everything again.
+tool or libclang. Delete the folder to parse everything again. A database with 8 or
+more entries is parsed in several processes (at most 8); the result is the same.
 
 | option | required | value |
 |---|---|---|

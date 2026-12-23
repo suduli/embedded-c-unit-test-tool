@@ -6,6 +6,7 @@ Satisfies: TOOL-PAR-100, TOOL-PAR-130.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 from typing import TextIO
 
@@ -31,6 +32,10 @@ __all__ = [
 ]
 
 _ANALYSIS_NAME = "analysis.json"
+#: Below this many entries, starting worker processes costs more than it saves.
+_PARALLEL_FROM = 8
+#: Each worker holds a libclang index, so memory and not only cores limits their number.
+_MAX_JOBS = 8
 
 
 def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
@@ -40,7 +45,8 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, []))
     includes = probe_system_include_dirs(args.system_headers_from) if args.system_headers_from else ()
     cache = AnalysisCache(output, root, [tool_version(), get_libclang_version(), SCHEMA_VERSION_CURRENT])
-    run = analyze_database(database, root, system_include_dirs=includes, cache=cache)
+    jobs = min(os.cpu_count() or 1, _MAX_JOBS) if len(database) >= _PARALLEL_FROM else 1
+    run = analyze_database(database, root, system_include_dirs=includes, cache=cache, jobs=jobs)
     model = assemble_analysis_model(run.units, clock=SystemClock(), source_root=root)
     written = write_analysis_model(output, _ANALYSIS_NAME, model)
     failed = [

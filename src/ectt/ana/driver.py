@@ -1,7 +1,7 @@
 """Multi-file analysis run over a compilation database (WP-ANA-07).
 
-Each C entry is parsed on its own; a per-unit failure becomes a failed unit and
-the run goes on. The compiler named in the database is never executed.
+Each C entry is parsed on its own, in worker processes when more than one job is
+asked for; a per-unit failure becomes a failed unit and the run goes on. The compiler named in the database is never executed.
 
 Sources are parsed by their project-relative name, and the path arguments of an
 entry are made absolute against that entry's directory, so the model does not
@@ -12,11 +12,15 @@ Satisfies: TOOL-PAR-130.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ectt.ana.cache import AnalysisCache
+from ectt.ana.errors import FrontendParseError
 from ectt.ana.frontend import parse
 from ectt.ana.model import AnalysisUnit, ParsedTranslationUnit
 from ectt.ana.persist import PER_UNIT_FAILURES, failed_unit_from_error, unit_from_parsed
@@ -98,22 +102,57 @@ def _analyze_one(
         return failed_unit_from_error(source, exc), [], []
 
 
+def _run_parallel(worker: Callable[..., Any], tasks: Sequence[tuple[Any, ...]], jobs: int) -> list[Any]:
+    """``worker(*task)`` for every task, in task order; ``None`` for a task that kills its process.
+
+    A crashed process breaks the whole pool, so what is left is then run one process per task
+    to find the one that crashes. Leaving early (cancel, error) stops the pool.
+    """
+    results: list[Any] = [None] * len(tasks)
+    finished: set[int] = set()
+    pool = ProcessPoolExecutor(max_workers=max(1, min(jobs, len(tasks))))
+    try:
+        futures = [pool.submit(worker, *task) for task in tasks]
+        for index, future in enumerate(futures):
+            try:
+                results[index] = future.result()
+                finished.add(index)
+            except BrokenProcessPool:
+                continue
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    for index, task in enumerate(tasks):
+        if index in finished:
+            continue
+        with ProcessPoolExecutor(max_workers=1) as alone:
+            try:
+                results[index] = alone.submit(worker, *task).result()
+            except BrokenProcessPool:
+                results[index] = None
+    return results
+
+
 def analyze_database(
     database: CompilationDatabase,
     root: Path,
     *,
     system_include_dirs: Sequence[str] = (),
     cache: AnalysisCache | None = None,
+    jobs: int = 1,
 ) -> AnalysisRun:
     """Parse every C entry of a database ingested with ``project_root=root``.
 
     A source listed more than once is analysed with its first entry only. With a cache, a unit
-    whose inputs are unchanged is read from it instead of parsed.
+    whose inputs are unchanged is read from it instead of parsed. With ``jobs`` above 1 the
+    other units are parsed in that many processes; the result is the same.
     """
     root = root.resolve()
-    units: list[AnalysisUnit] = []
+    units: list[AnalysisUnit | None] = []
     skipped: list[tuple[str, str]] = []
     seen: set[str] = set()
+    misses: list[int] = []
+    tasks: list[tuple[str, list[str], Path, str | None, tuple[str, ...]]] = []
+    keys: list[tuple[list[str], str | None, list[str]]] = []
     for entry in database:
         source = entry.source_path
         if not source.lower().endswith(".c"):
@@ -125,10 +164,24 @@ def analyze_database(
         seen.add(source)
         args = _absolute_paths(entry.arguments, root / entry.working_directory)
         key = (args, entry.language_standard, list(system_include_dirs))
-        unit = cache.load(source, key) if cache is not None else None
-        if unit is None:
-            unit, files, directories = _analyze_one(source, args, root, entry.language_standard, system_include_dirs)
-            if cache is not None:
-                cache.store(source, key, unit, files, directories)
-        units.append(unit)
-    return AnalysisRun(units=tuple(units), skipped=tuple(skipped))
+        units.append(cache.load(source, key) if cache is not None else None)
+        if units[-1] is None:
+            misses.append(len(units) - 1)
+            tasks.append((source, args, root, entry.language_standard, tuple(system_include_dirs)))
+            keys.append(key)
+
+    if jobs > 1 and len(tasks) > 1:
+        results = _run_parallel(_analyze_one, tasks, jobs)
+    else:
+        results = [_analyze_one(*task) for task in tasks]
+    for index, task, key, result in zip(misses, tasks, keys, results, strict=True):
+        source = task[0]
+        if result is None:
+            crash = FrontendParseError(f"the parser process crashed on '{source}'", path=source, reason="worker_crashed")
+            units[index] = failed_unit_from_error(source, crash)
+            continue
+        unit, files, directories = result
+        units[index] = unit
+        if cache is not None:
+            cache.store(source, key, unit, files, directories)
+    return AnalysisRun(units=tuple(u for u in units if u is not None), skipped=tuple(skipped))
