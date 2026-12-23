@@ -189,6 +189,7 @@ RUN_TONES = {
     "finished": "pass",
     "failed": "fail",
     "unrun": "fail",
+    "unread": "fail",
     "build_done": "pass",
     "build_tests_failed": "fail",
     "build_failed": "fail",

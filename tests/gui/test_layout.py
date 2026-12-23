@@ -204,6 +204,8 @@ def test_a_run_is_followed_from_start_to_a_message_that_leads_to_the_failure(win
         (RunOutcome(NONE, 2, 1.0, unrun=("src/io.c",)), "failed", "did not run"),
         (RunOutcome({**NONE, "timeout": 2}, 2, 1.0), "failed", "2 timed out"),
         (RunOutcome({**NONE, "pass": 2}, 2, 1.0, unrun=("src/untested.c",)), "unrun", "src/untested.c"),
+        (RunOutcome({**NONE, "pass": 2}, 2, 1.0, unread=("tests/io.tests",)), "unread", "tests/io.tests"),
+        (RunOutcome({**NONE, "pass": 1, "fail": 1}, 2, 1.0, unread=("tests/io.tests",)), "failed", "tests/io.tests"),
     ],
 )
 def test_every_ending_of_a_run_is_told_and_only_a_clean_one_is_a_success(
@@ -485,6 +487,30 @@ def test_the_run_output_also_names_an_environment_that_cannot_run(
     window.tree.run_all()
     assert "arm cannot be run here" in window.tree.console.toPlainText()
     assert "arm cannot be run here" in window.said.text()
+
+
+@pytest.mark.parametrize("whole", [True, False])
+def test_a_test_file_that_cannot_be_read_keeps_a_run_of_whole_units_from_being_a_success(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, whole: bool
+) -> None:
+    from ectt.gui.treemodel import RunUnit
+
+    root = Path(window.project.session.root)
+    (root / "tests").mkdir(exist_ok=True)
+    (root / "tests" / "broken.tests").write_text("cases: [ {broken", encoding="utf-8")
+    assert window.tree.load()
+    monkeypatch.setattr(RunUnit, "commands", lambda _self, *_: ([["x"]], ""))
+    monkeypatch.setattr(window.tree, "_next", lambda: None)  # no command is started
+    ended: list[RunOutcome] = []
+    window.tree.run_finished.connect(ended.append)
+    case = next(n.id for n in window.tree.tree.node.walk() if n.kind == "case")
+    window.tree._run([window.tree.tree.node.id if whole else case])
+    progress = window.tree.progress
+    progress._reported = list(progress._totals)
+    progress.counts["pass"] = progress.total
+    window.tree._finish_run()
+    assert ended[0].unread == (("tests/broken.tests",) if whole else ()) and ended[0].clean is not whole
+    assert ("YAML" in window.tree.console.toPlainText()) is whole
 
 
 def test_another_project_does_not_inherit_the_state_and_messages(window: MainWindow, tmp_path: Path) -> None:

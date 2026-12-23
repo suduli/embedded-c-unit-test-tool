@@ -34,8 +34,9 @@ a run or a build of one project could be shown as the result of the next project
 Two more reviewers and a checker then read those corrections and the repair of the first Windows CI failure. All eight
 findings were confirmed and corrected. The serious ones: many refused units made the status bar as tall as their number
 and pushed the message out of the window; the state and messages of one project stayed when another was opened; a unit
-without tests kept a run in which every test passed from being a success. These last corrections have tests, most of
-which were seen to fail on the code before, but no review of their own.
+without tests kept a run in which every test passed from being a success. Checking them
+showed one more: a run was called a success although a `.tests` file could not be read. It is corrected too. These last
+corrections have tests, most of which were seen to fail on the code before, but no review of their own.
 
 ## Where it differs from the plan
 

@@ -165,6 +165,7 @@ class TreePanel(QWidget):
         header = self.view.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self._whole_units = False  # the run takes every test of a unit, so a test file that cannot be read matters
         self._fitted = 0  # the name width last set here; any other width was dragged by the user
         self.view.viewport().installEventFilter(self)
         self._rebuilding = False
@@ -505,6 +506,7 @@ class TreePanel(QWidget):
         if self.tree is None or self._process is not None:
             return
         runs, why = plan_runs(self.tree, ids)
+        self._whole_units = any(not unit_run.select for unit_run in runs)
         self.console.setPlainText(why)
         plan: list[list[list[str]]] = []
         refusals = [why] if why else []
@@ -652,13 +654,19 @@ class TreePanel(QWidget):
         progress, self.progress = self.progress, None
         seconds = self._clock.elapsed() / 1000
         self.load()
+        unread = [p for p in self.tree.problems if p.split(": ")[0].endswith(".tests")] if self.tree is not None else []
+        if self._cancelled or not self._whole_units:
+            unread = []
+        for problem in unread:
+            self.console.appendPlainText(problem)
         self.console.appendPlainText(done)
         self._selected()
         if progress is not None:
             unrun = [self._units[i][1] for i in progress.unrun] + [unit for unit, _tests in self._left_out]
             total = progress.total + sum(tests for _unit, tests in self._left_out)
             self.run_finished.emit(RunOutcome(
-                progress.counts, total, seconds, self._cancelled, () if self._cancelled else tuple(unrun)
+                progress.counts, total, seconds, self._cancelled, () if self._cancelled else tuple(unrun),
+                tuple(dict.fromkeys(problem.split(": ")[0] for problem in unread)),
             ))
 
     def cancel(self) -> None:

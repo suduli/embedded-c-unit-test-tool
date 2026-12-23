@@ -551,13 +551,19 @@ class MainWindow(QMainWindow):
         else:
             if missed := outcome.total - outcome.counts["pass"]:
                 self.chip.set_state("failed", count=missed)
-            else:
+            elif outcome.unrun:
                 self.chip.set_state("unrun", count=len(outcome.unrun))
+            else:
+                self.chip.set_state("unread", count=len(outcome.unread))
             if outcome.unrun:
                 told += " " + text_for("gui.toast.run.unrun_units", units=", ".join(_first_few(outcome.unrun)))
+            if outcome.unread:
+                told += " " + text_for("gui.toast.run.unread_files", files=", ".join(_first_few(outcome.unread)))
+            title = "unrun" if outcome.unrun else "failed" if missed or not outcome.unread else "unread"
             self.toasts.show(
-                text_for("gui.toast.run.unrun" if outcome.unrun else "gui.toast.run.failed"), told, "fail",
-                [*([failures] if failed else []), *([output] if outcome.unrun or not failed else [])], lasting=True,
+                text_for(f"gui.toast.run.{title}"), told, "fail",
+                [*([failures] if failed else []), *([output] if outcome.unrun or outcome.unread or not failed else [])],
+                lasting=True,
             )
 
     def start_build(self) -> None:

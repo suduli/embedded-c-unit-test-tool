@@ -52,6 +52,7 @@ class RunOutcome:
     seconds: float
     cancelled: bool = False
     unrun: tuple[str, ...] = ()  # units that reported no test at all: they were refused, not built or not started
+    unread: tuple[str, ...] = ()  # test files that could not be read whole, so their tests are not in ``total``
 
     @property
     def not_run(self) -> int:
@@ -59,8 +60,8 @@ class RunOutcome:
 
     @property
     def clean(self) -> bool:
-        """Every planned test ran and passed."""
-        return not self.cancelled and not self.unrun and self.total > 0 and self.counts["pass"] == self.total
+        """Every planned test ran and passed, and no test is missing from the plan."""
+        return not self.cancelled and not self.unrun and not self.unread and self.total > 0 and self.counts["pass"] == self.total
 
 
 def result_rows(tree: Node, *, failures_only: bool = False) -> list[ResultRow]:
