@@ -12,6 +12,10 @@ Satisfies: TOOL-PAR-130.
 
 from __future__ import annotations
 
+import multiprocessing
+import os
+import threading
+import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -84,8 +88,9 @@ def _analyze_one(
     root: Path,
     language_standard: str | None,
     system_include_dirs: Sequence[str],
-) -> tuple[AnalysisUnit, list[str], list[str]]:
-    """One unit with what it depends on; a per-unit failure becomes a failed unit."""
+) -> tuple[AnalysisUnit, list[str], list[str], int]:
+    """One unit, what it depends on and when its parse began; a per-unit failure is a failed unit."""
+    started = time.time_ns()
     try:
         parsed = parse(
             source,
@@ -96,10 +101,29 @@ def _analyze_one(
         )
         unit = unit_from_parsed(parsed)
         if unit.status != "parsed":
-            return unit, [], []
-        return (unit, *_dependencies(parsed, root, args))
+            return unit, [], [], started
+        return (unit, *_dependencies(parsed, root, args), started)
     except PER_UNIT_FAILURES as exc:
-        return failed_unit_from_error(source, exc), [], []
+        return failed_unit_from_error(source, exc), [], [], started
+
+
+def _exit_with_parent() -> None:
+    """Worker initialiser: a parent that is killed must not leave its parsers running."""
+    parent = multiprocessing.parent_process()
+
+    def watch() -> None:
+        assert parent is not None
+        parent.join()
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _pool(workers: int) -> ProcessPoolExecutor:
+    # Spawn everywhere: a fork would copy the parent's libclang state.
+    return ProcessPoolExecutor(
+        max_workers=workers, mp_context=multiprocessing.get_context("spawn"), initializer=_exit_with_parent
+    )
 
 
 def _run_parallel(worker: Callable[..., Any], tasks: Sequence[tuple[Any, ...]], jobs: int) -> list[Any]:
@@ -110,7 +134,7 @@ def _run_parallel(worker: Callable[..., Any], tasks: Sequence[tuple[Any, ...]], 
     """
     results: list[Any] = [None] * len(tasks)
     finished: set[int] = set()
-    pool = ProcessPoolExecutor(max_workers=max(1, min(jobs, len(tasks))))
+    pool = _pool(max(1, min(jobs, len(tasks))))
     try:
         futures = [pool.submit(worker, *task) for task in tasks]
         for index, future in enumerate(futures):
@@ -124,7 +148,7 @@ def _run_parallel(worker: Callable[..., Any], tasks: Sequence[tuple[Any, ...]], 
     for index, task in enumerate(tasks):
         if index in finished:
             continue
-        with ProcessPoolExecutor(max_workers=1) as alone:
+        with _pool(1) as alone:
             try:
                 results[index] = alone.submit(worker, *task).result()
             except BrokenProcessPool:
@@ -180,8 +204,8 @@ def analyze_database(
             crash = FrontendParseError(f"the parser process crashed on '{source}'", path=source, reason="worker_crashed")
             units[index] = failed_unit_from_error(source, crash)
             continue
-        unit, files, directories = result
+        unit, files, directories, started = result
         units[index] = unit
         if cache is not None:
-            cache.store(source, key, unit, files, directories)
+            cache.store(source, key, unit, files, directories, started)
     return AnalysisRun(units=tuple(u for u in units if u is not None), skipped=tuple(skipped))

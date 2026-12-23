@@ -6,14 +6,19 @@ from __future__ import annotations
 import json
 import multiprocessing
 import os
+import subprocess
+import sys
+import time
 from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
 
 import ectt.ana.driver as driver
+from ectt.ana.errors import UnsupportedDialectError
 from ectt.ana.persist import assemble_analysis_model
 from ectt.core.determinism import FixedClock, canonical_json_bytes
+from ectt.gui.commandline import kill_process_tree
 from ectt.ing.compdb_adapter import load_compdb
 
 
@@ -75,3 +80,65 @@ def test_cancelling_stops_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:
         driver._run_parallel(_double, [(1,), (2,)], jobs=2)
 
     assert multiprocessing.active_children() == []
+
+
+def _report_and_hang(folder: str) -> None:
+    Path(folder, f"{os.getpid()}.pid").write_text("", encoding="utf-8")
+    time.sleep(120)
+
+
+def _alive(pid: int) -> bool:
+    if sys.platform == "win32":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False)
+        return str(pid) in listed.stdout.split()
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return False
+    return state != "Z"
+
+
+@pytest.mark.parametrize("how", ["tree", "parent_only"])
+def test_stopping_the_run_leaves_no_parser_process(tmp_path: Path, how: str) -> None:
+    """``tree`` is what the window's Cancel does; ``parent_only`` is a killed command."""
+    code = (
+        "import sys; from ectt.ana.driver import _run_parallel; "
+        "from tests.ana.test_parallel_parse import _report_and_hang; "
+        "_run_parallel(_report_and_hang, [(sys.argv[1],), (sys.argv[1],)], 2)"
+    )
+    repository = Path(__file__).resolve().parents[2]
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join([str(repository / "src"), str(repository)])}
+    parent = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], env=environment, cwd=repository)
+    try:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and len(list(tmp_path.glob("*.pid"))) < 2:
+            time.sleep(0.05)
+        workers = [int(path.stem) for path in tmp_path.glob("*.pid")]
+        assert len(workers) == 2 and all(_alive(pid) for pid in workers)
+
+        if how == "tree":
+            kill_process_tree(parent.pid)
+        else:
+            parent.kill()
+        parent.wait(30)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and any(_alive(pid) for pid in workers):
+            time.sleep(0.2)
+        assert not any(_alive(pid) for pid in workers)
+    finally:
+        parent.kill()
+
+
+@pytest.mark.parametrize("jobs", [1, 4])
+def test_an_unsupported_dialect_fails_the_same_way_in_a_worker(tmp_path: Path, jobs: int) -> None:
+    for name in ("a.c", "b.c"):
+        (tmp_path / name).write_text("int x;\n", encoding="utf-8")
+    entries = [
+        {"directory": str(tmp_path), "file": name, "arguments": ["gcc", std, "-c", name]}
+        for name, std in (("a.c", "-std=bogus"), ("b.c", "-std=c11"))
+    ]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(entries), encoding="utf-8")
+    database = load_compdb(tmp_path / "compile_commands.json", project_root=tmp_path)
+
+    with pytest.raises(UnsupportedDialectError, match="bogus"):
+        driver.analyze_database(database, tmp_path, jobs=jobs)
