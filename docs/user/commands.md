@@ -437,6 +437,50 @@ List the scopes of a project, sorted by name; an unreadable file is listed with 
 |---|---|---|
 | `--root` | yes | project root directory |
 
+## `test-case-form`
+
+Print what a case of one function can hold: its parameters in declaration order, the globals it accesses sorted by
+name, and its return type (`""` for `void`). `input` and `expected` say whether the harness can set or check a global,
+with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
+or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
+static function are refused. Run `analyze` first.
+
+| option | required | value |
+|---|---|---|
+| `--analysis` | yes | analysis file written by analyze |
+| `--unit` | yes | the unit, as the analysis names it |
+| `--function` | yes | the function under test |
+
+## `test-case-show`
+
+Print the cases of one `.tests` file, with the SHA-256 `digest` of the file and the number of `comments` in it. A file
+that does not exist gives no cases and an empty digest. With `--unit`, `unit_files` lists the files holding cases of
+that unit and `taken_ids` the ids it uses in files other than the one shown; `--file` may then be left out, and the
+unit's first file (or `tests/<unit key>.tests`) is used.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--file` | no | a `tests/**/*.tests` file, relative to the project root; needed without `--unit` |
+| `--unit` | no | a unit, as its cases name it |
+
+## `test-case-save`
+
+Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
+`unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
+`null` removes it, a name left out stays) and, for a new case, `copy_of`. Only edited cases change. The save is refused
+when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
+the file has comments and `--discard-comments` is not given.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--file` | yes | a `tests/**/*.tests` file, relative to the project root |
+| `--edits` | yes | JSON list of edits |
+| `--digest` | yes | the digest `test-case-show` gave, empty for a new file |
+| `--remove` | no | JSON list of case ids to remove |
+| `--discard-comments` | no | overwrite a file that has comments, which are lost |
+
 ## `archive-export`
 
 Write a self-contained record of one verification run and print its id. The
