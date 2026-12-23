@@ -173,7 +173,7 @@ def test_the_form_lists_what_a_case_of_the_function_can_hold(tmp_path: Path) -> 
     assert code == EXIT_SUCCESS, err
     form = json.loads(out)
     assert form["parameters"] == [{"name": "a", "type": "int"}, {"name": "b", "type": "unsigned char"}]
-    assert form["return"] == "int"
+    assert form["return"] == "int" and form["return_comparable"]
     usable = {g["name"]: (g["input"], g["expected"]) for g in form["globals"]}
     assert usable == {"g_frame": (False, False), "g_limit": (False, True), "g_sum": (True, True), "s_count": (False, False)}
     assert all(bool(g["why_not"]) == (not (g["input"] and g["expected"])) for g in form["globals"])

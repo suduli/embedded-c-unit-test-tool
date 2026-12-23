@@ -440,7 +440,7 @@ List the scopes of a project, sorted by name; an unreadable file is listed with 
 ## `test-case-form`
 
 Print what a case of one function can hold: its parameters in declaration order, the globals it accesses sorted by
-name, and its return type (`""` for `void`). `input` and `expected` say whether the harness can set or check a global,
+name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). `input` and `expected` say whether the harness can set or check a global,
 with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
 or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
 static function are refused. Run `analyze` first.

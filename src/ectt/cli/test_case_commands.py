@@ -22,6 +22,7 @@ from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.gen.datacase import global_refusal, variables_by_name
 from ectt.gen.globals import resolve_global_exposures, spell_type
+from ectt.gen.testbody import scalar_kind
 from ectt.prj.errors import InvalidRelativePathError, ProjectConfinementError
 from ectt.prj.paths import validate_project_path
 from ectt.prj.project import Project
@@ -99,6 +100,7 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 "parameters": [{"name": p.name, "type": spell_type(p.type, types) or "?"} for p in function.parameters],
                 "globals": accessed,
                 "return": "" if returns == "void" else returns,
+                "return_comparable": scalar_kind(returns, types) is not None,
             }
         )
     )
