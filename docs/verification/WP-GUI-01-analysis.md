@@ -56,7 +56,7 @@ ellipsis where there is one line (`test_a_long_path_in_a_message_wraps_and_does_
 ## Limits
 
 - `tools/licence-allow.toml` has one entry, setuptools 79.0.* (MIT by its LICENSE file, but not in its metadata). The
-  owner has yet to confirm it.
+  owner confirmed it on 2026-12-24.
 - Checked by eye only on the offscreen platform on Windows. Not done: a session on a real Windows desktop with
   animations off, Ubuntu pictures, Linux GNOME with animations off, and a screen reader (NVDA) pass.
 - Coverage bars show line coverage. They are not MC/DC, and the 80% hint is not a project threshold.

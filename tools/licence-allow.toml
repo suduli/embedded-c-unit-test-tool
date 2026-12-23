@@ -15,5 +15,5 @@ name = "setuptools"
 version = "79.0.*"
 licence = "MIT"
 reason = "Comes with Python 3.11.14 and later. Its metadata names no licence; the LICENSE file of v79.0.1 is the MIT text."
-reviewer = "Claude (AI agent, issue #494); to be confirmed by the project owner"
-date = 2026-12-23
+reviewer = "Project owner; LICENSE file read by Claude (AI agent, issue #494)"
+date = 2026-12-24
