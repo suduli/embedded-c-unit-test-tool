@@ -4,7 +4,7 @@
 **Status:** **Accepted, 2026-09-19** — validation spikes (§4.2) complete, all three recommendations in §4 stand at high confidence, and ADR-006 (§5) — the one remaining condition — resolved as "build fresh," discharging it without overturning any recommendation here
 **Relates to:** SRS-001 open questions 1, 4, 5
 
-**Correction note, 2026-10-17:** DR-24–26 and related DR-10/21 correct qualification releases, unresolved editor-widget selection, call-wrapping limits and IPC/LibTooling rationale. Python/PySide6 remains selected; the project license remains unresolved (LIC-010 versus repository AGPL-3.0), with no change to LICENSE. The 2026-09-19 acceptance is historical; these corrections do not assert new approval or implementation validation.
+**Correction note, 2026-10-17:** DR-24–26 and related DR-10/21 correct qualification releases, unresolved editor-widget selection, call-wrapping limits and IPC/LibTooling rationale. Python/PySide6 remains selected; the project license remains unresolved (LIC-010 versus repository AGPL-3.0), with no change to LICENSE. *Resolved 2026-11-21 (D-01, ADR-005): the project licence is Apache-2.0; the licence statement in this note is historical.* The 2026-09-19 acceptance is historical; these corrections do not assert new approval or implementation validation.
 
 ---
 
