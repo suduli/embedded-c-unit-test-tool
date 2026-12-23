@@ -30,6 +30,7 @@ from ectt.api.catalogue import Catalogue, Operation, default_catalogue
 from ectt.core.text import message as text_for
 from ectt.gui import theme
 from ectt.gui.buildpanel import BuildPanel
+from ectt.gui.caseeditorpanel import CaseEditorPanel
 from ectt.gui.commandline import (
     build_argv,
     kill_process_tree,
@@ -50,6 +51,7 @@ from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.resultspanel import ResultsPanel
 from ectt.gui.scopepanel import ScopePanel
 from ectt.gui.treepanel import TreePanel
+from ectt.rep.tree import Node, find_node
 
 __all__ = ["MainWindow"]
 
@@ -103,6 +105,10 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.build, text_for("gui.tab.build"))
         self.tree = TreePanel(self.project.session)
         tabs.addTab(self.tree, text_for("gui.tab.tree"))
+        self.editor = CaseEditorPanel()
+        tabs.addTab(self.editor, text_for("gui.tab.cases"))
+        self.tree.edit_requested.connect(self._edit_cases)
+        self.editor.saved.connect(self.tree.load)
         self.results = ResultsPanel()
         tabs.addTab(self.results, text_for("gui.tab.results"))
         self.tree.loaded.connect(self.results.show_tree)
@@ -119,6 +125,21 @@ class MainWindow(QMainWindow):
 
         self.operations.currentTextChanged.connect(self._select)
         self.run_button.clicked.connect(self._run)
+
+    def _edit_cases(self, node: Node) -> None:
+        tree = self.tree.tree
+        if tree is None:
+            return
+        if node.kind == "case":
+            function = find_node(tree.node, node.id.rsplit("/case:", 1)[0])
+            if function is None:
+                return
+            opened = self.editor.open_function(tree, node.unit, function.name, node.file, node.test_id)
+        else:
+            file = next((child.file for child in node.children if child.file.endswith(".tests")), "")
+            opened = self.editor.open_function(tree, node.unit, node.name, file)
+        if opened:
+            self.tabs.setCurrentWidget(self.editor)
 
     def current_operation(self) -> Operation | None:
         item = self.operations.currentItem()
@@ -203,6 +224,10 @@ class MainWindow(QMainWindow):
             LOG.finish(self._entry, outcome)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        # Asked first: a cancelled close must not have stopped a run.
+        if not self.editor.confirm_leave():
+            event.ignore()
+            return
         self.tree.stop()
         self.build.stop()
         self._stop_operation()

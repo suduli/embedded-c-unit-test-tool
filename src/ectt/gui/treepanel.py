@@ -74,6 +74,8 @@ def _coverage(node: Node, metric: str = "") -> str:
 class TreePanel(QWidget):
     #: Emitted with the loaded tree (or None) each time it is read.
     loaded = Signal(object)
+    #: Emitted with the node whose cases are to be edited.
+    edit_requested = Signal(object)
 
     def __init__(self, session: ProjectSession) -> None:
         super().__init__()
@@ -142,12 +144,13 @@ class TreePanel(QWidget):
         self.cancel_button = button("cancel")
         self.open_button = button("open")
         self.report_button = button("report")
+        self.edit_button = button("edit")
 
         filters = QHBoxLayout()
         for widget in (self.match, self.status, self.below):
             filters.addWidget(widget)
         actions = QHBoxLayout()
-        for action in (self.run_button, self.cancel_button, self.open_button, self.report_button):
+        for action in (self.run_button, self.cancel_button, self.open_button, self.edit_button, self.report_button):
             actions.addWidget(action)
         lower = QSplitter(Qt.Orientation.Horizontal)
         lower.addWidget(self.details)
@@ -186,6 +189,7 @@ class TreePanel(QWidget):
         self.cancel_button.clicked.connect(self.cancel)
         self.open_button.clicked.connect(self.open_file)
         self.report_button.clicked.connect(self.save_report)
+        self.edit_button.clicked.connect(self.request_edit)
 
     # -- showing -------------------------------------------------------------
 
@@ -326,6 +330,10 @@ class TreePanel(QWidget):
         self.run_button.setEnabled(bool(self.selected_ids()) and not running)
         self.open_button.setEnabled(node is not None and bool(node.file))
         self.report_button.setEnabled(node is not None)
+        # A case that is not in a .tests file is hand-written C.
+        self.edit_button.setEnabled(
+            node is not None and (node.kind == "function" or (node.kind == "case" and node.file.endswith(".tests")))
+        )
         self.load_button.setEnabled(not running)
         self.cancel_button.setEnabled(running)
         if node is not None:
@@ -334,13 +342,18 @@ class TreePanel(QWidget):
     # -- actions -------------------------------------------------------------
 
     def open_file(self) -> bool:
-        """Show the file behind the node, read only (there is no test editor yet)."""
+        """Show the file behind the node, read only."""
         node = self.selected()
         if node is None or self.tree is None or not node.file:
             return False
         if node.source_file:
             return not show_source(self.details, self.tree.root, node.source_file, node.source_line)
         return not show_source(self.details, self.tree.root, node.file, node.line)
+
+    def request_edit(self) -> None:
+        node = self.selected()
+        if node is not None:
+            self.edit_requested.emit(node)
 
     def save_report(self) -> bool:
         node = self.selected()
