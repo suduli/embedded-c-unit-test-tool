@@ -1,7 +1,7 @@
 # implements: TOOL-COV-060
 """Every report format states the MC/DC form and mechanism on one line.
 
-The per-decision detail stays in the HTML report (owner decision, 2026-12-11).
+The per-decision detail of the text and PDF reports is tested in ``test_mcdc_text_pdf.py``.
 """
 
 from __future__ import annotations
