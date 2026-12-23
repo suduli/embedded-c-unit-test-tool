@@ -151,6 +151,12 @@ class CaseEditSession:
         session.columns = _columns(form, cases)
         if form is None:
             session._parameters = [c.name for c in session.columns if c.section == "parameters"]
+            # No types to go by: a case holding a tolerance shows that its expectation needs one.
+            session._tolerance = {
+                ("return", "") if target == "return" else ("expected_globals", target)
+                for case in cases
+                for target in case["tolerances"]
+            }
             if not analysis and not cases:
                 # Nothing says what the inputs are; a case without them stops the unit's build.
                 session.error, session.can_add = text_for("gui.cases.needs_analysis"), False

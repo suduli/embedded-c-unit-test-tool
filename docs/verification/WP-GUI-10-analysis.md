@@ -18,7 +18,7 @@ request.
 | 5 | A file changed by someone else is not overwritten | `test_a_file_changed_since_it_was_shown_is_not_overwritten`, `test_after_a_refused_save_reload_reads_the_file_again` |
 | 6 | Comments are not dropped without agreement | `test_comments_need_consent`, `test_comments_are_dropped_only_after_a_yes` |
 | 7 | Unsaved edits are not lost without a question | `test_a_value_still_being_typed_is_not_lost_on_close`, `test_reloading_the_tree_and_opening_again_keep_unsaved_edits` |
-| 8 | Everything the tab does is possible with the three commands | the window imports no engine operation; `gui/caseeditor.py` calls only `test-case-form`, `test-case-show`, `test-case-save` |
+| 8 | Everything the tab does is possible with the three commands | every read and write goes through `test-case-form`, `test-case-show` and `test-case-save`; only the suggested id of a new case comes from a shared helper (`tcm.edit.next_case_id`) |
 
 ## Review
 
@@ -28,7 +28,10 @@ That fix commit has not been reviewed again.
 
 ## Limits
 
-- No case is offered for a static function, and none is added for a function with a struct or union parameter.
-- A float result is editable only where the case already holds a tolerance; the tab cannot set one.
+- With an analysis file, no case is added to a static function or to one with a struct or union parameter; existing
+  cases can still be edited. A float result is editable only where the case already holds a tolerance.
+- Without an analysis file the tab has no types: it applies the float rule only when a case of the function holds a
+  tolerance, and cannot tell a static function or a struct parameter.
+- The tab cannot set a tolerance.
 - Pointer and array parameters are offered as text; the tab does not check that the text compiles (WP-GUI-11).
 - The tab was rendered in light and dark without showing a window; it has not been driven by hand.

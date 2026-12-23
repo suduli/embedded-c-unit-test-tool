@@ -188,3 +188,18 @@ def test_a_float_result_is_edited_only_where_it_has_a_tolerance(
     returns = column(session, "return")
     session.set_value("c.1", returns, "2.5")
     assert session.dirty == editable and bool(session.why_not("c.1", returns)) != editable
+
+
+def test_without_an_analysis_a_tolerance_shows_that_a_new_case_needs_one(tmp_path: Path) -> None:
+    case = refresh_digest(
+        DataDrivenTestCase(
+            "c.1", UNIT, "add", TestCaseInputs({"a": "1"}),
+            TestCaseExpected("1.5", comparison={"return": {"absolute": "0.1"}}), (),
+        )
+    )
+    session = project(tmp_path, case)
+    returns = column(session, "return")
+    new, copy = session.add(), session.copy("c.1")
+    session.set_value(new, returns, "2.5")
+    assert session.why_not(new, returns) and session.value(new, returns) == ""
+    assert not session.why_not("c.1", returns) and not session.why_not(copy, returns)
