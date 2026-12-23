@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from ectt.core.text import message as text_for
 from ectt.gui import theme
 from ectt.gui.environments import CHOICES, EnvironmentForm, ProjectSession
+from ectt.gui.runview import ElidedLabel
 
 __all__ = ["EnvironmentDialog", "ProjectPanel"]
 
@@ -73,7 +74,7 @@ class ProjectPanel(QWidget):
     def __init__(self, session: ProjectSession | None = None) -> None:
         super().__init__()
         self.session = session if session is not None else ProjectSession()
-        self.title = theme.mark(QLabel(text_for("gui.project.none")), kind="heading")
+        self.title = theme.mark(ElidedLabel(), kind="heading")  # it holds a path, which must not widen the window
         self.environments = QListWidget()
         self.environments.setAccessibleName(text_for("gui.env.list"))
         self.status = QLabel("")
@@ -106,6 +107,7 @@ class ProjectPanel(QWidget):
         self.title.setText(
             text_for("gui.project.open", name=self.session.name, root=self.session.root) if opened else text_for("gui.project.none")
         )
+        self.title.setToolTip(self.title.text())
         self.environments.blockSignals(True)
         self.environments.clear()
         self.entries = self.session.environments() if opened else []

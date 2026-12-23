@@ -381,3 +381,34 @@ def test_each_step_of_the_start_page_opens_its_panel(window: MainWindow) -> None
                         ("run", window.run_view), ("coverage", window.coverage)):
         window.start_page.step_chosen.emit(step)
         assert window.tabs.currentWidget() is panel
+
+
+def test_the_state_column_stays_in_view_when_nodes_open_and_the_panel_changes(window: MainWindow) -> None:
+    """The name column kept the width it was given before the window was laid out, and pushed the state out of sight."""
+    view = window.tree.view
+
+    def state_ends_in_view() -> bool:
+        QApplication.processEvents()
+        return view.columnWidth(0) + view.columnWidth(view.model().columnCount() - 1) <= view.viewport().width()
+
+    view.expandAll()
+    assert state_ends_in_view()
+    for width in (700, 400):
+        window.resizeDocks([window.docks["tree"]], [width], Qt.Orientation.Horizontal)
+        assert state_ends_in_view(), width
+        view.collapseAll()
+        view.expandAll()
+        assert state_ends_in_view(), width
+
+
+def test_a_long_project_path_does_not_widen_the_window(app: QApplication, tmp_path: Path) -> None:
+    short, long = tmp_path / "p", tmp_path / ("p" * 60)
+    widths, tips = [], []
+    for folder in (short, long):
+        folder.mkdir()
+        made = _loaded_window(folder)
+        widths.append(made.project.minimumSizeHint().width())
+        tips.append(made.project.title.toolTip())
+        made.close()
+    assert widths[0] == widths[1]
+    assert str(short) in tips[0] and str(long) in tips[1]  # the whole path is still there to read

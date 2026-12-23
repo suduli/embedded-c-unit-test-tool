@@ -12,9 +12,11 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QElapsedTimer,
+    QEvent,
     QItemSelection,
     QItemSelectionModel,
     QModelIndex,
+    QObject,
     QProcess,
     Qt,
     Signal,
@@ -163,6 +165,8 @@ class TreePanel(QWidget):
         header = self.view.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self._fitted = 0  # the name width last set here; any other width was dragged by the user
+        self.view.viewport().installEventFilter(self)
         self._rebuilding = False
         self.view.expanded.connect(lambda _index: self._grow_name())
         self.view.collapsed.connect(lambda _index: self._grow_name())
@@ -356,12 +360,14 @@ class TreePanel(QWidget):
         self._selected()
 
     def _grow_name(self) -> None:
-        # Opening a node can only need more room; a width the user dragged wider is kept.
+        # A width the user dragged wider is kept.
         if self._rebuilding:
             return
         before = self.view.columnWidth(0)
+        dragged = before != self._fitted
         self._fit_name()
-        self.view.setColumnWidth(0, max(before, self.view.columnWidth(0)))
+        if dragged:
+            self.view.setColumnWidth(0, max(before, self.view.columnWidth(0)))
 
     def _fit_name(self) -> None:
         # Only the rows showing are measured, so this is cheap; it runs again when a node opens or closes.
@@ -371,6 +377,7 @@ class TreePanel(QWidget):
             self.view.resizeColumnToContents(_STATE)
             width = max(width, self.view.viewport().width() - self.view.columnWidth(_STATE))
         self.view.setColumnWidth(0, width)
+        self._fitted = width
 
     @property
     def _narrow(self) -> bool:
@@ -390,6 +397,17 @@ class TreePanel(QWidget):
         if self.model.columnCount():
             self._show_columns()
             self._fit_name()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        # The tree gets its new width after the panel's own resize event, so the state column is placed again here.
+        if (
+            isinstance(event, QResizeEvent)
+            and watched is self.view.viewport()
+            and event.size().width() != event.oldSize().width()
+            and self.model.columnCount()
+        ):
+            self._fit_name()
+        return super().eventFilter(watched, event)
 
     def _expanded(self) -> set[str]:
         found: set[str] = set()
