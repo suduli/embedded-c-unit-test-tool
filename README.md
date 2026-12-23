@@ -133,7 +133,7 @@ full rationale.
 |---|---|---|
 | Analysis, harness and stub generation | Command line | [commands](docs/user/commands.md), [generation](docs/user/generation.md) |
 | Build and run | Host, GCC | [`build-run`](docs/user/commands.md#build-run) |
-| Coverage, including MC/DC with GCC | Command line and window | [coverage](docs/user/coverage.md), [MC/DC](docs/user/mcdc.md) |
+| Coverage, including MC/DC with GCC | Command line; the window shows line coverage only | [coverage](docs/user/coverage.md), [MC/DC](docs/user/mcdc.md) |
 | Reports | HTML coverage report from `coverage-run --html` | [`coverage-run`](docs/user/commands.md#coverage-run) |
 | Desktop window | Projects, scopes, test tree and runs, test case table, results, coverage, build, console | [GUI](docs/user/gui.md) |
 | Target execution (simulator, probe) | Plans composed and tested; not run on real hardware | [verification notes](docs/verification/) |
