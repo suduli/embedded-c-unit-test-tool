@@ -9,13 +9,20 @@ import argparse
 from pathlib import Path
 from typing import TextIO
 
+from ectt.ana.cache import AnalysisCache
 from ectt.ana.driver import analyze_database
-from ectt.ana.persist import assemble_analysis_model, write_analysis_model
+from ectt.ana.frontend import get_libclang_version
+from ectt.ana.persist import (
+    SCHEMA_VERSION_CURRENT,
+    assemble_analysis_model,
+    write_analysis_model,
+)
 from ectt.ana.sysincludes import probe_system_include_dirs
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TOOL_ERROR
 from ectt.cli.output_roots import protected_roots
 from ectt.core.determinism import SystemClock, canonical_json
 from ectt.core.fs import OutputRoot
+from ectt.core.provenance import tool_version
 from ectt.ing.compdb_adapter import load_compdb
 
 __all__ = [
@@ -32,7 +39,8 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
     database = load_compdb(args.compdb, project_root=root)
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, []))
     includes = probe_system_include_dirs(args.system_headers_from) if args.system_headers_from else ()
-    run = analyze_database(database, root, system_include_dirs=includes)
+    cache = AnalysisCache(output, root, [tool_version(), get_libclang_version(), SCHEMA_VERSION_CURRENT])
+    run = analyze_database(database, root, system_include_dirs=includes, cache=cache)
     model = assemble_analysis_model(run.units, clock=SystemClock(), source_root=root)
     written = write_analysis_model(output, _ANALYSIS_NAME, model)
     failed = [
@@ -47,6 +55,7 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 "analysed": [unit.path for unit in model.units if unit.status != "failed"],
                 "failed": failed,
                 "skipped": [{"path": path, "reason": reason} for path, reason in run.skipped],
+                **({"warnings": cache.warnings} if cache.warnings else {}),
             }
         )
     )
