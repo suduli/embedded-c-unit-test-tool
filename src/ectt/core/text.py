@@ -115,6 +115,7 @@ _DEFAULT_MESSAGES = {
     "rep.html.mcdc_line.complete": "MC/DC complete: {covered}/{total}",
     "rep.html.mcdc_line.unmeasured": "MC/DC unmeasured; recorded outcomes: {covered}/{total}",
     "cli.arg.build_run.coverage": "instrument the host run and collect fresh gcov JSON",
+    "cli.arg.build_run.sanitize": "comma list of address and undefined; a sanitizer report fails the test",
     "app.title": "ECTT - Embedded-C Unit-Test Tool",
     "untrusted_project.warning": (
         "Warning: project '{project}' has not been opened with this tool "

@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -26,6 +28,7 @@ from typing import TextIO
 
 from ectt.bld import hostcoverage
 from ectt.bld.diagnostics import parse_build_diagnostics, with_failure_diagnostic
+from ectt.bld.errors import InvalidSanitizerModeError
 from ectt.bld.hostbuild import (
     GeneratedCase,
     HostBuildError,
@@ -33,6 +36,13 @@ from ectt.bld.hostbuild import (
     find_cases,
     find_tests,
     included_files,
+)
+from ectt.bld.sanitize import (
+    SANITIZER_UNDEFINED,
+    SanitizerSettings,
+    classify_run_output,
+    sanitizer_compile_flags,
+    sanitizer_runtime_env,
 )
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
@@ -42,9 +52,11 @@ from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
 from ectt.exh.results import (
+    AssertionFailure,
     ExecutionMetadata,
     ResultRecord,
     ResultSet,
+    SourceLocation,
     dump_result_set,
     result_set_to_dict,
 )
@@ -84,6 +96,33 @@ def _string_list(text: str | None, option: str) -> tuple[str, ...]:
     if not isinstance(data, list) or not all(isinstance(item, str) and item for item in data):
         raise CliError(text_for("cli.build_run.must_be_a_json_list", option=option), reason="invalid_json_list")
     return tuple(data)
+
+
+def _sanitizers(text: str | None) -> SanitizerSettings:
+    modes = frozenset(part.strip() for part in (text or "").split(",") if part.strip())
+    try:
+        return SanitizerSettings(modes=modes)
+    except InvalidSanitizerModeError as exc:
+        raise CliError(str(exc), reason="invalid_sanitizer") from exc
+
+
+def _sanitizer_failures(stderr: str, unit: str) -> list[AssertionFailure]:
+    """One failure per sanitizer that reported; the unit's line 1 when the report names no line."""
+    best: dict[str, tuple[str, SourceLocation | None]] = {}
+    for finding in classify_run_output(stderr):
+        at = re.search(r"([^\s:]+\.[ch]):(\d+)", finding.summary)
+        location = SourceLocation(file=at[1], line=int(at[2])) if at and int(at[2]) else None
+        if finding.sanitizer not in best or (location and best[finding.sanitizer][1] is None):
+            best[finding.sanitizer] = (finding.summary, location)
+    return [
+        AssertionFailure(
+            assertion=f"sanitizer:{name}",
+            expected="no sanitizer report",
+            actual=summary,
+            location=location or SourceLocation(file=unit, line=1),
+        )
+        for name, (summary, location) in best.items()
+    ]
 
 
 def _existing_file(path: Path) -> Path:
@@ -160,6 +199,10 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     if stubs.is_file():
         sources.append(stubs)
     cflags = _string_list(args.cflags, "--cflags")
+    sanitize = _sanitizers(getattr(args, "sanitize", None))
+    cflags = (*cflags, *sanitizer_compile_flags(sanitize))
+    if SANITIZER_UNDEFINED in sanitize.modes:
+        cflags = (*cflags, "-fno-sanitize-recover=undefined")
 
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, [unit, *sources]))
     output.ensure_initialized()
@@ -289,6 +332,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 cwd=output.root,
                 on_progress=_test_progress if args.progress else None,
                 on_record=keep,
+                env={**os.environ, **sanitizer_runtime_env(sanitize)} if sanitize.modes else None,
+                check_stderr=(lambda text: _sanitizer_failures(text, relative(unit))) if sanitize.modes else None,
             )
         output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
         record(status="build_failed" if diagnostics else "done")

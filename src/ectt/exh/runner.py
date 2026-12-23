@@ -409,6 +409,8 @@ def run_isolated(
     cwd: Path | str | None = None,
     on_progress: ProgressListener | None = None,
     on_record: Callable[[ResultRecord], None] | None = None,
+    env: Mapping[str, str] | None = None,
+    check_stderr: Callable[[str], Sequence[AssertionFailure]] | None = None,
 ) -> ExecutedRun:
     """Execute each bound test in its own harness process (DSN-EXH-020/030).
 
@@ -477,6 +479,7 @@ def run_isolated(
                 check=False,
                 timeout=timeout_seconds,
                 cwd=None if cwd is None else str(cwd),
+                env=None if env is None else dict(env),
             )
         except subprocess.TimeoutExpired:
             records.append(
@@ -490,6 +493,18 @@ def run_isolated(
                 path=executable_path,
             ) from exc
         test_ids = frozenset({test_id})
+        # What the process reported beside the protocol (a sanitizer) fails the test, even after a pass.
+        found = tuple(check_stderr(completed.stderr)) if check_stderr else ()
+        if found:
+            failed = list(found)
+            if any(line.split()[:1] == ["RESULT"] for line in completed.stdout.splitlines()):
+                for parsed_record in _parse_result_stream(completed.stdout, test_ids, digests_by_test):
+                    failed = [*parsed_record.failures, *failed]
+            records.append(
+                finalize_result(test_id, "fail", digests_by_test[test_id], failures=failed)
+            )
+            tell("done", index, "fail")
+            continue
         if not any(line.split()[:1] == ["RESULT"] for line in completed.stdout.splitlines()):
             # The test never finished (it may have printed FAILURE lines first):
             # the case in flight is attributed an error (DSN-EXH-020). exit(0)
