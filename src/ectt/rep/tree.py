@@ -543,38 +543,63 @@ _DEFINITION = re.compile(r"\bvoid\s+ectt_test_(\w+)\s*\(\s*(?:void\s*)?\)\s*\{")
 _COMMENT_OR_STRING = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.DOTALL)
 
 
-def _code_only(text: str) -> str:
-    """``text`` with comments, literals and ``#if 0`` blocks emptied, every line kept in place."""
-    bare = _COMMENT_OR_STRING.sub(lambda match: " " + "\n" * match.group().count("\n"), text)
-    lines, off = bare.split("\n"), 0  # off: how deep inside a disabled block
-    for number, line in enumerate(lines):
-        words = line.replace("#", "# ", 1).split() if line.lstrip().startswith("#") else []
-        directive = words[1] if len(words) > 1 else ""
-        if off:
-            if directive.startswith("if"):
-                off += 1
-            elif directive == "endif":
-                off -= 1
-            elif off == 1 and directive in ("else", "elif"):
-                off = 0
-            lines[number] = ""
-        elif directive == "if" and words[2:] == ["0"]:
-            off = 1
-    return "\n".join(lines)
+#: How much a preprocessor branch can be trusted to be compiled.
+_DEAD, _UNKNOWN, _LIVE = 0, 1, 2
+_DIRECTIVE = re.compile(r"\s*#\s*(\w+)(.*)")
+_CONSTANT = re.compile(r"(!?)\(*(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\)*")
+
+
+def _condition(text: str) -> int:
+    # shortcut: only a lone integer constant is evaluated; macros need the build's defines,
+    # which are not known here.
+    match = _CONSTANT.fullmatch("".join(text.split()))
+    if match is None:
+        return _UNKNOWN
+    negate, number = match.groups()
+    return _LIVE if bool(number.strip("0xX")) != bool(negate) else _DEAD
+
+
+def _line_states(lines: list[str]) -> list[int]:
+    """Per line: inside a branch that is never, maybe or always compiled."""
+    open_ifs: list[tuple[int, int]] = []  # (this branch, the surest branch so far)
+    states: list[int] = []
+    for line in lines:
+        match = _DIRECTIVE.match(line)
+        name, rest = match.groups() if match else ("", "")
+        if name in ("if", "ifdef", "ifndef"):
+            here = _condition(rest) if name == "if" else _UNKNOWN
+            open_ifs.append((here, here))
+        elif name in ("elif", "elifdef", "elifndef", "else") and open_ifs:
+            taken = open_ifs[-1][1]
+            value = _LIVE if name == "else" else _condition(rest) if name == "elif" else _UNKNOWN
+            here = min(value, _LIVE - taken)
+            open_ifs[-1] = (here, max(taken, here))
+        elif name == "endif" and open_ifs:
+            open_ifs.pop()
+        states.append(min((here for here, _ in open_ifs), default=_LIVE))
+    return states
 
 
 def _definition_lines(path: Path) -> dict[str, int]:
-    """Hand-written test name to the line that defines it, for one harness."""
+    """Hand-written test name to the line that defines it, for one harness; 0 when ambiguous."""
     try:
-        text = _code_only(_read(path).decode("utf-8", errors="replace"))
+        text = _read(path).decode("utf-8", errors="replace")
     except (OSError, ValueError):
         return {}
-    found: dict[str, int] = {}
+    # Comments and literals emptied, every line kept in place.
+    text = _COMMENT_OR_STRING.sub(lambda match: " " + "\n" * match.group().count("\n"), text)
+    states = _line_states(text.split("\n"))
+    found: dict[str, tuple[int, int]] = {}  # name: (state, line)
     line, seen = 1, 0
     for match in _DEFINITION.finditer(text):
         line, seen = line + text.count("\n", seen, match.start()), match.start()
-        found.setdefault(match.group(1), line)
-    return found
+        name, state = match.group(1), states[line - 1]
+        best = found.get(name, (_DEAD, 0))[0]
+        if state > best:
+            found[name] = (state, line)
+        elif state == best == _UNKNOWN:
+            found[name] = (state, 0)  # two maybes: opening either would be a guess
+    return {name: number for name, (_, number) in found.items()}
 
 
 def _locate(sources: _Sources, reported: str, line: int, run: _Run, case_id: str, cases_file: str) -> tuple[str, int]:

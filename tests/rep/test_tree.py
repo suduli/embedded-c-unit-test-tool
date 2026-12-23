@@ -585,6 +585,31 @@ def test_a_hand_written_test_is_found_at_its_definition(tmp_path: Path) -> None:
     assert tree_module._definition_lines(harness) == {"a": 12, "b": 15}
 
 
+_A = "void ectt_test_a(void) {}\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        *((f"#if {off}\n{_A}#endif\n{_A}", 4) for off in ("(0)", "0U", "0L", "0x0", "!1", "!(1)")),
+        ("#if(0)\n" + _A + "#endif\n" + _A, 4),
+        (f"#if 1\n{_A}#else\n{_A}#endif\n", 2),
+        (f"#if 0\n{_A}#elif 0\n{_A}#endif\n{_A}", 6),
+        (f"#if 0\n{_A}#elif 1\n{_A}#else\n{_A}#endif\n", 4),
+        (f"#if 0\n{_A}#elif X\n{_A}#endif\n", 4),
+        (f"#ifdef NEVER\n{_A}#endif\n{_A}", 4),
+        (f"#if defined(NEVER)\n#if 1\n{_A}#endif\n#endif\n{_A}", 6),
+        (f"#ifndef GUARD\n{_A}#endif\n", 2),
+        (f"#ifdef X\n{_A}#else\n{_A}#endif\n", 0),
+    ],
+)
+def test_a_disabled_copy_of_a_test_is_not_chosen(tmp_path: Path, source: str, line: int) -> None:
+    harness = tmp_path / "harness.c"
+    harness.write_text(source, encoding="utf-8")
+
+    assert tree_module._definition_lines(harness).get("a", 0) == line
+
+
 def test_branch_function_metrics_merge_and_aggregate_without_duplicate_denominators(tmp_path: Path) -> None:
     project = _project(tmp_path, [], sources=(UNIT, OTHER))
     directory = project.root / "build/ectt/host/results"
