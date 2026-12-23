@@ -1,0 +1,32 @@
+# Host and cross toolchains with ectt, for reproducible builds (TOOL-TCH-090, #44).
+#
+# The base image is not named here: pass a Debian bookworm image pinned by digest, so that no
+# digest is ever invented and a rebuild starts from the same bytes:
+#
+#   docker build -f docker/Dockerfile.toolchains \
+#       --build-arg BASE_IMAGE=debian:bookworm-slim@sha256:<digest> -t ectt-toolchains .
+#
+# Debian package versions are not pinned: rebuilds may pick up security updates.
+# NOT YET BUILT OR RUN by anyone; see docs/user/containers.md.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        python3 python3-pip python3-venv \
+        gcc libc6-dev clang \
+        gcc-arm-none-eabi gcc-riscv64-unknown-elf gcc-avr avr-libc sdcc \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml README.md LICENSE /opt/ectt/
+COPY src /opt/ectt/src
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir /opt/ectt
+ENV PATH="/opt/venv/bin:${PATH}"
+
+# A toolchain that cannot say its version fails the build.
+RUN gcc --version && clang --version && arm-none-eabi-gcc --version \
+    && riscv64-unknown-elf-gcc --version && avr-gcc --version && sdcc --version
+
+RUN useradd --create-home ectt
+USER ectt
+WORKDIR /work
