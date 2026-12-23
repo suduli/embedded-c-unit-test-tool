@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -172,7 +173,7 @@ def test_the_form_lists_what_a_case_of_the_function_can_hold(tmp_path: Path) -> 
     code, out, err = _form(tmp_path, "add")
     assert code == EXIT_SUCCESS, err
     form = json.loads(out)
-    assert form["parameters"] == [{"name": "a", "type": "int"}, {"name": "b", "type": "unsigned char"}]
+    assert [(p["name"], p["type"], p["usable"]) for p in form["parameters"]] == [("a", "int", True), ("b", "unsigned char", True)]
     assert form["return"] == "int" and form["return_comparable"]
     usable = {g["name"]: (g["input"], g["expected"]) for g in form["globals"]}
     assert usable == {"g_frame": (False, False), "g_limit": (False, True), "g_sum": (True, True), "s_count": (False, False)}
@@ -190,3 +191,44 @@ def test_the_form_refuses_by_name(tmp_path: Path, function: str, unit: str, name
     """verifies: TOOL-UIX-150"""
     code, _, err = _form(tmp_path, function, unit)
     assert code != EXIT_SUCCESS and named in err
+
+
+def test_a_case_without_a_digest_does_not_block_a_save(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150 - it is written back without one, and stays stale."""
+    bare = replace(_case("c.2", "add"), recorded_digest=None)
+    _project(tmp_path, [])
+    path = tmp_path / FILE
+    save_test_cases_file(TestCasesFile(1, (_case("c.1", "add"), bare)), path, keep_undigested=True)
+    assert [c["stale"] for c in show(tmp_path)["cases"]] == [False, True]
+    code, _, err = save(tmp_path, [one(parameters={"a": "2"})], show(tmp_path)["digest"])
+    assert code == EXIT_SUCCESS, err
+    assert load_test_cases_file(path).cases[1].recorded_digest is None
+
+
+def test_an_unreadable_file_stops_a_second_file_and_new_ids(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150, TOOL-TCD-140"""
+    _project(tmp_path, [])
+    (tmp_path / "tests" / "broken.tests").write_text("oops: [", encoding="utf-8")
+    code, _, err = _ectt("test-case-show", "--root", str(tmp_path), "--unit", UNIT)
+    assert code != EXIT_SUCCESS and "broken.tests" in err
+    code, _, err = save(tmp_path, [one(parameters={"a": "1"})], "", file="tests/more.tests")
+    assert code != EXIT_SUCCESS and "broken.tests" in err
+
+
+def test_a_value_that_would_be_read_back_differently_is_refused(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150"""
+    _project(tmp_path, [_case("c.1", "add")])
+    kept = (tmp_path / FILE).read_bytes()
+    code, _, _err = save(tmp_path, [one(parameters={"a": "x\u0085y"})], show(tmp_path)["digest"])
+    assert code != EXIT_SUCCESS and (tmp_path / FILE).read_bytes() == kept
+
+
+def test_the_form_marks_structs_and_floats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """verifies: TOOL-UIX-150"""
+    source = b"typedef struct { int x; } pt_t; float gf; float half(pt_t p, int n) { gf = n; return p.x; }\n"
+    monkeypatch.setitem(globals(), "SOURCE", source)
+    code, out, err = _form(tmp_path, "half")
+    assert code == EXIT_SUCCESS, err
+    form = json.loads(out)
+    assert [p["usable"] for p in form["parameters"]] == [False, True]
+    assert form["return_needs_tolerance"] and form["globals"][0]["needs_tolerance"]

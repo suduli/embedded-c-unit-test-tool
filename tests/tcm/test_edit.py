@@ -111,3 +111,11 @@ def test_next_case_id_does_not_fill_gaps() -> None:
     """verifies: TOOL-TCD-140"""
     assert next_case_id("add", []) == "add.1"
     assert next_case_id("add", ["add.1", "add.7", "add.x", "sub.9"]) == "add.8"
+
+
+def test_new_ids_fit_the_generator() -> None:
+    """verifies: TOOL-UIX-150 - at most 64 characters, and no two ids with one C name."""
+    long = "Rte_Read_RPortVehicleSpeedInformation_DataElementVehicleSpeed_Value"
+    first = next_case_id(long, [])
+    assert len(first) <= 64 and next_case_id(long, [first]) != first
+    assert next_case_id("isz", ["isz_1"]) == "isz.2"

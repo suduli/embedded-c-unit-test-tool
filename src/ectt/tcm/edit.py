@@ -6,6 +6,7 @@ Satisfies: TOOL-UIX-150, TOOL-TCD-140.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -37,10 +38,20 @@ class CaseEdit:
     copy_of: str = ""  # new case only: start from this case of the same file
 
 
+def _c_name(case_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_]", "_", case_id)
+
+
 def next_case_id(function: str, taken: Collection[str]) -> str:
-    """``<function>.<n>``, n one past the highest used, so an id is not reused by filling a gap."""
-    prefix = f"{function}."
-    used = [int(i[len(prefix):]) for i in taken if i.startswith(prefix) and i[len(prefix):].isdecimal()]
+    """``<function>.<n>``, n one past the highest used, so an id is not reused by filling a gap.
+
+    The generator takes at most 64 characters and names C functions after the id, so a long name
+    is cut and ``f_1`` counts as ``f.1``.
+    """
+    prefix = f"{function[:57]}."
+    start = _c_name(prefix)
+    names = (_c_name(i) for i in taken)
+    used = [int(n[len(start):]) for n in names if n.startswith(start) and n[len(start):].isdecimal()]
     return f"{prefix}{max(used, default=0) + 1}"
 
 

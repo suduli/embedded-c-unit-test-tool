@@ -72,6 +72,19 @@ def _function(
     return unit, function, model.types
 
 
+def _structured(type_ref: str, types: Mapping[str, TypeModel]) -> bool:
+    """Whether the type is a struct or union, followed through typedefs."""
+    seen: set[str] = set()
+    model = types.get(type_ref.removeprefix("ref:"))
+    while model is not None and model.kind == "typedef" and model.underlying_type:
+        key = model.underlying_type.removeprefix("ref:")
+        if key in seen:
+            break
+        seen.add(key)
+        model = types.get(key)
+    return model is not None and model.kind in ("struct", "union")
+
+
 def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """What a case of the function can hold: the columns of a table of its cases."""
     unit, function, types = _function(args.analysis, args.unit, args.function)
@@ -89,6 +102,7 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 "input": init is None,
                 "expected": final is None,
                 "why_not": refusal[1] if refusal else "",
+                "needs_tolerance": variable is not None and scalar_kind(variable.c_type, types) == "float",
             }
         )
     returns = spell_type(function.return_type, types) or "?"
@@ -97,10 +111,14 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
             {
                 "unit": unit.path,
                 "function": function.name,
-                "parameters": [{"name": p.name, "type": spell_type(p.type, types) or "?"} for p in function.parameters],
+                "parameters": [
+                    {"name": p.name, "type": spell_type(p.type, types) or "?", "usable": not _structured(p.type, types)}
+                    for p in function.parameters
+                ],
                 "globals": accessed,
                 "return": "" if returns == "void" else returns,
                 "return_comparable": scalar_kind(returns, types) is not None,
+                "return_needs_tolerance": scalar_kind(returns, types) == "float",
             }
         )
     )
@@ -125,15 +143,22 @@ def _case_path(root: Path, file: str) -> tuple[str, Path]:
     return relative, path
 
 
-def _other_files(root: Path) -> list[tuple[str, tuple[DataDrivenTestCase, ...]]]:
-    """Every readable ``.tests`` file of the project; an unreadable one is the tree's to report."""
-    found = []
+def _other_files(root: Path) -> tuple[list[tuple[str, tuple[DataDrivenTestCase, ...]]], list[str]]:
+    """``(every readable .tests file and its cases, the files that cannot be read)``."""
+    found, unreadable = [], []
     for path in sorted((root / "tests").rglob("*.tests")):
+        name = path.relative_to(root).as_posix()
         try:
-            found.append((path.relative_to(root).as_posix(), load_test_cases_file(path).cases))
+            found.append((name, load_test_cases_file(path).cases))
         except (EcttError, OSError, ValueError):
-            continue
-    return found
+            unreadable.append(name)
+    return found, unreadable
+
+
+def _all_readable(unreadable: list[str]) -> None:
+    """Refuse where a unit's file or a new id cannot be chosen without reading every file."""
+    if unreadable:
+        raise CliError(text_for("cli.test_case.unreadable", files=", ".join(unreadable)), reason="unreadable_test_cases")
 
 
 def _read(path: Path) -> tuple[str, int, TestCasesFile]:
@@ -159,6 +184,7 @@ def _shown(case: DataDrivenTestCase) -> dict[str, Any]:
         "expected_globals": dict(case.expected.global_finals),
         "expected_out_parameters": dict(case.expected.out_parameters),
         "stubs": [stub.name for stub in case.stubs],
+        "tolerances": sorted(case.expected.comparison),
     }
 
 
@@ -173,7 +199,7 @@ def _view(root: Path, file: str, path: Path, unit: str | None) -> dict[str, Any]
     if unit:
         holding = {
             name: [case.case_id for case in cases if _posix(case.unit) == _posix(unit)]
-            for name, cases in _other_files(root)
+            for name, cases in _other_files(root)[0]
         }
         view["unit_files"] = [name for name, ids in holding.items() if ids]
         # Ids this file cannot show but a new case of the unit must not use.
@@ -188,7 +214,9 @@ def run_test_case_show_command(args: argparse.Namespace, stdout: TextIO) -> int:
         if not args.unit:
             raise CliError(text_for("cli.test_case.file_or_unit"), reason="file_or_unit_needed")
         # The unit's cases stay in one file: a run takes one.
-        holding = [n for n, cases in _other_files(root) if any(_posix(c.unit) == _posix(args.unit) for c in cases)]
+        found, unreadable = _other_files(root)
+        _all_readable(unreadable)
+        holding = [n for n, cases in found if any(_posix(c.unit) == _posix(args.unit) for c in cases)]
         file = holding[0] if holding else f"tests/{unit_key(args.unit)}.tests"
     file, path = _case_path(root, file)
     stdout.write(canonical_json(_view(root, file, path, args.unit)))
@@ -244,7 +272,9 @@ def run_test_case_save_command(args: argparse.Namespace, stdout: TextIO) -> int:
     saved = apply_edits(document, edits, remove)
     existing = {case.case_id for case in document.cases}
     new = [(_posix(e.unit), e.case_id) for e in edits if e.case_id not in existing]
-    for name, cases in _other_files(root) if new else []:
+    found, unreadable = _other_files(root) if new else ([], [])
+    _all_readable([name for name in unreadable if name != file])
+    for name, cases in found:
         used = {(_posix(c.unit), c.case_id) for c in cases} if name != file else set()
         if clash := sorted(used.intersection(new)):
             raise CliError(
@@ -253,8 +283,11 @@ def run_test_case_save_command(args: argparse.Namespace, stdout: TextIO) -> int:
     if saved != document:
         # A file that cannot be read back (a bad value path, say) is never written.
         adapter = RestrictedYamlAdapter()
-        parse_test_cases_document(adapter.load(dump_test_cases_document(saved), path=path), path=path)
-        save_test_cases_file(saved, path, discard_comments=args.discard_comments)
+        text = dump_test_cases_document(saved, keep_undigested=True)
+        written = parse_test_cases_document(adapter.load(text, path=path), path=path)
+        if {c.case_id: c for c in written.cases} != {c.case_id: c for c in saved.cases}:
+            raise CliError(text_for("cli.test_case.not_storable"), reason="invalid_edit")
+        save_test_cases_file(saved, path, discard_comments=args.discard_comments, keep_undigested=True)
     stdout.write(canonical_json(_view(root, file, path, None)))
     return EXIT_SUCCESS
 

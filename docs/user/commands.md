@@ -440,7 +440,8 @@ List the scopes of a project, sorted by name; an unreadable file is listed with 
 ## `test-case-form`
 
 Print what a case of one function can hold: its parameters in declaration order, the globals it accesses sorted by
-name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). `input` and `expected` say whether the harness can set or check a global,
+name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). A parameter that is a struct or union is not `usable`;
+`return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `input` and `expected` say whether the harness can set or check a global,
 with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
 or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
 static function are refused. Run `analyze` first.
@@ -470,7 +471,9 @@ Add, change, copy or remove cases of one `.tests` file and print it as `test-cas
 `unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
 `null` removes it, a name left out stays) and, for a new case, `copy_of`. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
-the file has comments and `--discard-comments` is not given.
+the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
+stays stale. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
+read.
 
 | option | required | value |
 |---|---|---|

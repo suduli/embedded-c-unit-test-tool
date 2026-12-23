@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from ectt.gui.caseeditor import CaseEditSession, Column
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
@@ -160,3 +162,29 @@ def test_an_unreadable_file_is_not_opened_for_editing(tmp_path: Path) -> None:
     (tmp_path / FILE).write_text("nonsense: [", encoding="utf-8")
     session = CaseEditSession.open(str(tmp_path), "", UNIT, "add", FILE)
     assert not session.loaded and session.error and not session.can_add
+
+
+def test_without_an_analysis_or_a_case_nothing_can_be_added(tmp_path: Path) -> None:
+    _project(tmp_path, [])
+    session = opened(tmp_path)
+    assert session.loaded and not session.can_add and session.error
+
+
+def test_a_copy_keeps_its_sources_spelling_of_the_unit(tmp_path: Path) -> None:
+    session = project(tmp_path, _case("c.1", "add", unit=f"./{UNIT}"))
+    new = session.copy("c.1")
+    assert session.save() == "" and new in stored(tmp_path)
+
+
+@pytest.mark.parametrize("comparison, editable", [({}, False), ({"return": {"absolute": "0.1"}}, True)])
+def test_a_float_result_is_edited_only_where_it_has_a_tolerance(
+    tmp_path: Path, comparison: dict[str, dict[str, str]], editable: bool
+) -> None:
+    case = refresh_digest(
+        DataDrivenTestCase("c.1", UNIT, "add", TestCaseInputs({"a": "1"}), TestCaseExpected("1.5", comparison=comparison), ())
+    )
+    session = project(tmp_path, case)
+    session._tolerance = {("return", "")}  # what the form says for a float return
+    returns = column(session, "return")
+    session.set_value("c.1", returns, "2.5")
+    assert session.dirty == editable and bool(session.why_not("c.1", returns)) != editable

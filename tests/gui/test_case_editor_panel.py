@@ -227,3 +227,18 @@ def test_a_case_made_in_the_editor_builds_and_runs(app: QApplication, tmp_path: 
     cell(window, "add.1", "returns (int)").setText("6")
     assert window.editor.save()
     assert run_tree() == (0, 1)
+
+
+def test_after_a_refused_save_reload_reads_the_file_again(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """verifies: TOOL-UIX-150"""
+    window = opened(tmp_path)
+    cell(window, "c.1", "a").setText("7")
+    save_test_cases_file(TestCasesFile(1, (_case("c.1", "add", a="8"),)), tmp_path / FILE)
+    window.tabs.setCurrentWidget(window.tree)
+    answer(monkeypatch, Buttons.Save)
+    assert not window.close() and window.tabs.currentWidget() is window.editor
+    answer(monkeypatch, Buttons.Discard)
+    window.editor.reload_button.click()
+    assert cell(window, "c.1", "a").text() == "8" and not window.editor.save_button.isEnabled()

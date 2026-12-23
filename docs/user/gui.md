@@ -63,7 +63,9 @@ The **Test cases** tab shows one row per case of the function chosen with **Edit
 value of each global the function accesses, the expected return value and the expected final globals. Columns and
 types come from the analysis file given on the Tree tab; without one, only the values the cases already hold have
 columns. Some values cannot be changed here (hover for the reason): a member or element, a structured return or a
-global the harness cannot use. A blank cell means "not given". The **Notes** column names a parameter with no value.
+global the harness cannot use. A float result can be edited only where the case already has a tolerance for it, and no
+case is added to a function with a struct or union parameter, or without an analysis file when it has no case yet.
+**Reload** reads the file again. A blank cell means "not given". The **Notes** column names a parameter with no value.
 
 **Add** and **Copy** create a case with an id the tool picks; a copy keeps the stubs, requirements and suites.
 **Remove** and every edit reach the `.tests` file only on **Save**. Only edited cases change. A file changed by someone

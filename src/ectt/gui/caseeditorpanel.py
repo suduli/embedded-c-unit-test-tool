@@ -46,6 +46,8 @@ class _Delegate(QStyledItemDelegate):
 class CaseEditorPanel(QWidget):
     #: Emitted after the file is written.
     saved = Signal()
+    #: Emitted when a save is refused, so the reason can be shown.
+    save_failed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -75,12 +77,14 @@ class CaseEditorPanel(QWidget):
         self.add_button = button("add")
         self.copy_button = button("copy")
         self.remove_button = button("remove")
+        self.reload_button = button("reload")
         self.save_button = button("save")
 
         actions = QHBoxLayout()
         for action in (self.add_button, self.copy_button, self.remove_button):
             actions.addWidget(action)
         actions.addStretch(1)
+        actions.addWidget(self.reload_button)
         actions.addWidget(self.save_button)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
@@ -94,6 +98,7 @@ class CaseEditorPanel(QWidget):
         self.copy_button.clicked.connect(self.copy)
         self.remove_button.clicked.connect(self.remove)
         self.save_button.clicked.connect(self.save)
+        self.reload_button.clicked.connect(self.reload)
 
     # -- showing -------------------------------------------------------------
 
@@ -135,9 +140,9 @@ class CaseEditorPanel(QWidget):
             for row, case_id in enumerate(rows):
                 self.table.setItem(row, 0, self._cell(case_id))
                 for number, shown in enumerate(session.columns, start=1):
-                    self.table.setItem(
-                        row, number, self._cell(session.value(case_id, shown), shown.editable, shown.why_not)
-                    )
+                    why = session.why_not(case_id, shown)
+                    editable = shown.editable and not why
+                    self.table.setItem(row, number, self._cell(session.value(case_id, shown), editable, why))
                 self.table.setItem(row, len(headers) - 1, self._cell("; ".join(session.problems(case_id))))
             self.heading.setText(
                 text_for("gui.cases.title", function=session.function, unit=session.unit, file=session.file)
@@ -187,6 +192,7 @@ class CaseEditorPanel(QWidget):
         self.copy_button.setEnabled(adding and row)
         self.remove_button.setEnabled(session is not None and row)
         self.save_button.setEnabled(session is not None and session.dirty)
+        self.reload_button.setEnabled(session is not None)
 
     # -- editing -------------------------------------------------------------
 
@@ -255,10 +261,19 @@ class CaseEditorPanel(QWidget):
         error = session.save(discard_comments=bool(session.comments))
         if error:
             self.message.setText(error)
+            self.save_failed.emit()
             return False
         self._fill()
         self.saved.emit()
         return True
+
+    def reload(self) -> None:
+        """Read the file again, after asking about unsaved edits."""
+        session = self.session
+        if session is None or not self.confirm_leave():
+            return
+        self.session = CaseEditSession.open(session.root, session.analysis, session.unit, session.function, session.file)
+        self._fill()
 
     def confirm_leave(self) -> bool:
         """True when nothing is unsaved, or the user saved or discarded it."""

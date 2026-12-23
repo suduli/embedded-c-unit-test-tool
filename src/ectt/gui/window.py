@@ -109,6 +109,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.editor, text_for("gui.tab.cases"))
         self.tree.edit_requested.connect(self._edit_cases)
         self.editor.saved.connect(self.tree.load)
+        self.editor.save_failed.connect(self._show_editor)
         self.results = ResultsPanel()
         tabs.addTab(self.results, text_for("gui.tab.results"))
         self.tree.loaded.connect(self.results.show_tree)
@@ -125,6 +126,9 @@ class MainWindow(QMainWindow):
 
         self.operations.currentTextChanged.connect(self._select)
         self.run_button.clicked.connect(self._run)
+
+    def _show_editor(self) -> None:
+        self.tabs.setCurrentWidget(self.editor)
 
     def _edit_cases(self, node: Node) -> None:
         tree = self.tree.tree

@@ -43,7 +43,7 @@ def _column(section: str, name: str, type_name: str = "", editable: bool = True,
     return Column(section, name, title, editable, text_for(f"gui.cases.why.{why}") if why in _REASONS else why)
 
 
-_REASONS = ("nested", "composite", "return", "unknown")
+_REASONS = ("nested", "composite", "return", "unknown", "structured")
 
 
 def _posix(path: str) -> str:
@@ -61,7 +61,10 @@ def _columns(form: dict[str, Any] | None, cases: list[dict[str, Any]]) -> list[C
     """The function's columns from the analysis, plus one for every value the cases hold beyond them."""
     columns: list[Column] = []
     if form is not None:
-        columns += [_column("parameters", p["name"], p["type"]) for p in form["parameters"]]
+        columns += [
+            _column("parameters", p["name"], p["type"], p["usable"], "" if p["usable"] else "structured")
+            for p in form["parameters"]
+        ]
         columns += [_column("globals", g["name"], g["type"], g["input"], "" if g["input"] else g["why_not"]) for g in form["globals"]]
         if form["return"]:
             comparable = form["return_comparable"]
@@ -115,6 +118,7 @@ class CaseEditSession:
     _changes: dict[str, dict[tuple[str, str], str]] = field(default_factory=dict)
     _new: dict[str, str] = field(default_factory=dict)  # new id to the case it copies, or ""
     _removed: set[str] = field(default_factory=set)
+    _tolerance: set[tuple[str, str]] = field(default_factory=set)  # expectations that need one
 
     @classmethod
     def open(cls, root: str, analysis: str, unit: str, function: str, file: str = "") -> CaseEditSession:
@@ -135,6 +139,11 @@ class CaseEditSession:
             if answer.ok and answer.data:
                 form = answer.data
                 session._parameters = [p["name"] for p in form["parameters"]]
+                session._tolerance = {("expected_globals", g["name"]) for g in form["globals"] if g["needs_tolerance"]}
+                if form["return_needs_tolerance"]:
+                    session._tolerance.add(("return", ""))
+                if not all(p["usable"] for p in form["parameters"]):
+                    session.error, session.can_add = text_for("gui.cases.cannot_add"), False
             else:
                 # Existing cases can still be edited; a new one might not be runnable.
                 session.error, session.can_add = answer.error, False
@@ -142,6 +151,9 @@ class CaseEditSession:
         session.columns = _columns(form, cases)
         if form is None:
             session._parameters = [c.name for c in session.columns if c.section == "parameters"]
+            if not analysis and not cases:
+                # Nothing says what the inputs are; a case without them stops the unit's build.
+                session.error, session.can_add = text_for("gui.cases.needs_analysis"), False
         return session
 
     def _take(self, view: dict[str, Any]) -> None:
@@ -175,8 +187,20 @@ class CaseEditSession:
         changes = self._changes.get(case_id, {})
         return changes[key] if key in changes else self._stored(case_id, column)
 
+    def why_not(self, case_id: str, column: Column) -> str:
+        """Why this cell cannot be changed, or ``""`` when it can."""
+        if not column.editable:
+            return column.why_not
+        if (column.section, column.name) in self._tolerance:
+            case = self._cases.get(self._new.get(case_id, case_id))
+            target = column.name or "return"
+            if case is None or target not in case["tolerances"]:
+                return text_for("gui.cases.why.tolerance")
+        return ""
+
     def set_value(self, case_id: str, column: Column, text: str) -> None:
-        if not column.editable or case_id not in self.rows():
+        editable = column.editable and not self.why_not(case_id, column)
+        if not editable or case_id not in self.rows():
             return
         if not text.strip():
             text = ""
@@ -225,7 +249,8 @@ class CaseEditSession:
         return bool(self._changes or self._new or self._removed)
 
     def _edit(self, case_id: str) -> dict[str, Any]:
-        case = self._cases.get(case_id)
+        # A copy keeps its source's spelling of the unit, which the save compares exactly.
+        case = self._cases.get(case_id) or self._cases.get(self._new.get(case_id, ""))
         edit: dict[str, Any] = {
             "id": case_id,
             "unit": case["unit"] if case else self.unit,
