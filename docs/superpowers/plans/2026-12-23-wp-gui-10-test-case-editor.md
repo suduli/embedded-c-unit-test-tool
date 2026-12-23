@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft for owner review. Work item: [#133](https://github.com/suduli/embedded-c-unit-test-tool/issues/133), deferred by the owner on 2026-12-11. Do not start until the owner lifts that and accepts the criteria below.
+**Status:** implemented on `feature/133-test-case-editor` (2026-12-23), started on the drafted criteria and defaults. Work item: [#133](https://github.com/suduli/embedded-c-unit-test-tool/issues/133). Evidence: `docs/verification/WP-GUI-10-analysis.md`.
 
 **Goal:** Let a user add, edit, copy and delete data-driven test cases in the window, in a table with one row per case.
 
