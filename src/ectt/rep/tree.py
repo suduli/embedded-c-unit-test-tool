@@ -573,7 +573,7 @@ def _line_states(lines: list[str]) -> list[int]:
             taken = open_ifs[-1][1]
             value = _LIVE if name == "else" else _condition(rest) if name == "elif" else _UNKNOWN
             here = min(value, _LIVE - taken)
-            open_ifs[-1] = (here, max(taken, here))
+            open_ifs[-1] = (here, max(taken, value))
         elif name == "endif" and open_ifs:
             open_ifs.pop()
         states.append(min((here for here, _ in open_ifs), default=_LIVE))

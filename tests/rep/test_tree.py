@@ -601,6 +601,7 @@ _A = "void ectt_test_a(void) {}\n"
         (f"#if defined(NEVER)\n#if 1\n{_A}#endif\n#endif\n{_A}", 6),
         (f"#ifndef GUARD\n{_A}#endif\n", 2),
         (f"#ifdef X\n{_A}#else\n{_A}#endif\n", 0),
+        (f"#ifdef X\n#elif 1\n{_A}#else\n{_A}#endif\n", 3),
     ],
 )
 def test_a_disabled_copy_of_a_test_is_not_chosen(tmp_path: Path, source: str, line: int) -> None:
