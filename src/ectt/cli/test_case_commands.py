@@ -1,0 +1,299 @@
+# implements: TOOL-UIX-150, TOOL-UIX-010
+"""Commands over data-driven test cases: ``test-case-form``, ``test-case-show``, ``test-case-save``.
+
+Satisfies: TOOL-UIX-150, TOOL-UIX-010.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, TextIO
+
+from ectt.ana.model import AnalysisUnit, FunctionModel, TypeModel
+from ectt.ana.persist import read_analysis_model
+from ectt.cli.errors import CliError
+from ectt.cli.exit_codes import EXIT_SUCCESS
+from ectt.core.determinism import canonical_json
+from ectt.core.errors import EcttError
+from ectt.core.text import message as text_for
+from ectt.gen.datacase import global_refusal, variables_by_name
+from ectt.gen.globals import resolve_global_exposures, spell_type
+from ectt.gen.testbody import scalar_kind
+from ectt.prj.errors import InvalidRelativePathError, ProjectConfinementError
+from ectt.prj.paths import validate_project_path
+from ectt.prj.project import Project
+from ectt.prj.yaml_adapter import RestrictedYamlAdapter, detect_yaml_comments
+from ectt.rep.tree import unit_key
+from ectt.tcm.datacases import (
+    DataDrivenTestCase,
+    TestCasesFile,
+    dump_test_cases_document,
+    load_test_cases_file,
+    parse_test_cases_document,
+    save_test_cases_file,
+)
+from ectt.tcm.edit import CaseEdit, apply_edits
+
+__all__ = ["HANDLERS"]
+
+_REQUIRED = ("id", "unit", "function")
+_MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
+_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of"})
+
+
+def _posix(path: str) -> str:
+    text = path.replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+# -- test-case-form ------------------------------------------------------------
+
+
+def _function(
+    analysis: str, unit_path: str, name: str
+) -> tuple[AnalysisUnit, FunctionModel, Mapping[str, TypeModel]]:
+    model = read_analysis_model(analysis)
+    unit = next((u for u in model.units if u.path == unit_path), None)
+    if unit is None:
+        raise CliError(text_for("cli.test_case.unknown_unit", unit=unit_path), reason="unknown_unit")
+    if unit.status == "failed":
+        raise CliError(text_for("cli.test_case.failed_unit", unit=unit_path), reason="failed_unit")
+    function = next((f for f in unit.functions if f.name == name), None)
+    if function is None:
+        raise CliError(text_for("cli.test_case.unknown_function", function=name, unit=unit_path), reason="unknown_function")
+    if function.linkage == "internal":
+        raise CliError(text_for("cli.test_case.static_function", function=name), reason="static_function")
+    return unit, function, model.types
+
+
+def _structured(type_ref: str, types: Mapping[str, TypeModel]) -> bool:
+    """Whether the type is a struct or union, followed through typedefs."""
+    seen: set[str] = set()
+    model = types.get(type_ref.removeprefix("ref:"))
+    while model is not None and model.kind == "typedef" and model.underlying_type:
+        key = model.underlying_type.removeprefix("ref:")
+        if key in seen:
+            break
+        seen.add(key)
+        model = types.get(key)
+    return model is not None and model.kind in ("struct", "union")
+
+
+def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
+    """What a case of the function can hold: the columns of a table of its cases."""
+    unit, function, types = _function(args.analysis, args.unit, args.function)
+    variables = variables_by_name(resolve_global_exposures(unit, types))
+    accessed = []
+    for name in sorted({access.name for access in function.globals}):
+        variable = variables.get(name)
+        init = global_refusal(name, variable, types, is_input=True)
+        final = global_refusal(name, variable, types, is_input=False)
+        refusal = init or final
+        accessed.append(
+            {
+                "name": name,
+                "type": (variable.c_type if variable else "") or "?",
+                "input": init is None,
+                "expected": final is None,
+                "why_not": refusal[1] if refusal else "",
+                "needs_tolerance": variable is not None and scalar_kind(variable.c_type, types) == "float",
+            }
+        )
+    returns = spell_type(function.return_type, types) or "?"
+    stdout.write(
+        canonical_json(
+            {
+                "unit": unit.path,
+                "function": function.name,
+                "parameters": [
+                    {"name": p.name, "type": spell_type(p.type, types) or "?", "usable": not _structured(p.type, types)}
+                    for p in function.parameters
+                ],
+                "globals": accessed,
+                "return": "" if returns == "void" else returns,
+                "return_comparable": scalar_kind(returns, types) is not None,
+                "return_needs_tolerance": scalar_kind(returns, types) == "float",
+            }
+        )
+    )
+    return EXIT_SUCCESS
+
+
+# -- test-case-show and test-case-save -----------------------------------------
+
+
+def _case_path(root: Path, file: str) -> tuple[str, Path]:
+    """``file`` as a ``tests/**/*.tests`` path really inside the project, or a refusal."""
+    refused = CliError(text_for("cli.test_case.not_a_file", file=file), reason="not_a_test_case_file")
+    try:
+        relative = validate_project_path(file)
+    except (InvalidRelativePathError, ProjectConfinementError):
+        raise refused from None
+    path = root / relative
+    if not (relative.startswith("tests/") and relative.endswith(".tests")):
+        raise refused
+    if not path.resolve().is_relative_to(root.resolve() / "tests"):
+        raise refused
+    return relative, path
+
+
+def _other_files(root: Path) -> tuple[list[tuple[str, tuple[DataDrivenTestCase, ...]]], list[str]]:
+    """``(every readable .tests file and its cases, the files that cannot be read)``."""
+    found, unreadable = [], []
+    for path in sorted((root / "tests").rglob("*.tests")):
+        name = path.relative_to(root).as_posix()
+        try:
+            found.append((name, load_test_cases_file(path).cases))
+        except (EcttError, OSError, ValueError):
+            unreadable.append(name)
+    return found, unreadable
+
+
+def _all_readable(unreadable: list[str]) -> None:
+    """Refuse where a unit's file or a new id cannot be chosen without reading every file."""
+    if unreadable:
+        raise CliError(text_for("cli.test_case.unreadable", files=", ".join(unreadable)), reason="unreadable_test_cases")
+
+
+def _read(path: Path) -> tuple[str, int, TestCasesFile]:
+    """``(digest of the bytes, comment count, document)``; a missing file is an empty one."""
+    if not path.exists():
+        return "", 0, TestCasesFile(1, ())
+    data = path.read_bytes()
+    text = data.decode("utf-8")
+    document = parse_test_cases_document(RestrictedYamlAdapter().load(text, path=path), path=path)
+    return hashlib.sha256(data).hexdigest(), len(detect_yaml_comments(text)), document
+
+
+def _shown(case: DataDrivenTestCase) -> dict[str, Any]:
+    return {
+        "id": case.case_id,
+        "unit": case.unit,
+        "function": case.function,
+        "stale": case.stale,
+        "author": case.origin.author,
+        "parameters": dict(case.inputs.parameters),
+        "globals": dict(case.inputs.global_inits),
+        "return": case.expected.return_value,
+        "expected_globals": dict(case.expected.global_finals),
+        "expected_out_parameters": dict(case.expected.out_parameters),
+        "stubs": [stub.name for stub in case.stubs],
+        "tolerances": sorted(case.expected.comparison),
+    }
+
+
+def _view(root: Path, file: str, path: Path, unit: str | None) -> dict[str, Any]:
+    digest, comments, document = _read(path)
+    view: dict[str, Any] = {
+        "file": file,
+        "digest": digest,
+        "comments": comments,
+        "cases": [_shown(case) for case in document.cases],
+    }
+    if unit:
+        holding = {
+            name: [case.case_id for case in cases if _posix(case.unit) == _posix(unit)]
+            for name, cases in _other_files(root)[0]
+        }
+        view["unit_files"] = [name for name, ids in holding.items() if ids]
+        # Ids this file cannot show but a new case of the unit must not use.
+        view["taken_ids"] = sorted({i for name, ids in holding.items() if name != file for i in ids})
+    return view
+
+
+def run_test_case_show_command(args: argparse.Namespace, stdout: TextIO) -> int:
+    root = Path(Project.open(args.root).root)
+    file = args.file
+    if not file:
+        if not args.unit:
+            raise CliError(text_for("cli.test_case.file_or_unit"), reason="file_or_unit_needed")
+        # The unit's cases stay in one file: a run takes one.
+        found, unreadable = _other_files(root)
+        _all_readable(unreadable)
+        holding = [n for n, cases in found if any(_posix(c.unit) == _posix(args.unit) for c in cases)]
+        file = holding[0] if holding else f"tests/{unit_key(args.unit)}.tests"
+    file, path = _case_path(root, file)
+    stdout.write(canonical_json(_view(root, file, path, args.unit)))
+    return EXIT_SUCCESS
+
+
+def _json(text: str, option: str) -> list[Any]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, list):
+        raise CliError(text_for("cli.test_case.must_be_a_list", option=option), reason="invalid_json_list")
+    return data
+
+
+def _edit(entry: Any) -> CaseEdit:
+    def refuse(why: str) -> CliError:
+        return CliError(text_for("cli.test_case.invalid_edit", why=why), reason="invalid_edit")
+
+    if not isinstance(entry, dict):
+        raise refuse("each edit must be an object")
+    if unknown := sorted(set(entry) - _EDIT_KEYS):
+        raise refuse(f"unknown key(s) {unknown}")
+    for key in _REQUIRED:
+        if not isinstance(entry.get(key), str) or not entry[key].strip():
+            raise refuse(f"'{key}' is required")
+    maps: dict[str, dict[str, str | None]] = {}
+    for key, name in _MAPS.items():
+        values = entry.get(key, {})
+        if not isinstance(values, dict) or not all(k and (v is None or isinstance(v, str)) for k, v in values.items()):
+            raise refuse(f"'{key}' of '{entry['id']}' must map names to text or null")
+        maps[name] = values
+    returns, copy_of = entry.get("return"), entry.get("copy_of", "")
+    if not (returns is None or isinstance(returns, str)) or not isinstance(copy_of, str):
+        raise refuse(f"'return' and 'copy_of' of '{entry['id']}' must be text")
+    return CaseEdit(
+        entry["id"], entry["unit"], entry["function"],
+        return_value=returns, set_return="return" in entry, copy_of=copy_of, **maps,
+    )
+
+
+def run_test_case_save_command(args: argparse.Namespace, stdout: TextIO) -> int:
+    root = Path(Project.open(args.root).root)
+    file, path = _case_path(root, args.file)
+    edits = [_edit(entry) for entry in _json(args.edits, "--edits")]
+    remove = _json(args.remove, "--remove") if args.remove else []
+    if not all(isinstance(item, str) for item in remove):
+        raise CliError(text_for("cli.test_case.must_be_a_list", option="--remove"), reason="invalid_json_list")
+    digest, _comments, document = _read(path)
+    if digest != args.digest:
+        raise CliError(text_for("cli.test_case.changed", file=file), reason="test_cases_changed")
+    saved = apply_edits(document, edits, remove)
+    existing = {case.case_id for case in document.cases}
+    new = [(_posix(e.unit), e.case_id) for e in edits if e.case_id not in existing]
+    found, unreadable = _other_files(root) if new else ([], [])
+    _all_readable([name for name in unreadable if name != file])
+    for name, cases in found:
+        used = {(_posix(c.unit), c.case_id) for c in cases} if name != file else set()
+        if clash := sorted(used.intersection(new)):
+            raise CliError(
+                text_for("cli.test_case.duplicate_id", case=clash[0][1], file=name), reason="duplicate_case_id"
+            )
+    if saved != document:
+        # A file that cannot be read back (a bad value path, say) is never written.
+        adapter = RestrictedYamlAdapter()
+        text = dump_test_cases_document(saved, keep_undigested=True)
+        written = parse_test_cases_document(adapter.load(text, path=path), path=path)
+        if {c.case_id: c for c in written.cases} != {c.case_id: c for c in saved.cases}:
+            raise CliError(text_for("cli.test_case.not_storable"), reason="invalid_edit")
+        save_test_cases_file(saved, path, discard_comments=args.discard_comments, keep_undigested=True)
+    stdout.write(canonical_json(_view(root, file, path, None)))
+    return EXIT_SUCCESS
+
+
+HANDLERS = {
+    "test-case-form": run_test_case_form_command,
+    "test-case-show": run_test_case_show_command,
+    "test-case-save": run_test_case_save_command,
+}

@@ -97,6 +97,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         generate_harness,
         project_commands,
         scope_commands,
+        test_case_commands,
         tree_command,
         version_command,
     )
@@ -110,6 +111,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         **archive_commands.HANDLERS,
         **project_commands.HANDLERS,
         **scope_commands.HANDLERS,
+        **test_case_commands.HANDLERS,
         **tree_command.HANDLERS,
         **coverage_annotate.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,

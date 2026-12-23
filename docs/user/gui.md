@@ -52,10 +52,29 @@ line coverage and a **stale** mark; [`project-tree`](commands.md#project-tree) s
   harness generated once on the command line with `--stubs`; the window reuses them afterwards. When generating
   again is refused, the harness that is there is built, and the console says so. A unit whose cases are
   spread over several `.tests` files, or share a file with another unit, is not run. **Cancel** stops the run, as does
-  closing the window. The window runs no coverage, so the coverage column shows data only for gcov documents you have
-  put in the results folder.
-- **Open file** shows the node's source or `.tests` file, read only; there is no test editor yet.
+  closing the window. Coverage is measured when the environment asks for it.
+- **Open file** shows the node's source or `.tests` file, read only.
+- **Edit tests** opens the cases of a function, or of a generated case, on the Test cases tab.
 - **Save report** writes the node, with everything under it, as JSON.
+
+## Test cases tab
+
+The **Test cases** tab shows one row per case of the function chosen with **Edit tests**: its parameters, the initial
+value of each global the function accesses, the expected return value and the expected final globals. Columns and
+types come from the analysis file given on the Tree tab; without one, only the values the cases already hold have
+columns. Some values cannot be changed here (hover for the reason): a member or element, a structured return or a
+global the harness cannot use. A float result can be edited only where the case already has a tolerance for it, and no
+case is added to a function with a struct or union parameter, or without an analysis file when it has no case yet.
+**Reload** reads the file again. A blank cell means "not given". The **Notes** column names a parameter with no value.
+
+**Add** and **Copy** create a case with an id the tool picks; a copy keeps the stubs, requirements and suites.
+**Remove** and every edit reach the `.tests` file only on **Save**. Only edited cases change. A file changed by someone
+else since it was loaded is not overwritten, and a file with comments is written only after you agree to lose them.
+Opening another function or closing the window with unsaved edits asks first. A unit with no `.tests` file gets
+`tests/<unit key>.tests` on the first save. The tab does nothing the commands
+[`test-case-form`](commands.md#test-case-form), [`test-case-show`](commands.md#test-case-show) and
+[`test-case-save`](commands.md#test-case-save) cannot do. Static functions, type checks, stubs and ranges are not
+offered yet.
 
 ## Results tab
 

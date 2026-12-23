@@ -289,6 +289,25 @@ _SCOPE_CREATE_ARGUMENTS = (
 )
 _SCOPE_LIST_ARGUMENTS = (Argument("--root", required=True, help=text_for("cli.arg.scope.root")),)
 
+_TEST_CASE_FORM_ARGUMENTS = (
+    Argument("--analysis", required=True, help=text_for("cli.arg.scope.analysis")),
+    Argument("--unit", required=True, help=text_for("cli.arg.test_case.unit")),
+    Argument("--function", required=True, help=text_for("cli.arg.test_case.function")),
+)
+_TEST_CASE_SHOW_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.scope.root")),
+    Argument("--file", help=text_for("cli.arg.test_case.file")),
+    Argument("--unit", help=text_for("cli.arg.test_case.show_unit")),
+)
+_TEST_CASE_SAVE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.scope.root")),
+    Argument("--file", required=True, help=text_for("cli.arg.test_case.file")),
+    Argument("--edits", required=True, help=text_for("cli.arg.test_case.edits")),
+    Argument("--digest", required=True, help=text_for("cli.arg.test_case.digest")),
+    Argument("--remove", help=text_for("cli.arg.test_case.remove")),
+    Argument("--discard-comments", kind="flag", help=text_for("cli.arg.test_case.discard_comments")),
+)
+
 _ARCHIVE_EXPORT_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.archive_export.root")),
     Argument("--out", required=True, help=text_for("cli.arg.archive_export.out")),
@@ -403,6 +422,9 @@ def default_catalogue() -> Catalogue:
         ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
         ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),
         ("project-tree", text_for("cli.op.project-tree.summary"), _PROJECT_TREE_ARGUMENTS),
+        ("test-case-form", text_for("cli.op.test-case-form.summary"), _TEST_CASE_FORM_ARGUMENTS),
+        ("test-case-show", text_for("cli.op.test-case-show.summary"), _TEST_CASE_SHOW_ARGUMENTS),
+        ("test-case-save", text_for("cli.op.test-case-save.summary"), _TEST_CASE_SAVE_ARGUMENTS),
         ("coverage-annotate", text_for("cli.op.coverage-annotate.summary"), _COVERAGE_ANNOTATE_ARGUMENTS),
     ):
         catalogue.register(

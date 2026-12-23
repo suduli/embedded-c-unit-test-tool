@@ -648,8 +648,8 @@ def _origin_to_dict(origin: TestCaseOrigin) -> dict[str, Any]:
     return out
 
 
-def _case_to_dict(case: DataDrivenTestCase) -> dict[str, Any]:
-    if case.recorded_digest is None:
+def _case_to_dict(case: DataDrivenTestCase, keep_undigested: bool = False) -> dict[str, Any]:
+    if case.recorded_digest is None and not keep_undigested:
         raise MissingCaseFieldError(
             f"test case '{case.case_id}' has no recorded digest; refresh it with "
             "refresh_digest() before writing (digest binding is the staleness "
@@ -687,8 +687,9 @@ def _case_to_dict(case: DataDrivenTestCase) -> dict[str, Any]:
         "inputs": inputs,
         "expected": expected,
         "stubs": stubs,
-        "digest": case.recorded_digest,
     }
+    if case.recorded_digest is not None:
+        out["digest"] = case.recorded_digest
     if case.requirements:
         out["requirements"] = list(case.requirements)
     if case.suites:
@@ -703,6 +704,7 @@ def dump_test_cases_document(
     doc: TestCasesFile,
     *,
     adapter: SerializationAdapter | None = None,
+    keep_undigested: bool = False,
 ) -> str:
     """Serialize a :class:`TestCasesFile` to deterministic restricted-YAML text.
 
@@ -715,7 +717,7 @@ def dump_test_cases_document(
     yaml_adapter = adapter or RestrictedYamlAdapter()
     data: dict[str, Any] = {
         "schema_version": str(doc.schema_version),
-        "test_cases": [_case_to_dict(case) for case in sorted(doc.cases, key=lambda case: case.case_id)],
+        "test_cases": [_case_to_dict(case, keep_undigested) for case in sorted(doc.cases, key=lambda case: case.case_id)],
     }
     data.update(doc.extra)
     return yaml_adapter.dump(
@@ -731,6 +733,7 @@ def save_test_cases_file(
     *,
     adapter: SerializationAdapter | None = None,
     discard_comments: bool = False,
+    keep_undigested: bool = False,
 ) -> Path:
     """Atomically write a :class:`TestCasesFile` as restricted-YAML text.
 
@@ -741,7 +744,7 @@ def save_test_cases_file(
     """
     yaml_adapter = adapter or RestrictedYamlAdapter()
     target = Path(path)
-    text = dump_test_cases_document(doc, adapter=yaml_adapter)
+    text = dump_test_cases_document(doc, adapter=yaml_adapter, keep_undigested=keep_undigested)
     if target.exists():
         try:
             existing = target.read_text(encoding="utf-8")

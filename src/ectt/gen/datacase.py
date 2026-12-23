@@ -23,7 +23,7 @@ from ectt.gen.stubctl import _checked_value
 from ectt.gen.testbody import GlobalValue, StubbedCase, UutCall, scalar_kind
 from ectt.tcm.datacases import DataDrivenTestCase
 
-__all__ = ["stubbed_cases"]
+__all__ = ["global_refusal", "stubbed_cases", "variables_by_name"]
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_]\w*$")
 
@@ -48,6 +48,38 @@ def _unsupported(case: DataDrivenTestCase) -> list[tuple[str, str]]:
     return found
 
 
+def global_refusal(
+    name: str,
+    variable: GlobalExposure | None,
+    types: Mapping[str, TypeModel],
+    *,
+    is_input: bool,
+) -> tuple[str, str] | None:
+    """(reason, why) when a case cannot set (``is_input``) or check the global, else None."""
+    if not _IDENTIFIER.match(name):
+        return "unsupported_global_path", "a member or element; only whole scalars"
+    if variable is None:
+        return "unknown_global", "which the unit does not define"
+    if variable.storage_class == "static":
+        return "static_global", "which is static, so the harness cannot reach it"
+    if variable.mechanism == MECHANISM_NOT_REACHABLE:
+        return "unsupported_global_type", "whose type the analysis did not record"
+    if scalar_kind(variable.c_type, types) is None:
+        return "unsupported_global_type", f"of type '{variable.c_type}', not a scalar"
+    if is_input and "const" in variable.c_type.split():
+        return "const_global", "which is const and cannot be set"
+    return None
+
+
+def variables_by_name(variables: Sequence[GlobalExposure]) -> dict[str, GlobalExposure]:
+    """One exposure per name; an ``extern`` redeclaration of a static variable leaves it static."""
+    known: dict[str, GlobalExposure] = {}
+    for variable in variables:
+        if variable.name not in known or variable.storage_class == "static":
+            known[variable.name] = variable
+    return known
+
+
 def _unsupported_globals(
     case: DataDrivenTestCase,
     variables: Mapping[str, GlobalExposure],
@@ -60,21 +92,10 @@ def _unsupported_globals(
         ("expected.globals", case.expected.global_finals),
     ):
         for name in sorted(values):
-            variable = variables.get(name)
-            if not _IDENTIFIER.match(name):
-                reason, why = "unsupported_global_path", "a member or element; only whole scalars"
-            elif variable is None:
-                reason, why = "unknown_global", "which the unit does not define"
-            elif variable.storage_class == "static":
-                reason, why = "static_global", "which is static, so the harness cannot reach it"
-            elif variable.mechanism == MECHANISM_NOT_REACHABLE:
-                reason, why = "unsupported_global_type", "whose type the analysis did not record"
-            elif scalar_kind(variable.c_type, types) is None:
-                reason, why = "unsupported_global_type", f"of type '{variable.c_type}', not a scalar"
-            elif field == "inputs.globals" and "const" in variable.c_type.split():
-                reason, why = "const_global", "which is const and cannot be set"
-            else:
+            refusal = global_refusal(name, variables.get(name), types, is_input=field == "inputs.globals")
+            if refusal is None:
                 continue
+            reason, why = refusal
             # "'name' of type ..." reads without a comma.
             joiner = " " if why.startswith("of ") else ", "
             found.append((reason, f"{field} '{name}'{joiner}{why}"))
@@ -154,11 +175,7 @@ def stubbed_cases(
 ) -> tuple[StubbedCase, ...]:
     """Convert the cases of one unit; every unrenderable field is reported at once."""
     exposed = {function.name: function for function in functions}
-    known: dict[str, GlobalExposure] = {}
-    for variable in variables:
-        # An ``extern`` redeclaration of a static variable leaves it static.
-        if variable.name not in known or variable.storage_class == "static":
-            known[variable.name] = variable
+    known = variables_by_name(variables)
     refusals: list[tuple[str, str]] = []
     for case in cases:
         if case.unit != unit_path:
