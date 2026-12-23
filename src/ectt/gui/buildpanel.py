@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QLineEdit,
     QPlainTextEdit,
     QProgressBar,
@@ -46,6 +45,7 @@ from ectt.gui.commandlog import (
     exit_outcome,
     failed_outcome,
 )
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.sourceview import SourceView
 
 __all__ = ["BuildPanel"]
@@ -88,8 +88,7 @@ class BuildPanel(QWidget):
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
         self.busy.hide()
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
+        self.status = MessageLabel()
         row = QHBoxLayout()
         for widget in (self.build_button, self.cancel_button, self.busy):
             row.addWidget(widget)

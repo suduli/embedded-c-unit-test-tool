@@ -38,6 +38,9 @@ without tests kept a run in which every test passed from being a success. Checki
 showed one more: a run was called a success although a `.tests` file could not be read. It is corrected too. These last
 corrections have tests, most of which were seen to fail on the code before, but no review of their own.
 
+A long path or test name in a message no longer widens the window: it wraps at its separators, or is cut with an
+ellipsis where there is one line (`test_a_long_path_in_a_message_wraps_and_does_not_widen_the_window`).
+
 ## Where it differs from the plan
 
 - `Alt+Home` opens the start page, not `Ctrl+Home`: tables and the tree use that key to go to their first row.

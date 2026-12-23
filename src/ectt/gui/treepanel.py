@@ -58,8 +58,10 @@ from ectt.gui.commandlog import (
 )
 from ectt.gui.coverage import percent
 from ectt.gui.environments import ProjectSession
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.results import FinishedTest, RunOutcome, RunProgress
 from ectt.gui.resultspanel import show_source
+from ectt.gui.runview import ElidedLabel
 from ectt.gui.sourceview import SourceView
 from ectt.gui.treemodel import (
     Tree,
@@ -176,9 +178,7 @@ class TreePanel(QWidget):
         if isinstance(app, QGuiApplication):
             app.paletteChanged.connect(lambda _palette: self.show_tree())
 
-        self.message = QLabel()
-        self.message.setWordWrap(True)
-        self.message.setTextFormat(Qt.TextFormat.PlainText)
+        self.message = MessageLabel()
         self.message.hide()  # until it says something: an empty line would push the tree down
         self.details = SourceView()
         self.details.setAccessibleName(text_for("gui.tree.details"))
@@ -245,8 +245,7 @@ class TreePanel(QWidget):
         layout.addWidget(split, 1)
         self.bar = QProgressBar()
         self.bar.setVisible(False)
-        self.status_line = QLabel()
-        self.status_line.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_line = ElidedLabel()  # it holds the name of a test, which must not widen the panel
         layout.addWidget(self.bar)
         layout.addWidget(self.status_line)
         layout.addLayout(run_row)

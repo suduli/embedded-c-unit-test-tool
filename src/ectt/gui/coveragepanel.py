@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QPushButton,
     QScrollArea,
     QSplitter,
@@ -32,6 +31,7 @@ from ectt.gui import theme
 from ectt.gui.build import source_excerpt
 from ectt.gui.coverage import Annotation, annotate, unit_choices
 from ectt.gui.coveragebars import CoverageBars
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.treemodel import Tree
 
 __all__ = ["CoveragePanel"]
@@ -54,8 +54,7 @@ class CoveragePanel(QWidget):
         self.environment.setAccessibleName(text_for("gui.coverage.environment"))
         self.unit = QComboBox()
         self.unit.setAccessibleName(text_for("gui.coverage.unit"))
-        self.summary = QLabel(text_for("gui.coverage.none"))
-        self.summary.setWordWrap(True)
+        self.summary = MessageLabel(text_for("gui.coverage.none"))
         self.table = QTableWidget(0, 4)
         self.table.setTabKeyNavigation(False)  # Tab goes on to the next control; the arrow keys move in the table
         self.table.setHorizontalHeaderLabels(
@@ -72,8 +71,7 @@ class CoveragePanel(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(text_for("gui.tab.coverage"))
         self.report = QPushButton(text_for("gui.coverage.open_report"))
-        self.message = QLabel()
-        self.message.setWordWrap(True)
+        self.message = MessageLabel()
 
         overview = QScrollArea()
         overview.setWidget(self.bars)

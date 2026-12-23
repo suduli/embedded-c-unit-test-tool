@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -27,6 +26,7 @@ from PySide6.QtWidgets import (
 from ectt.core.text import message as text_for
 from ectt.gui import theme
 from ectt.gui.environments import CHOICES, EnvironmentForm, ProjectSession
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.runview import ElidedLabel
 
 __all__ = ["EnvironmentDialog", "ProjectPanel"]
@@ -77,8 +77,7 @@ class ProjectPanel(QWidget):
         self.title = theme.mark(ElidedLabel(), kind="heading")  # it holds a path, which must not widen the window
         self.environments = QListWidget()
         self.environments.setAccessibleName(text_for("gui.env.list"))
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
+        self.status = MessageLabel()
         #: The environment list as the engine last gave it.
         self.entries: list[dict[str, object]] = []
         self.buttons: dict[str, QPushButton] = {}

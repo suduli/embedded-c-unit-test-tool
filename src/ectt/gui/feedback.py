@@ -6,6 +6,7 @@ Neither takes the keyboard focus from what the user is doing (TOOL-UIX-360, TOOL
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -24,11 +25,35 @@ from PySide6.QtWidgets import (
 from ectt.core.text import message as text_for
 from ectt.gui import motion, theme
 
-__all__ = ["RUN_TONES", "RunChip", "Toast", "ToastHost"]
+__all__ = ["RUN_TONES", "MessageLabel", "RunChip", "Toast", "ToastHost"]
 
 Action = tuple[str, Callable[[], object]]
 
 _WIDTH = 8 * theme.TARGET
+
+
+class MessageLabel(QLabel):
+    """Wrapped text that may hold a long path. Qt breaks lines at spaces only, so a path would widen the window.
+
+    ``text()`` gives back what was set. What is drawn has invisible break points, so do not make this one selectable.
+    """
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__()
+        self._text = ""
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        if self.accessibleName() == self._text:  # not one the panel gave
+            self.setAccessibleName(text)  # a screen reader spells the path without the break points
+        self._text = text
+        # In a long word: after each separator, and inside a name that is itself long.
+        super().setText(re.sub(r"\S{21,}", lambda word: re.sub(r"[\\/]|[^\\/]{20}", "\\g<0>\u200b", word[0]), text))
+
+    def text(self) -> str:
+        return self._text
 
 
 class Toast(QFrame):
@@ -48,8 +73,7 @@ class Toast(QFrame):
         self.setAccessibleDescription(text)
         theme.mark(self, card="raised")
         self.title = theme.mark(QLabel(title), kind="heading", tone=tone)
-        self.text = QLabel(text)
-        self.text.setWordWrap(True)
+        self.text = MessageLabel(text)
         for label in (self.title, self.text):
             label.setTextFormat(Qt.TextFormat.PlainText)
         row = QHBoxLayout()

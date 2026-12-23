@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QTreeView
 from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.gui import motion, settings, theme
 from ectt.gui.build import BuildReport
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.results import FinishedTest, RunOutcome
 from ectt.gui.window import MainWindow
 from tests.gui.test_theme import _loaded_window
@@ -531,3 +532,44 @@ def test_a_build_of_another_project_is_told_by_name(
     window._build_ended(ending, 0.9)
     assert window.said.text().startswith(f"Build of {before} ended") and words in window.said.text()
     assert window.chip.state == "idle"
+
+
+LONG_PATH = "C:\\" + "\\".join(["a_folder_name"] * 12) + "\\" + "x" * 80 + ".tests"
+
+
+@pytest.mark.parametrize("path", [LONG_PATH, LONG_PATH.replace("\\", "/")], ids=["windows", "posix"])
+def test_a_long_path_in_a_message_wraps_and_does_not_widen_the_window(window: MainWindow, path: str) -> None:
+    text = f"{path}: cannot be read"
+    labels = {
+        "project": window.project.status, "scope": window.scope.status, "build": window.build.status,
+        "tree": window.tree.message, "coverage": window.coverage.message, "summary": window.coverage.summary,
+        "heading": window.editor.heading, "cases": window.editor.message,
+    }
+    for name, label in labels.items():
+        label.setText("cannot be read")
+        label.show()
+        QApplication.processEvents()
+        before = window.minimumSizeHint().width()
+        label.setText(text)
+        QApplication.processEvents()
+        assert window.minimumSizeHint().width() == before, name
+        assert label.minimumSizeHint().width() < 300, name
+        assert label.text() == text, name
+    toast = window.toasts.show("Cannot run", text, "fail", lasting=True)
+    assert toast.text.minimumSizeHint().width() < toast.width() and toast.text.text() == text
+
+
+def test_a_long_test_name_does_not_widen_the_tree_panel(window: MainWindow) -> None:
+    before = window.tree.minimumSizeHint().width()
+    window.tree.status_line.setText("Unit 1 of 2: " + "a_long_test_name_" * 20)
+    assert window.tree.minimumSizeHint().width() == before
+
+
+def test_a_message_label_keeps_short_text_and_a_given_name() -> None:
+    label = MessageLabel("Project opened.")
+    assert super(MessageLabel, label).text() == label.text() == label.accessibleName()
+    label.setText(LONG_PATH)
+    assert label.accessibleName() == LONG_PATH and "\u200b" in super(MessageLabel, label).text()
+    label.setAccessibleName("Messages")
+    label.setText("other")
+    assert label.accessibleName() == "Messages"
