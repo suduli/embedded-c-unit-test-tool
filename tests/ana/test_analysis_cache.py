@@ -153,7 +153,7 @@ def test_every_sample_source_reads_back_from_the_cache_unchanged(tmp_path: Path)
     root = tmp_path / "root"
     root.mkdir()
     entries = []
-    for index, source in enumerate(sorted([*tests.rglob("*.c"), *tests.rglob("*.h")])):
+    for source in sorted([*tests.rglob("*.c"), *tests.rglob("*.h")]):
         shutil.copy(source, root / source.name)
         if source.suffix == ".c":
             entries.append({"directory": str(root), "file": source.name, "arguments": ["gcc", "-I.", "-c", source.name]})
