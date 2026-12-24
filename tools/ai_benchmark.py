@@ -8,7 +8,8 @@ measured with gcc and gcov through the same gate the tool uses.
 
 - build_rate: share of proposed cases whose inputs fit the compiled function
 - coverage_gain: share of the baseline's uncovered lines that accepted cases reach
-- rejection_rate: share of proposals, unusable replies included, that were rejected
+- rejection_rate: share of proposals, failed calls and unusable replies included, that
+  were rejected
 
 The default provider is the built-in fake, which proposes nothing usable: its
 scores say nothing about any model. Without gcc nothing is measured.

@@ -75,6 +75,19 @@ def test_scores_follow_what_the_provider_proposed(tmp_path) -> None:
     assert result["coverage_gain"] == 1.0
 
 
+@needs_gcc
+def test_a_provider_that_always_fails_is_scored_as_rejected() -> None:
+    """verifies: TOOL-AIF-210"""
+
+    def down(request):
+        raise RuntimeError("down")
+
+    result = ai_benchmark.run(fake_provider(down), only=["sign"])
+    (row,) = result["functions"]
+    assert (row["failed_calls"], row["rejected"], row["proposed"]) == (1, 1, 0)
+    assert result["rejection_rate"] == 1.0 and result["build_rate"] is None
+
+
 def test_without_a_compiler_nothing_is_scored(monkeypatch) -> None:
     """verifies: TOOL-AIF-210"""
     monkeypatch.setattr(ai_benchmark.shutil, "which", lambda name: None)
