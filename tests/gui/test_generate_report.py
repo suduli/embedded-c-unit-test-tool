@@ -18,6 +18,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication
 
 from ectt.cli.dispatch import run
+from ectt.gui import theme
 from ectt.gui.environments import EnvironmentForm
 from ectt.gui.window import MainWindow
 from ectt.rep.tree import unit_key
@@ -154,10 +155,17 @@ def test_a_report_that_is_cancelled_or_refused_opens_nothing(made, opened, how: 
 
 
 def test_every_toolbar_action_is_in_sight_at_the_smallest_size(made) -> None:  # type: ignore[no-untyped-def]
-    window = made[0]
-    window.resize(1024, 640)
-    window.show()
-    QApplication.processEvents()
-    hidden = [a.text() for a in window.toolbar.actions()
-              if window.toolbar.widgetForAction(a) is not None and a.text() and not window.toolbar.widgetForAction(a).isVisible()]
-    assert hidden == []
+    app = QApplication.instance()
+    before = app.font(), app.palette(), app.styleSheet()
+    theme.install(app)  # the widths are those of the window's own font and padding
+    try:
+        window = made[0]
+        window.resize(1024, 640)
+        window.show()
+        QApplication.processEvents()
+        buttons = [window.toolbar.widgetForAction(a) for a in window.toolbar.actions() if a.text()]
+        assert [b.text() for b in buttons if not b.isVisible()] == []
+    finally:
+        app.setFont(before[0])
+        app.setPalette(before[1])
+        app.setStyleSheet(before[2])
