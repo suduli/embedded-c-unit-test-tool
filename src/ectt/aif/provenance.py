@@ -58,12 +58,19 @@ class ProvenanceLog:
         raise ProvenanceError(f"no AI attempt '{request_id}' is recorded", reason="unknown_attempt")
 
     def review(self, request_id: str, reviewer: str) -> None:
-        """Record that an identified user reviewed an accepted reply."""
+        """Record that an identified user reviewed an artifact the gate accepted."""
         if not reviewer.strip():
             raise ProvenanceError("a review needs the reviewer's identity", reason="no_reviewer")
-        if self.attempt(request_id)["status"] != "ok":
+        self.attempt(request_id)  # an unknown id is named as such
+        if not any(
+            r["type"] == "validation"
+            and r["request_id"] == request_id
+            and r["disposition"] == "accepted"
+            for r in self.records()
+        ):
             raise ProvenanceError(
-                f"AI attempt '{request_id}' produced nothing to review", reason="nothing_to_review"
+                f"AI attempt '{request_id}' has no accepted artifact to review",
+                reason="nothing_to_review",
             )
         self.append(
             {

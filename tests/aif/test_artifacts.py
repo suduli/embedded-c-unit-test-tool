@@ -74,6 +74,9 @@ def test_a_validated_case_carries_its_origin(tmp_path) -> None:
     assert again.origin == case.origin and not again.stale
     assert any("generation timestamp" in loss for loss in export_cases([case]).losses)
     assert log.records()[-1]["disposition"] == "accepted"
+    # An AI case is not an ATG case: its id says so and cannot collide with one.
+    assert case.case_id == "ai." + CANDIDATE.candidate_id.removeprefix("atg.")
+    assert log.records()[-1]["candidate_id"] == case.case_id
 
 
 @pytest.mark.parametrize(
