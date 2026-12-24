@@ -20,6 +20,7 @@ TOOL-AIF-180, TOOL-AIF-220, TOOL-AIF-230.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import queue
@@ -188,15 +189,30 @@ class AiSession:
             "provider_id": self.provider_id,
             "generated_at": self._log.clock.isoformat(),
         }
-        status, code, reply = "error", "budget_exceeded", None
+        if self._recipient:
+            record["recipient"] = self._recipient
+        sent = canonical_json(request, indent=None)
+        try:
+            sent.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise AiRequestError(
+                "the request is not valid Unicode, so it could not be recorded",
+                reason="invalid_text",
+            ) from exc
+        code, reply = "budget_exceeded", None
         if _tokens(prompt) <= self._settings.max_tokens:
-            sent = canonical_json(request, indent=None)
             if self._disclose is not None:
                 self._disclose(self._recipient, sent)
             code, reply = self._send(sent)
-        outcome = AiOutcome(request["request_id"], status, code)
+        outcome = AiOutcome(request["request_id"], "error", code)
         if reply is not None:
-            outcome = self._check(request, reply, record)
+            try:
+                # A reply that cannot be written down in full is not a usable reply.
+                raw = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+                record["response_digest"] = hashlib.sha256(raw).hexdigest()
+                outcome = self._check(request, reply, record)
+            except Exception:  # noqa: BLE001 - untrusted data; every failure is recorded
+                outcome = AiOutcome(request["request_id"], "error", "invalid_response")
         record.update(status=outcome.status, code=outcome.code, value=outcome.value)
         if outcome.confidence is not None:
             record["confidence"] = outcome.confidence
