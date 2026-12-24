@@ -118,7 +118,7 @@ class SbomResult:
 
 
 def generate_sbom(
-    packages: Iterable[SbomComponent],
+    packages: Iterable[SbomComponent | InstalledPackage],
     *,
     tool_name: str = "ectt",
     serial_number: str | None = None,
@@ -132,7 +132,13 @@ def generate_sbom(
     and carries the ``signing_not_configured`` marker; the document itself
     carries no ``signature`` field.
     """
-    ordered = sorted(packages, key=lambda p: p.name)
+    components = (
+        SbomComponent(p.name, p.version, p.licence, p.sha256, is_tool=p.name == tool_name)
+        if isinstance(p, InstalledPackage)
+        else p
+        for p in packages
+    )
+    ordered = sorted(components, key=lambda p: p.name)
     seen: set[str] = set()
     for component in ordered:
         if component.name in seen:
