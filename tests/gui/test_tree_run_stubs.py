@@ -138,6 +138,8 @@ def test_a_type_clash_of_a_headerless_unit_is_explained(app_instance: QApplicati
 
     window = MainWindow()
     window.tree.refused.connect(refused.append)
+    # GCC 15 defaults to C23, which accepts the same struct defined twice: ask for the older rule.
+    window.tree.cflags.setText('["-std=gnu17"]')
     _window, _asked = _run(app_instance, tmp_path, root, True, window)
 
     assert any("no header of its own" in text and "src/calc.h" in text for text in refused), (
