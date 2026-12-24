@@ -35,3 +35,4 @@ The commands and their options are in `docs/user/commands.md`. An `ectt`
 console program and a complete command per workflow are **not yet available**;
 the other workflows use the Python API described in the workflow pages.
 
+To remove ectt again, see [uninstallation](uninstall.md).
