@@ -248,3 +248,15 @@ def test_gzip_evidence_and_multiple_files_report_only_the_requested_unit(unit_di
     assert "Lines" in html and "Branches" in html and "Functions" in html
     assert "MC/DC outcomes" in html
     assert "No test results were supplied" in html
+
+
+def test_a_relative_source_is_found_under_root_and_reported_as_given(
+    unit_dir: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """verifies: TOOL-COV-190 - the window reports a unit of a project that is not its working directory."""
+    _analysis_model(unit_dir, "mcdc", unit_dir)
+    monkeypatch.chdir(tmp_path_factory.mktemp("elsewhere"))
+    code, view, err = _run([*_argv(unit_dir), "--root", str(unit_dir), "--html", str(unit_dir / "r.html")])
+    assert code == 0, err
+    assert view["measurement"]["file"] == "mcdc.c"
+    assert str(unit_dir).replace("\\", "/") not in (unit_dir / "r.html").read_text(encoding="utf-8")

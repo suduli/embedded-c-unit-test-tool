@@ -50,7 +50,8 @@ ellipsis where there is one line (`test_a_long_path_in_a_message_wraps_and_does_
 - `slide_splitter` and `flash` are not in `motion.py`. No panel slides open, and the feed's highlight is an ordinary
   animated property: a callback animation made PySide abort when its view was freed.
 - A message about a failure stays until it is dismissed (WCAG 2.1 SC 2.2.3). The plan let every message leave.
-- **Open report** is enabled and opens an existing HTML report. The window does not make one (WP-GUI-20).
+- **Open report** opens an existing HTML report. **Generate report** (#484) makes the coverage report of one unit from
+  its last run (`tests/gui/test_generate_report.py`). Choosing kind and scope remains WP-GUI-20.
 - Code is set in the "NL" cut of JetBrains Mono, which has no ligatures: `!=` must look like what is in the file.
 
 ## Limits

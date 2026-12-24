@@ -7,14 +7,21 @@ holds no capability of its own (SDD-002 §9.3), so the engine's answer is all it
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from ectt.api.catalogue import default_catalogue
+from ectt.bld.hostcoverage import PUBLISHED
+from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
+from ectt.cov import read_gcov_document
+from ectt.gui.commandline import build_argv
 from ectt.gui.engine import call
-from ectt.rep.tree import Node
+from ectt.rep.tree import INPUTS_NAME, Node, unit_key
 
-__all__ = ["LOW_COVERAGE", "Annotation", "annotate", "annotation_from", "percent", "unit_choices"]
+__all__ = ["LOW_COVERAGE", "Annotation", "annotate", "annotation_from", "last_document", "percent", "report_argv", "unit_choices"]
 
 #: Below this many percent the window writes "low" beside a figure. A display hint, not a project's threshold.
 LOW_COVERAGE = 80
@@ -67,3 +74,35 @@ def annotate(root: str, environment: str, unit: str) -> Annotation:
     if not result.ok or not isinstance(result.data, dict):
         return Annotation(False, "", (), result.error or text_for("gui.coverage.no_answer"), ())
     return annotation_from(result.data)
+
+
+def last_document(root: str, output: Path, environment: str, unit: str) -> tuple[Path | None, str]:
+    """``(the unit's newest published coverage document, "")``, or ``(None, why there is none to report)``.
+
+    ``why`` is ``no_coverage``, ``older_run`` (a later run published nothing) or ``stale`` (the source changed).
+    """
+    results = output / environment / "results" / unit_key(unit)
+    published = {path: path.stat().st_mtime_ns for path in results.rglob(PUBLISHED)}
+    if not published:
+        return None, "no_coverage"
+    document = max(published, key=lambda path: published[path])
+    # A run writes its inputs record before it publishes, so a newer record belongs to a later run.
+    if any(path.stat().st_mtime_ns > published[document] for path in results.rglob(INPUTS_NAME)):
+        return None, "older_run"
+    source = Path(root) / unit
+    if not source.is_file() or source.stat().st_mtime_ns > published[document]:
+        return None, "stale"
+    return document, ""
+
+
+def report_argv(root: str, analysis: str, unit: str, document: Path, html: Path) -> list[str]:
+    """``coverage-run`` arguments that turn ``document`` into the HTML report of ``unit``."""
+    values: dict[str, str | bool] = {
+        "--source": unit, "--root": root, "--config": "gcc", "--gcov": str(document),
+        "--analysis": analysis, "--html": str(html),
+    }
+    # MC/DC is only reported for a named compiler version: the one the document records. A document that
+    # cannot be read is left to coverage-run, which says what is wrong with it.
+    with contextlib.suppress(EcttError, OSError, ValueError):
+        values["--version-text"] = f"gcc {read_gcov_document(document.read_bytes()).gcc_version}"
+    return build_argv(default_catalogue().get("coverage-run"), values)
