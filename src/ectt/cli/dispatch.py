@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import functools
+import json
+import os
 import sys
 from collections.abc import Callable
 from typing import TextIO
@@ -24,6 +26,10 @@ from ectt.cli.exit_codes import EXIT_TOOL_ERROR, EXIT_USAGE, exit_code_for_categ
 from ectt.cli.generator import build_parser, command_names
 from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
+
+#: Set by the window: an error is then also printed as one line of JSON, for it to explain.
+ERROR_FIELDS_ENV = "ECTT_ERROR_FIELDS"
+ERROR_FIELDS_PREFIX = "ectt: error-fields: "
 
 __all__ = [
     "Dispatcher",
@@ -163,6 +169,8 @@ def run(
         # table (TOOL-CIC-030); the error is reported and the process exits
         # non-zero, never faking success (TOOL-NFR-090, WP-CORE-02).
         print(text_for("cli.error_line", exc=exc), file=stderr)
+        if os.environ.get(ERROR_FIELDS_ENV):
+            print(ERROR_FIELDS_PREFIX + json.dumps(exc.to_dict()), file=stderr)
         log.failed(str(exc))
         code = exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError) as exc:
