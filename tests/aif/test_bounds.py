@@ -66,6 +66,7 @@ def test_a_good_reply_is_recorded_with_what_made_it(log) -> None:
     assert record["request"]["max_tokens"] == 99
     assert (record["provider_id"], record["model_id"], record["model_version"]) == ("fake", "fake", "1")
     assert record["generated_at"] == FixedClock().isoformat()
+    assert len(record["response_digest"]) == 64 and "recipient" not in record
 
 
 def test_the_log_only_grows(log) -> None:
@@ -278,3 +279,43 @@ def test_no_code_imports_a_vendor_sdk() -> None:
                 continue
             found += [(path.name, n) for n in names if n.split(".")[0] in vendors]
     assert found == []
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085"])
+def test_unicode_line_separators_do_not_damage_the_log(log, separator) -> None:
+    """verifies: TOOL-AIF-160"""
+    reply = _reply({"kind": "artifact", "text": f"c{separator}d"})
+    session = open_session(_registry(reply), AiSettings("fake"), log=log)
+    session.generate(f"a{separator}b")
+    assert session.generate("x").status == "ok"
+    first = log.records()[0]
+    assert (first["request"]["prompt"], first["value"]) == (f"a{separator}b", f"c{separator}d")
+
+
+@pytest.mark.parametrize(
+    ("question", "respond"),
+    [
+        (
+            {"kind": "score", "minimum": 0, "maximum": 1},
+            _reply({"kind": "score", "value": 10**400, "units": ""}),
+        ),
+        ({"kind": "boolean"}, _reply({"kind": "boolean", "value": True, "confidence": 10**400})),
+        ({"kind": "boolean"}, _reply({"kind": "boolean", "value": True}, model_id="\ud800")),
+        ({"kind": "choice", "allowed": ("a",)}, _reply({"kind": "choice", "value": ["\ud800"]})),
+    ],
+    ids=["huge-score", "huge-confidence", "surrogate-model", "surrogate-value"],
+)
+def test_a_reply_that_breaks_the_check_is_still_recorded(log, question, respond) -> None:
+    """verifies: TOOL-AIF-210"""
+    outcome = _decide(log, respond, **question)
+    assert (outcome.status, outcome.code, outcome.value) == ("error", "invalid_response", None)
+    assert log.records()[0]["code"] == "invalid_response"
+
+
+def test_a_prompt_that_cannot_be_recorded_is_not_sent(log) -> None:
+    """verifies: TOOL-AIF-160"""
+    sent: list[object] = []
+    session = open_session(_registry(sent.append), AiSettings("fake"), log=log)
+    with pytest.raises(CoreError):
+        session.generate("\ud800")
+    assert sent == [] and log.records() == []

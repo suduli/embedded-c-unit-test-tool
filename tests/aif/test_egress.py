@@ -139,6 +139,7 @@ def test_what_is_sent_is_shown_first(log) -> None:
     assert to == "Example AI"
     assert json.loads(data) == log.records()[0]["request"]
     assert json.loads(data)["prompt"] == SOURCE
+    assert log.records()[0]["recipient"] == "Example AI"
 
 
 def test_nothing_is_sent_when_showing_it_fails(log) -> None:

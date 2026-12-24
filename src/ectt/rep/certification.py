@@ -187,6 +187,7 @@ def build_certification_report(
     _check_verdicts(inputs.traceability)
 
     inputs, excluded = _without_ai(inputs)
+    metrics = _checked_metrics(inputs.coverage_metrics)
     if excluded and requested:
         raise ReportModelError(
             f"claim '{requested[0]}' is not supported by the supplied data: the run included "
@@ -194,9 +195,6 @@ def build_certification_report(
             reason="claim_not_supported",
             context={"claim": requested[0], "why": "ai_evidence_excluded"},
         )
-    if excluded:
-        metrics = None
-
     tool, tool_missing = _tool_section(inputs.model)
     run, run_missing = _run_section(inputs.model, inputs.host_profile)
     coverage, coverage_missing = _coverage_section(metrics, inputs.coverage_criteria, inputs.mcdc)
@@ -271,6 +269,11 @@ def _without_ai(inputs: CertificationInputs) -> tuple[CertificationInputs, list[
     if matrix is not None:
         seen |= {link.test_id for row in matrix.rows for link in row.links}
     excluded = sorted(test for test in seen if origins.get(test) not in _NOT_AI)
+    if model is None:
+        # Nothing says which tests produced the figures, so their origin is unknown.
+        inputs = dataclasses.replace(
+            inputs, coverage_metrics=None, coverage_criteria=None, mcdc=None
+        )
     if not excluded:
         return inputs, []
     if model is not None:
