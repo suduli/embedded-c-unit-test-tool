@@ -115,6 +115,7 @@ def test_the_uninstall_page_names_every_installed_dependency() -> None:
     """Supports TOOL-INS-070: a new dependency cannot be left out of the removal steps."""
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     text = (REPO_ROOT / "docs/user/uninstall.md").read_text(encoding="utf-8")
-    for requirement in project["dependencies"] + project["optional-dependencies"]["gui"]:
+    extras = [r for name, group in project["optional-dependencies"].items() if name != "dev" for r in group]
+    for requirement in project["dependencies"] + extras:
         name = re.match(r"[A-Za-z0-9_.-]+", requirement).group()
         assert f"`{name}`" in text, f"uninstall.md does not name {name}"

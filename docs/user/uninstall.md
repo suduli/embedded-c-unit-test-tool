@@ -37,6 +37,9 @@ environment uses:
 - `PyYAML` and `libclang`, installed with ectt;
 - `PySide6`, if you installed the `gui` extra, and the `PySide6_*` and
   `shiboken6` packages that came with it;
+- `Pygments`, if you installed the `gui` extra and it is listed there;
+- `keyring` and the packages it brought in, if you installed a `credentials`
+  extra;
 - if you installed the `dev` extra: `pytest`, `pytest-cov`, `jsonschema`,
   `ruff`, `mypy`, `types-PyYAML` and the packages those brought in.
 
