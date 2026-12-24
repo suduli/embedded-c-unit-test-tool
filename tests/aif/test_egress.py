@@ -9,6 +9,7 @@ block: it checks which modules load, not egress. No provider here is a real clie
 
 from __future__ import annotations
 
+import json
 import pathlib
 import socket
 import subprocess
@@ -19,11 +20,13 @@ import pytest
 from ectt.aif import (
     AiDisabledError,
     AiSettings,
+    ProvenanceLog,
     RemoteNotEnabledError,
     fake_provider,
     open_session,
 )
-from ectt.plg import AiProviderDescriptor, AiProviderRegistry
+from ectt.core.determinism import FixedClock
+from ectt.plg import AiProviderDescriptor, AiProviderRegistry, RemoteAiProviderError
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCE = "int secret_algorithm(void) { return 42; }"
@@ -38,6 +41,11 @@ def _blocked(*args: object, **kwargs: object) -> None:
     raise Blocked
 
 
+@pytest.fixture
+def log(tmp_path: pathlib.Path) -> ProvenanceLog:
+    return ProvenanceLog(tmp_path / "ai.jsonl", FixedClock())
+
+
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("connect", "connect_ex", "sendto"):
@@ -47,10 +55,10 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class Sender:
-    """What a remote client would do: send the prompt over the network."""
+    """What a remote client would do: send the request over the network."""
 
-    def generate(self, prompt: str) -> str:
-        socket.create_connection(ADDRESS).sendall(prompt.encode())
+    def respond(self, request: object) -> object:
+        socket.create_connection(ADDRESS).sendall(str(request).encode())
         return "sent"
 
 
@@ -75,16 +83,16 @@ def _remote(built: list[str], **declared: object) -> AiProviderRegistry:
 def test_the_blocker_fires() -> None:
     """verifies: TOOL-AIF-030 (control: the tests below can fail)"""
     with pytest.raises(Blocked):
-        Sender().generate(SOURCE)
+        Sender().respond(SOURCE)
     with pytest.raises(Blocked):
         socket.getaddrinfo("example.invalid", 443)
 
 
-def test_ai_is_off_by_default() -> None:
+def test_ai_is_off_by_default(log) -> None:
     """verifies: TOOL-AIF-010"""
     built: list[str] = []
     with pytest.raises(AiDisabledError):
-        open_session(_remote(built, recipient="Example AI"))
+        open_session(_remote(built, recipient="Example AI"), log=log)
     assert built == []
 
 
@@ -98,29 +106,42 @@ def test_ai_is_off_by_default() -> None:
     ],
     ids=["not-enabled", "no-recipient", "no-disclosure", "locality-not-true"],
 )
-def test_a_remote_provider_is_refused_before_it_is_built(declared, settings, disclose) -> None:
+def test_a_remote_provider_is_refused_before_it_is_built(log, declared, settings, disclose) -> None:
     """verifies: TOOL-AIF-030, TOOL-AIF-040"""
     built: list[str] = []
     with pytest.raises(RemoteNotEnabledError):
-        open_session(_remote(built, **declared), settings, disclose=disclose)
+        open_session(_remote(built, **declared), settings, disclose=disclose, log=log)
     assert built == []
 
 
-def test_what_is_sent_is_shown_first() -> None:
+def test_resolving_a_remote_provider_directly_is_refused_too() -> None:
+    """verifies: TOOL-AIF-030"""
+    built: list[str] = []
+    with pytest.raises(RemoteAiProviderError):
+        _remote(built).resolve(
+            "remote", required_capabilities={"generate"}, required_interface_version="1.0"
+        )
+    assert built == []
+
+
+def test_what_is_sent_is_shown_first(log) -> None:
     """verifies: TOOL-AIF-040"""
     shown: list[tuple[str, str]] = []
     session = open_session(
         _remote([], recipient="Example AI"),
         AiSettings("remote", remote_enabled=True),
         disclose=lambda to, data: shown.append((to, data)),
+        log=log,
     )
     assert shown == []
-    with pytest.raises(Blocked):
-        session.generate(SOURCE)
-    assert shown == [("Example AI", SOURCE)]
+    assert session.generate(SOURCE).code == "provider_failure"  # the blocked send
+    ((to, data),) = shown
+    assert to == "Example AI"
+    assert json.loads(data) == log.records()[0]["request"]
+    assert json.loads(data)["prompt"] == SOURCE
 
 
-def test_nothing_is_sent_when_showing_it_fails() -> None:
+def test_nothing_is_sent_when_showing_it_fails(log) -> None:
     """verifies: TOOL-AIF-040"""
 
     def refuse(to: str, data: str) -> None:
@@ -130,20 +151,21 @@ def test_nothing_is_sent_when_showing_it_fails() -> None:
         _remote([], recipient="Example AI"),
         AiSettings("remote", remote_enabled=True),
         disclose=refuse,
+        log=log,
     )
     with pytest.raises(RuntimeError, match="declined"):
         session.generate(SOURCE)
 
 
-def test_the_fake_provider_is_local_and_deterministic() -> None:
+def test_the_fake_provider_is_local_and_deterministic(log) -> None:
     """verifies: TOOL-AIF-030, TOOL-AIF-050"""
     registry = AiProviderRegistry()
     registry.register(fake_provider())
     settings = AiSettings("fake")
-    first = open_session(registry, settings).generate(SOURCE)
-    assert first == open_session(registry, settings).generate(SOURCE)
-    assert first != open_session(registry, settings).generate("other")
-    assert SOURCE not in first
+    first = open_session(registry, settings, log=log).generate(SOURCE).value
+    assert first == open_session(registry, settings, log=log).generate(SOURCE).value
+    assert first != open_session(registry, settings, log=log).generate("other").value
+    assert SOURCE not in str(first)
 
 
 def test_a_normal_run_loads_no_ai_code(tmp_path: pathlib.Path) -> None:

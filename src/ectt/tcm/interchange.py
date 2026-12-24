@@ -164,6 +164,10 @@ def _case_row(case: DataDrivenTestCase) -> tuple[list[str], list[str]]:
             f"case '{case.case_id}': non-schema key(s) {sorted(case.extra)} "
             "are not representable in the interchange"
         )
+    if case.origin.generated_at is not None:
+        losses.append(
+            f"case '{case.case_id}': the generation timestamp is not representable in the interchange"
+        )
     row = [
         INTERCHANGE_VERSION,
         case.case_id,

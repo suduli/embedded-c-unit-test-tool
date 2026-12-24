@@ -7589,6 +7589,7 @@
         "CMP-ATG",
         "CMP-CORE",
         "CMP-GEN",
+        "CMP-PLG",
         "CMP-SEC",
         "CMP-TCM"
       ],

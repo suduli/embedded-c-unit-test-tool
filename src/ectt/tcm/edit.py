@@ -121,7 +121,9 @@ def apply_edits(
                 raise InvalidTestCaseError(
                     f"cannot copy test case '{edit.copy_of}': no such case of {edit.function}"
                 )
-            base = replace(source, case_id=edit.case_id, origin=TestCaseOrigin())
+            # A copy of AI-made content stays marked (TOOL-AIF-080).
+            origin = source.origin if source.origin.author == "ai" else TestCaseOrigin()
+            base = replace(source, case_id=edit.case_id, origin=origin)
         else:
             base = DataDrivenTestCase(
                 edit.case_id, edit.unit, edit.function, TestCaseInputs(), TestCaseExpected(), ()
