@@ -34,3 +34,34 @@ here, with execution verification pending a runtime-evidence run.
 WP-EXT-01 is recorded as **PARTIAL** in the ledger: the plan composition and the
 untrusted-data boundary are covered with test evidence; against-real-simulator
 execution is pending a runtime-evidence run.
+
+## Human checklist: real QEMU and Renode run (#77)
+
+Not yet done by anyone.
+
+**Prerequisites.** The link step (`ectt.bld.crosslink`, PR 525) on your checkout, and
+`arm-none-eabi-gcc`. Generate a harness with tests in it. Then:
+
+- in the unit's header, declare `void target_write(const char *text);` and
+  `#define ECTT_STREAM_WRITE(text) target_write(text)`, so the harness does not use `stdio`
+  (as `tests/tch/test_cross_compile_real.py` does);
+- write `target_write` for your target's UART (or semihosting), from that target's own manual;
+- write a `main` that runs each test as `ectt_begin_test("<name>"); ectt_test_<name>();
+  ectt_end_test();` (without these calls no `RESULT` line is printed);
+- link with `write_cortex_m_support` and `cortex_m_link_command` (the pattern is in
+  `tests/tch/test_cross_link_real.py`).
+
+The shipped linker script has a generic memory map
+(256 KiB flash at 0, 64 KiB RAM at 0x20000000); a part with another map needs its own script. No C
+library is linked. No `ectt` command links or runs anything: you run the composed lines yourself.
+
+| Step | Action | Expected | Record |
+|---|---|---|---|
+| 1 | `qemu-system-arm --version` and `renode --version` | Both print a version | The two outputs |
+| 2 | `plan_simulator_run(qemu_descriptor(), "<image.elf>").command_line`, then run that line | QEMU boots `mps2-an385` and the harness's `RESULT` lines appear | Command line, full output |
+| 3 | Break one expected value, relink, run step 2 again | The same test now reports `fail` with a `FAILURE` line | Output |
+| 4 | `consume_simulator_output(output, "qemu")` on the saved output of steps 2 and 3 | The records match the output | Returned value |
+| 5 | Repeat steps 2 to 4 with `renode_descriptor()` and a linker script for that platform's memory map | Same results as QEMU | Command line, script, output |
+
+`main` never returns (the start-up code loops), so stop the simulator by hand. The composed lines
+have never been run: if one is rejected, record the message and the line that worked instead.
