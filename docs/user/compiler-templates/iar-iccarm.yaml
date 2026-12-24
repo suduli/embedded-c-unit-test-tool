@@ -1,12 +1,13 @@
 # UNTESTED: never run with the real compiler (issue #45).
 # From docs.iar.com (EWARM 9.7x), read 2026-12-24: -o, --debug, -On, -Ohz, -Ohs.
-# NOT confirmed: whether iccarm accepts -c (the tool always passes it), and the suffixes.
+# No iccarm page read lists a compile-only option, so none is passed.
+# NOT confirmed: the suffixes.
 schema_version: 1
 name: iar-iccarm
 family: iar
 invocation:
   executable: iccarm
-  compile_only_flag: "-c"
+  compile_only_flag: ""
   output_flag: "-o"
 flags:
   debug: ["--debug"]

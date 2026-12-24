@@ -1,6 +1,7 @@
 # UNTESTED: never run with the real compiler (issue #45).
 # From the armcc v5.06 guide on keil.com (search summaries, 2026-12-24): -c, -o, -g, -Ospace, -Otime.
-# NOT confirmed: -O0, and the suffixes. The guide's old address no longer loads.
+# NOT confirmed: the suffixes, and any "no optimisation" option, so no "none" level is set.
+# The guide's old address no longer loads.
 schema_version: 1
 name: keil-armcc
 family: armcc
@@ -11,7 +12,6 @@ invocation:
 flags:
   debug: ["-g"]
   optimization:
-    none: ["-O0"]
     size: ["-Ospace"]
     speed: ["-Otime"]
 output:

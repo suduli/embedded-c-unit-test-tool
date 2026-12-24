@@ -1,6 +1,8 @@
 # UNTESTED: never run with the real compiler (issue #45).
-# From Arm's armclang guides on developer.arm.com (search summaries, 2026-12-24):
-# -c, -o, -g, -O0, -O2, -Oz. Add --target and -mcpu for your part.
+# Seen only in web search extracts of Arm Compiler 6 guides on developer.arm.com (2026-12-24):
+# -c, -g, -O0, -O2, -Oz; -o only in option lists. The page bodies did not load (they redirect to
+# support.arm.com and return no text), so check each option against your version's Reference Guide.
+# Add --target and -mcpu for your part.
 schema_version: 1
 name: keil-armclang
 family: armclang

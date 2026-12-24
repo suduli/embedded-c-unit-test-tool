@@ -9,6 +9,7 @@ manual. None offers coverage.
 | `iar-iccarm.yaml` | IAR for Arm |
 | `keil-armclang.yaml` | Arm Compiler 6 |
 | `keil-armcc.yaml` | Arm Compiler 5 |
+| `tasking-tricore.yaml` | TASKING for TriCore (manual v2.5) |
 
-**Deferred:** TASKING and Green Hills. Their command-line options could not be read from public
-vendor documentation, and none is guessed at.
+**Deferred:** Green Hills. No options were confirmed from public vendor documentation, and none is
+guessed at.
