@@ -7588,10 +7588,13 @@
       "depends_on": [
         "CMP-ATG",
         "CMP-CORE",
+        "CMP-EXH",
         "CMP-GEN",
         "CMP-PLG",
+        "CMP-PRJ",
         "CMP-SEC",
-        "CMP-TCM"
+        "CMP-TCM",
+        "CMP-TRC"
       ],
       "elements": [
         "DSN-AIF-010",
