@@ -629,3 +629,64 @@ def test_a_result_without_known_decisions_cannot_support_the_claim() -> None:
     with pytest.raises(ReportModelError) as exc_info:
         build_certification_report(inputs, claims=("mcdc_measured",))
     assert "decisions are not known" in str(exc_info.value)
+
+
+# --- AI evidence exclusion (TOOL-AIF-100) ------------------------------------------------
+
+
+def _with_origins(**origins: str) -> CertificationInputs:
+    return dataclasses.replace(_complete(), exclude_ai=True, test_origins=origins)
+
+
+def test_the_mode_is_recorded_when_off() -> None:
+    """verifies: TOOL-AIF-100"""
+    document = build_certification_report(_complete()).to_dict()
+    assert document["ai_evidence"] == {"mode": "included", "excluded_tests": []}
+
+
+def test_exclusion_mode_with_only_human_tests_keeps_everything() -> None:
+    """verifies: TOOL-AIF-100"""
+    report = build_certification_report(_with_origins(**{"t.a": "human", "t.b": "atg"}), claims=_SUPPORTABLE)
+    assert report.claims == tuple(sorted(_SUPPORTABLE))
+    assert report.to_dict()["ai_evidence"] == {"mode": "excluded", "excluded_tests": []}
+
+
+@pytest.mark.parametrize("origins", [{"t.a": "human", "t.b": "ai"}, {"t.a": "human"}], ids=["ai", "unknown"])
+def test_exclusion_mode_removes_ai_and_unknown_evidence(origins: dict[str, str]) -> None:
+    """verifies: TOOL-AIF-100"""
+    document = build_certification_report(_with_origins(**origins)).to_dict()
+    assert document["ai_evidence"] == {"mode": "excluded", "excluded_tests": ["t.b"]}
+    assert [entry["test_id"] for entry in document["run"]["tests"]] == ["t.a"]
+    # The aggregates include the excluded test and cannot be subtracted.
+    assert {"coverage_metrics", "coverage_criteria"} <= set(document["missing_inputs"])
+    for row in document["traceability"]["rows"]:
+        assert all(link["test_id"] != "t.b" for link in row["links"])
+
+
+@pytest.mark.parametrize("claim", _SUPPORTABLE)
+def test_exclusion_mode_refuses_claims_from_a_run_with_ai_tests(claim: str) -> None:
+    """verifies: TOOL-AIF-100"""
+    with pytest.raises(ReportModelError):
+        build_certification_report(_with_origins(**{"t.a": "human", "t.b": "ai"}), claims=(claim,))
+
+
+def test_a_requirement_that_lost_a_link_is_not_passed() -> None:
+    """verifies: TOOL-AIF-100"""
+    document = build_certification_report(_with_origins(**{"t.a": "ai", "t.b": "human"})).to_dict()
+    for row in document["traceability"]["rows"]:
+        assert row["verdict"] == "unverified" or "t.a" not in str(row)
+    assert document["traceability"]["verdict_counts"]["unverified"] >= 1
+
+
+def test_a_remaining_failure_stays_failed_when_an_ai_link_is_removed() -> None:
+    """verifies: TOOL-AIF-100"""
+    associations = AssociationSet()
+    for test in ("t.a", "t.b"):
+        associations.add("REQ-1", test)
+    matrix = build_matrix(associations, {"t.a": "fail", "t.b": "pass"})
+    inputs = dataclasses.replace(
+        _with_origins(**{"t.a": "human", "t.b": "ai"}), model=None, coverage_metrics=None,
+        coverage_criteria=None, traceability=matrix,
+    )
+    (row,) = build_certification_report(inputs).to_dict()["traceability"]["rows"]
+    assert row["verdict"] == "failed"
