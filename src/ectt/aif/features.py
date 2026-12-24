@@ -53,6 +53,9 @@ def _may_leave_its_function(body: str) -> bool:
     # Trigraphs and line splices are applied before comments and literals are read.
     if re.search(r"\?\?[=/'()!<>-]|\\[ \t\f\v]*(\r|\n|$)", body):
         return True
+    # A GNU C raw string ends elsewhere than the ordinary string it would be read as here.
+    if re.search(r'\b(?:u8|[uUL])?R"', body):
+        return True
     # A C23 digit separator would be read here as the start of a character literal.
     if re.search(r"\b[0-9]\w*'", body):
         return True
