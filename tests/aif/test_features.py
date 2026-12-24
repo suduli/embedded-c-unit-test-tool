@@ -253,6 +253,8 @@ def test_a_usable_proposal_counts_as_accepted(tmp_path, text, propose) -> None:
         "return '{;",
         "return 1'0; } int extra(void) { return '0;",
         'return R"(" )"[0]; } int extra(void) { return R"(" )"[0];',
+        # GCC also splices across a NUL between the backslash and the newline.
+        "// \\\0\n/*\nreturn 0; } int extra(void) { return 1;\n// */",
     ],
 )
 def test_a_stub_body_that_could_leave_its_function_is_rejected(tmp_path, text) -> None:
@@ -280,6 +282,35 @@ def test_the_model_name_cannot_leave_the_mark_comment(tmp_path) -> None:
     """verifies: TOOL-AIF-110"""
     session, log = _session(tmp_path, "return 0;", model_id="m *\\\n/ } int extra(void) {")
     assert propose_stub_body(session, log, SIGNATURE, context="", check=lambda _: "") is None
+
+
+def test_the_model_name_cannot_splice_the_mark_across_a_nul(tmp_path) -> None:
+    """verifies: TOOL-AIF-110"""
+    session, log = _session(tmp_path, "return 0;", model_id="*\\\0\n/ } int extra(void) { return 1; /*")
+    assert propose_stub_body(session, log, SIGNATURE, context="", check=lambda _: "") is None
+
+
+@pytest.mark.parametrize(
+    "propose",
+    [
+        lambda s, log: propose_links(s, log, REQUIREMENTS, TESTS),
+        lambda s, log: propose_naming(s, log, CASE),
+    ],
+    ids=["links", "naming"],
+)
+def test_a_reply_nested_too_deeply_to_parse_is_rejected(tmp_path, propose) -> None:
+    """verifies: TOOL-AIF-210"""
+    session, log = _session(tmp_path, "[" * 4000 + "]" * 4000)
+    assert not propose(session, log)
+    assert log.counts() == {"accepted": 0, "rejected": 1}
+
+
+def test_a_case_repeated_in_one_reply_is_proposed_once(tmp_path) -> None:
+    """verifies: TOOL-AIF-060, TOOL-AIF-210"""
+    again = CASES.split("test_cases:\n")[1].replace('"p1"', '"p2"')
+    cases, log = _cases(tmp_path, CASES + again, Port())
+    assert len(cases) == 1
+    assert log.counts() == {"accepted": 1, "rejected": 0}
 
 
 def _raises(request):

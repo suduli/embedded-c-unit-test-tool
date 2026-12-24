@@ -50,6 +50,9 @@ _COMMENT_OR_LITERAL = re.compile(
 
 def _may_leave_its_function(body: str) -> bool:
     """Whether ``body`` could close the braces around it, or hide that it does."""
+    # No stub needs a control character, and GCC splices a line across a NUL.
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", body):
+        return True
     # Trigraphs and line splices are applied before comments and literals are read.
     if re.search(r"\?\?[=/'()!<>-]|\\[ \t\f\v]*(\r|\n|$)", body):
         return True
@@ -160,7 +163,7 @@ def propose_cases(
         return ()
     outcome_cases = (
         validated_case(log, request_id, candidate, port, targets=targets)
-        for candidate in candidates
+        for candidate in {c.candidate_id: c for c in candidates}.values()
     )
     return tuple(case for case in outcome_cases if case is not None)
 
@@ -235,7 +238,7 @@ def propose_naming(
     text, request_id = reply
     try:
         data = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         data = None
     if not (
         isinstance(data, dict)
@@ -269,7 +272,7 @@ def propose_links(
     text, request_id = reply
     try:
         pairs = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         pairs = None
     if not isinstance(pairs, list) or not pairs or not all(
         isinstance(p, list)
