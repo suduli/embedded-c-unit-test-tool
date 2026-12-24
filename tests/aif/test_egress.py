@@ -2,8 +2,9 @@
 
 Verifies: TOOL-AIF-010, TOOL-AIF-030, TOOL-AIF-040, TOOL-AIF-050.
 
-Every test runs with sockets and name resolution blocked, so any connection
-fails. No provider here is a real client.
+Tests in this process run with sockets and name resolution blocked, so any
+connection fails. The "loads no AI code" test runs in a subprocess without that
+block: it checks which modules load, not egress. No provider here is a real client.
 """
 
 from __future__ import annotations
