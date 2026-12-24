@@ -45,8 +45,9 @@ The tool supports the full dynamic testing workflow for C source code:
   instrumentation comes from the user's own compiler (gcov/llvm-cov)
 - **Requirements traceability** — link requirements to test cases to code
   locations, and check that link, not just record it
-- **Certification-oriented reporting** — evidence suitable for ISO 26262,
-  IEC 61508, IEC 62304, EN 50128, DO-178C
+- **Certification-oriented reporting** — records a user can draw on in their
+  own qualification work; see the
+  [qualification scope statement](docs/qualification-scope.md)
 
 **Out of scope for v1.0:** C++ support, Ada support, system-level/HIL test
 orchestration, static analysis as a primary feature (integration only),

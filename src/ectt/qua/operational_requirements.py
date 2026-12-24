@@ -59,7 +59,7 @@ class OperationalRequirements:
     )
     environment: tuple[OperatingEnvironmentFact, ...] = ()
     limitations: tuple[KnownLimitation, ...] = ()
-    revision: str = field(default="2026-11-18")
+    revision: str = field(default="2026-12-24")
 
 
 def default_specification() -> OperationalRequirements:
@@ -110,15 +110,15 @@ def default_specification() -> OperationalRequirements:
             ),
             KnownLimitation(
                 statement=(
-                    "The analysis model's unsupported-construct inventory is "
-                    "carried but not yet populated by extraction."
+                    "Only variadic functions and variable-length array parameters "
+                    "are recorded as unsupported constructs."
                 ),
                 evidence="docs/verification/WP-ANA-07-analysis.md",
             ),
             KnownLimitation(
                 statement=(
-                    "Macro resolution in interfaces is not implemented; macros "
-                    "obscuring an interface are not yet recorded."
+                    "Macro resolution covers macros used in function signatures only; "
+                    "its records are not part of the analysis model."
                 ),
                 evidence="docs/verification/WP-ANA-06-analysis.md",
             ),
