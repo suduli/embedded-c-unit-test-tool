@@ -1,8 +1,9 @@
 # implements: TOOL-AIF-060, TOOL-AIF-110, TOOL-AIF-120, TOOL-AIF-130, TOOL-AIF-140
 """What AI may propose (WP-AIF-08, 09, 10, 11, 13).
 
-Every function here returns a proposal and writes nothing to a project. A reply
-that cannot be used yields no proposal and is recorded as rejected.
+Every function here returns a proposal and writes nothing to a project. A failed
+call or a reply that cannot be used yields no proposal and is recorded as
+rejected. No expected value is taken from a reply.
 
 Satisfies: TOOL-AIF-060, TOOL-AIF-110, TOOL-AIF-120, TOOL-AIF-130, TOOL-AIF-140.
 """
@@ -10,8 +11,9 @@ Satisfies: TOOL-AIF-060, TOOL-AIF-110, TOOL-AIF-120, TOOL-AIF-130, TOOL-AIF-140.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ectt.aif.artifacts import record_validation, validated_case
 from ectt.aif.provenance import ProvenanceError, ProvenanceLog
@@ -39,6 +41,31 @@ __all__ = [
 ]
 
 _UNUSABLE = "unusable_reply"
+
+#: One pass, left to right, so a comment opener inside a literal is not a comment.
+_COMMENT_OR_LITERAL = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.DOTALL
+)
+
+
+def _may_leave_its_function(body: str) -> bool:
+    """Whether ``body`` could close the braces around it, or hide that it does."""
+    # Trigraphs and line splices are applied before comments and literals are read.
+    if re.search(r"\?\?[=/'()!<>-]|\\[ \t\f\v]*(\r|\n|$)", body):
+        return True
+    # A C23 digit separator would be read here as the start of a character literal.
+    if re.search(r"\b[0-9]\w*'", body):
+        return True
+    code = _COMMENT_OR_LITERAL.sub(" ", body.replace("\r", "\n"))
+    # Left over: preprocessor lines, digraphs, and an unterminated comment or literal.
+    if re.search(r"""#|<%|%>|<:|:>|%:|/\*|["']""", code):
+        return True
+    depth = 0
+    for brace in re.findall(r"[{}]", code):
+        depth += 1 if brace == "{" else -1
+        if depth < 0:
+            return True
+    return depth != 0
 
 
 @dataclass(frozen=True)
@@ -77,10 +104,11 @@ class LinkProposal:
     request_id: str
 
 
-def _ask(session: AiSession, prompt: str) -> tuple[str, str] | None:
+def _ask(session: AiSession, log: ProvenanceLog, prompt: str) -> tuple[str, str] | None:
     """The reply text and its request id, or ``None`` when the call gave nothing."""
     outcome = session.generate(prompt)
     if outcome.status != "ok":
+        record_validation(log, outcome.request_id, "", outcome.code)
         return None
     return str(outcome.value), outcome.request_id
 
@@ -105,6 +133,7 @@ def propose_cases(
         raise AiRequestError("name the uncovered code to target", reason="no_targets")
     reply = _ask(
         session,
+        log,
         "Reply with only a .tests YAML document (schema_version 1) of test cases for "
         f"{function} in {unit} that cover: {', '.join(sorted(targets))}\n\n{context}",
     )
@@ -116,7 +145,13 @@ def propose_cases(
         if not parsed or any((c.unit, c.function) != (unit, function) for c in parsed):
             raise ProvenanceError("the reply is not about the function asked for", reason=_UNUSABLE)
         # Ids and expected values are not taken from the reply: the run supplies them.
-        candidates = [make_candidate(unit, function, c.inputs, stubs=c.stubs) for c in parsed]
+        # A stub's expected call count is one of those values.
+        candidates = [
+            make_candidate(
+                unit, function, c.inputs, stubs=[replace(s, expect_calls=None) for s in c.stubs]
+            )
+            for c in parsed
+        ]
     except (EcttError, ValueError):
         record_validation(log, request_id, "", _UNUSABLE)
         return ()
@@ -142,6 +177,7 @@ def propose_stub_body(
     """
     reply = _ask(
         session,
+        log,
         "Reply with only the C statements of a stub body for "
         f"{signature.signature_text}, called as below.\n\n{context}",
     )
@@ -149,12 +185,13 @@ def propose_stub_body(
         return None
     text, request_id = reply
     model, generated_at = _made_by(log, request_id)
-    # The body must not be able to close its own region, and so escape the function.
-    if "ectt:" in text:
-        record_validation(log, request_id, signature.name, _UNUSABLE)
-        return None
     mark = f"AI-generated: {model}, {generated_at}, request {request_id}, unreviewed"
     body = f"/* {mark.replace('*/', '* /')} */\n{text.rstrip()}\n"
+    # The body must not be able to close its own region, or the function around it.
+    # The mark is checked too: the model name in it comes from the provider.
+    if "ectt:" in text or _may_leave_its_function(body):
+        record_validation(log, request_id, signature.name, _UNUSABLE)
+        return None
     stub_text = stub_with_user_region(signature, body)
     reason = check(stub_text)
     record_validation(log, request_id, signature.name, reason)
@@ -171,11 +208,12 @@ def explain_failure(
         f"{f.location.file}:{f.location.line}: {f.assertion}: expected {f.expected}, got {f.actual}"
         for f in record.failures
     ]
-    reply = _ask(session, "\n".join([*facts, context]))
+    reply = _ask(session, log, "\n".join([*facts, context]))
     if reply is None:
         return None
     text, request_id = reply
     model, generated_at = _made_by(log, request_id)
+    record_validation(log, request_id, record.test_id, "")
     return Explanation(record.test_id, text, model, generated_at, request_id)
 
 
@@ -185,6 +223,7 @@ def propose_naming(
     """A name and description for a case. The case and its id are left alone."""
     reply = _ask(
         session,
+        log,
         'Reply with only JSON {"name": ..., "description": ...} for this test case:\n'
         + json.dumps(case.content_payload(), sort_keys=True),
     )
@@ -218,6 +257,7 @@ def propose_links(
     """Suggested requirement-to-test links; see :func:`confirm_link`."""
     reply = _ask(
         session,
+        log,
         "Reply with only a JSON array of [requirement id, test id] pairs that belong together.\n"
         + json.dumps({"requirements": dict(requirements), "tests": dict(tests)}, sort_keys=True),
     )
@@ -228,7 +268,7 @@ def propose_links(
         pairs = json.loads(text)
     except ValueError:
         pairs = None
-    if not isinstance(pairs, list) or not all(
+    if not isinstance(pairs, list) or not pairs or not all(
         isinstance(p, list)
         and len(p) == 2
         and all(isinstance(i, str) for i in p)

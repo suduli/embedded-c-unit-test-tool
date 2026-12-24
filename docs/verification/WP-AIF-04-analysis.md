@@ -8,7 +8,7 @@ provider. No model, no network, no command or window.
 | Requirement | Implementation | Test evidence (`tests/aif/`) | State |
 |---|---|---|---|
 | TOOL-AIF-070 | `ectt/aif/artifacts.py` (`validated_case`, the `ectt.atg` gate plus a coverage gain) | `test_artifacts.py` with a stub port | PARTIAL |
-| TOOL-AIF-210 | `ProvenanceLog` validation records, `counts()` | `test_a_case_that_fails_the_gate_is_rejected_and_counted` | met at the gate; a failed call writes an attempt, not a validation, so `counts()` omits it |
+| TOOL-AIF-210 | `ProvenanceLog` validation records, `counts()` | `test_a_case_that_fails_the_gate_is_rejected_and_counted` | met for the `ectt.aif` features, where a failed call is also a rejection; a direct `AiSession.generate` caller records its own |
 | TOOL-AIF-080 | `TestCaseOrigin` author `ai`, model, `generated_at`; copies stay marked | `test_a_validated_case_carries_its_origin`, `test_copying_an_ai_case_keeps_its_origin` | PARTIAL |
 | TOOL-AIF-090 | `ProvenanceLog.review`, only for a request with an accepted artifact | `test_a_review_names_a_user_and_is_a_new_record` | PARTIAL |
 | TOOL-AIF-160, 180, 190 | the request recorded before sending, then the attempt with parameters, model id and version | `test_a_good_reply_is_recorded_with_what_made_it`, `test_nothing_is_sent_when_the_request_cannot_be_recorded` | met in the engine |

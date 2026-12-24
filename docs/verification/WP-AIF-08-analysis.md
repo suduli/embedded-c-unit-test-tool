@@ -16,6 +16,11 @@ provider. No model, no network, no command or window.
 
 ## Honest limits
 
+- The stub body check refuses unbalanced braces, preprocessor lines, digraphs, trigraphs and line
+  splices. It does not expand macros, so a macro from the unit's own headers that holds a brace is
+  not seen.
+- Expected values and stub call counts in a proposed case are dropped. Stub return values and output
+  parameters are kept: they are inputs to the run.
 - Nothing is usable from the CLI or window, and no reply from a real model has been parsed.
 - The exclusion mode is off unless the caller selects it. No command builds a certification report
   yet; one that does should select it by default (ADR-008 section 5.1).
