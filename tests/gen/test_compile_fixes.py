@@ -204,7 +204,7 @@ def test_a_harness_with_cases_includes_the_stub_header_and_runs_them() -> None:
     signature = _sig("hal_tick", "void")
     cases = (StubbedCase("tc.one", (StubSpec(name="hal_tick", mode="default", expect_calls="1"),)),)
     source = HarnessGenerator(_model(), cases=cases, stub_signatures={"hal_tick": signature}).generate().source
-    assert '#include "uut.h"\n#include "ectt_stubs.h"\n' in source
+    assert '/* ectt:uut-header end */\n#include "ectt_stubs.h"\n' in source
     assert (
         "void ectt_run_generated_cases(void);\n"
         "void ectt_run_generated_cases(void)\n"

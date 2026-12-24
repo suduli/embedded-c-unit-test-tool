@@ -238,6 +238,10 @@ def _member_lines(
                 if member_depth < 0:
                     return None
                 depth = max(depth, member_depth)
+            elif target is not None:
+                # A typedef member (``uint8_t``) has to be declared before the body names it.
+                member_key = ref.removeprefix("ref:")
+                depth = max(depth, _declare(member_key, types, declarations, visiting, True, refusals))
         parts = spell_type_parts(ref, types)
         if parts is None:
             return None
