@@ -12,6 +12,7 @@ Satisfies: TOOL-HAR-060, TOOL-HAR-070, TOOL-PLG-030.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -36,14 +37,14 @@ __all__ = [
 UNITY_BACKEND_ID = "unity"
 CMOCKA_BACKEND_ID = "cmocka"
 
-_CPP_PATTERNS = (
-    "::",
-    "template<",
-    "class ",
-    "catch",
-    "new ",
-    "delete ",
-    "namespace ",
+# Keywords match as whole words only: ``list_new`` is a C name, not ``new``.
+_CPP_CONSTRUCT = re.compile(
+    r"::|\btemplate\s*<|\bcatch\s*\(|\b(?:class|new|delete|namespace)\s"
+)
+# Comments and string/character literals are not code.
+_NON_CODE = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+    re.DOTALL,
 )
 
 
@@ -80,12 +81,12 @@ class DuplicateBackendError(FrameworkBackendError):
 
 
 def _assert_no_cpp_constructs(text: str) -> None:
-    for pattern in _CPP_PATTERNS:
-        if pattern in text:
-            raise CppConstructInOutputError(
-                f"back-end output contains C++ construct '{pattern.strip()}'; "
-                f"framework outputs must be C, never C++"
-            )
+    match = _CPP_CONSTRUCT.search(_NON_CODE.sub(" ", text))
+    if match:
+        raise CppConstructInOutputError(
+            f"back-end output contains C++ construct '{match.group().strip()}'; "
+            f"framework outputs must be C, never C++"
+        )
 
 
 @dataclass(frozen=True)
