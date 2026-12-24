@@ -17,6 +17,7 @@ dependencies = [
 # Desktop application (CMP-GUI). LGPL: dynamic linking only (ADR-001, LIC-020).
 gui = [
     "PySide6>=6.7",
+    "Pygments>=2.17",
 ]
 # Platform credential storage for optional remote services (WP-SEC-08). MIT.
 credentials = [
@@ -31,11 +32,16 @@ dev = [
     "types-PyYAML>=6.0",
 ]
 
+[tool.setuptools]
+# The font licences too: the OFL text must go wherever the fonts go (LIC-050).
+license-files = ["LICENSE", "LICENSEES", "LICENSES/*"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 "ectt.ana.schema" = ["*.json"]
+"ectt.gui" = ["assets/fonts/*.ttf", "assets/icons/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -101,6 +107,6 @@ python_version = "3.11"
 cache_dir = ".venv/.mypy_cache"
 
 [[tool.mypy.overrides]]
-# PySide6 and keyring are optional extras; CI type-checks without it installed.
-module = ["PySide6.*", "keyring"]
+# Optional extras: the type check also works without them installed.
+module = ["PySide6.*", "pygments.*", "keyring"]
 ignore_missing_imports = true

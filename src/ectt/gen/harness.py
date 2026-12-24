@@ -23,6 +23,7 @@ Satisfies: TOOL-HAR-010, TOOL-HAR-020, TOOL-HAR-040, TOOL-HAR-050.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from ectt.gen.errors import (
     NoUnitError,
     UnitNotParsedError,
     UnknownUnitError,
+    UnsupportedByValueTypeError,
 )
 from ectt.gen.globals import (
     GlobalExposure,
@@ -46,7 +48,7 @@ from ectt.gen.globals import (
     spell_type_parts,
 )
 from ectt.gen.protocol import RESULT_PROTOCOL_BLOCK, SETUP_TEARDOWN_BLOCK
-from ectt.gen.stubs import FunctionSignature
+from ectt.gen.stubs import FunctionSignature, _required_type_declarations
 from ectt.gen.testbody import (
     StubbedCase,
     case_render,
@@ -108,6 +110,7 @@ class GeneratedHarness:
     interface_fingerprint: str = ""
     case_section: str = ""  # per-case functions, empty when no cases were wired
     global_exposures: tuple[GlobalExposure, ...] = ()  # resolved model globals (1.5), empty for pre-1.5
+    backend_include: str = ""  # guarded UUT include the framework back-ends write (#544)
 
     def has_result_protocol(self) -> bool:
         """Whether the RESULT/FAILURE stream runtime is present in the source."""
@@ -126,6 +129,69 @@ def _header_for(unit_path: str) -> str:
     if dot:
         return f"{stem}.h"
     return unit_path
+
+
+def _uut_include_block(
+    header: str,
+    functions: tuple[ExposedFunction, ...],
+    types: Mapping[str, TypeModel],
+    exposures: tuple[GlobalExposure, ...] = (),
+    *,
+    standalone: bool = False,
+) -> str:
+    """Include the UUT header if the compiler finds it, else declare what it would have.
+
+    The model does not say whether the unit has a header, so the compiler decides (#541).
+    ``standalone`` is for a file with no global block of its own that may be C++ (#544):
+    the fallback then declares the globals too, with C linkage.
+    """
+    declarable = [
+        fn for fn in functions
+        if not any(UNRESOLVED_TYPE_MARKER in t for t in (fn.return_type, *(p for p, _ in fn.parameters)))
+    ]
+    signatures = [FunctionSignature(fn.name, fn.return_type, fn.parameters) for fn in declarable]
+    # A global's type needs declaring too: borrow the signature form for its base type.
+    signatures += [
+        FunctionSignature(e.name, (e.c_type or "").removesuffix(e.declarator_suffix))
+        for e in exposures
+        if e.declaration is not None
+    ]
+    declarations: dict[str, None] = {}
+    for signature in signatures:
+        # shortcut: an undefinable type is left to the compiler to name; such a unit needs a header
+        with contextlib.suppress(UnsupportedByValueTypeError):
+            declarations.update(dict.fromkeys(_required_type_declarations((signature,), dict(types))))
+    prototypes = [f"{FunctionSignature(fn.name, fn.return_type, fn.parameters).signature_text()};" for fn in declarable]
+    include = f'#include "{header}"'
+    fallback = [*declarations, *prototypes]
+    if standalone:
+        fallback = [
+            "#ifdef __cplusplus",
+            "#include <stdbool.h>",  # the model spells bool as _Bool, which C++ lacks
+            'extern "C" {',
+            "#endif",
+            *fallback,
+            *(e.declaration for e in exposures if e.declaration is not None),
+            "#ifdef __cplusplus",
+            "}",
+            "#endif",
+        ]
+    body = "\n".join(
+        [
+            "#ifdef __has_include",
+            f'#if __has_include("{header}")',
+            include,
+            "#else",
+            f"/* {header} does not exist: declarations taken from the analysis model. */",
+            *fallback,
+            "#endif",
+            "#else",
+            include,
+            "#endif",
+        ]
+    )
+    digest = hashlib.sha256(canonical_text(body).encode("utf-8")).hexdigest()
+    return f"/* ectt:uut-header begin */\n/* ectt:uut-header sha256 {digest} */\n{body}\n/* ectt:uut-header end */"
 
 
 _UNSPELLABLE_FUNCTION_POINTER: Final[str] = "unspellable_function_pointer"
@@ -349,6 +415,7 @@ class HarnessGenerator:
             interface_fingerprint=fingerprint,
             case_section=case_section,
             global_exposures=exposures,
+            backend_include=_uut_include_block(header, functions, self._model.types, exposures, standalone=True),
         )
 
     def _static_records(self, unit: AnalysisUnit) -> list[str]:
@@ -437,7 +504,11 @@ class HarnessGenerator:
         unit_path: str = "",
         statics: list[str] | None = None,
     ) -> str:
-        include = f'#include "{header}"' if statics is None else f'#include "{unit_path}"'
+        include = (
+            _uut_include_block(header, functions, self._model.types, global_exposures)
+            if statics is None
+            else f'#include "{unit_path}"'
+        )
         lines: list[str] = [
             _BANNER,
             f"/* Tool version: {self._tool_version} "

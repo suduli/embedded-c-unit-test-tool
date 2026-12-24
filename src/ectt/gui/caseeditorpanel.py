@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from ectt.core.text import message as text_for
 from ectt.gui.caseeditor import CaseEditSession
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.treemodel import Tree
 
 __all__ = ["CaseEditorPanel"]
@@ -52,11 +52,8 @@ class CaseEditorPanel(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.session: CaseEditSession | None = None
-        self.heading = QLabel()
-        self.message = QLabel(text_for("gui.cases.none"))
-        for label in (self.heading, self.message):
-            label.setWordWrap(True)
-            label.setTextFormat(Qt.TextFormat.PlainText)
+        self.heading = MessageLabel()
+        self.message = MessageLabel(text_for("gui.cases.none"))
         self.heading.setAccessibleName(text_for("gui.cases.heading"))
         self.message.setAccessibleName(text_for("gui.cases.messages"))
         self.table = QTableWidget()

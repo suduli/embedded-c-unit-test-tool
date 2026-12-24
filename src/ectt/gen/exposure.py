@@ -23,6 +23,7 @@ from ectt.gen.harness import (
     GeneratedHarness,
     HarnessGenerator,
     _header_for,
+    _uut_include_block,
 )
 
 __all__ = [
@@ -127,6 +128,9 @@ def generate_with_statics(
         variables=variables,
         tool_version=tool_version,
         interface_fingerprint=_interface_fingerprint(exposed, variables),
+        backend_include=_uut_include_block(
+            header, exposed, model.types, resolve_global_exposures(unit, model.types), standalone=True
+        ),
     )
 
 
@@ -161,6 +165,7 @@ def generate_integration_harness(
         )
     known_paths = {unit.path for unit in model.units}
     members: list[str] = []
+    includes: list[str] = []
     exposed: list[ExposedFunction] = []
     for path in uut_paths:
         if path not in known_paths:
@@ -173,6 +178,9 @@ def generate_integration_harness(
         generator = HarnessGenerator(model, uut_path=path, tool_version=tool_version)
         harness = generator.generate()
         members.append(harness.uut_header)
+        includes.append(
+            _uut_include_block(harness.uut_header, harness.functions, model.types, harness.global_exposures)
+        )
         exposed.extend(harness.functions)
     exposed.sort(key=lambda fn: (fn.name, fn.return_type))
     stub_required: list[str] = []
@@ -189,7 +197,7 @@ def generate_integration_harness(
         f"/* Integration members: {', '.join(members)} */",
         "",
     ]
-    lines.extend(f'#include "{member}"' for member in members)
+    lines.extend(includes)
     lines.append("")
     lines.extend(
         f"/* exposes: {function.return_type} {function.name}("

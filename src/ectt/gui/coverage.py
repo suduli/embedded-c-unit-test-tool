@@ -14,7 +14,10 @@ from ectt.core.text import message as text_for
 from ectt.gui.engine import call
 from ectt.rep.tree import Node
 
-__all__ = ["Annotation", "annotate", "annotation_from", "unit_choices"]
+__all__ = ["LOW_COVERAGE", "Annotation", "annotate", "annotation_from", "percent", "unit_choices"]
+
+#: Below this many percent the window writes "low" beside a figure. A display hint, not a project's threshold.
+LOW_COVERAGE = 80
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,14 @@ class Annotation:
     def covered(self) -> int:
         """Lines executed at all, covered or partial: the same figure the tree's coverage counts."""
         return sum(status in ("covered", "partial") for _line, _count, status in self.rows)
+
+
+def percent(covered: int, total: int) -> str:
+    """The figure to one decimal, rounded down so that 100.0 means every line; "" when nothing was measured."""
+    if not total:
+        return ""
+    tenths = 1000 * covered // total
+    return f"{tenths // 10}.{tenths % 10}"
 
 
 def unit_choices(root: Node) -> dict[str, list[str]]:
