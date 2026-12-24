@@ -32,7 +32,8 @@ Nuitka was not added to the comparison: no size, start time or launch result exi
   which does not take `-m`. Product code must change before the archive is usable.
   `src/ectt/core/determinism.py` also restarts `sys.executable` and needs the same check.
 - `pyproject.toml` package data lists `ectt.ana.schema` only. `ectt/rep/schema` is read at run time
-  by `ectt.mig.formats` and is left out of a non-editable install.
+  by `ectt.mig.formats`, so a non-editable install would leave it out (inferred from the file; no
+  wheel was built). This would also affect the CI image.
 - The archive has no SBOM and no third-party licence texts. PySide6 (LGPL) needs its notices before
   any release (ADR-001).
 - The ZIP is not byte-reproducible (file timestamps).
