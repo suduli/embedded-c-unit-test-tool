@@ -57,15 +57,21 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 class Sender:
     """What a remote client would do: send the request over the network."""
 
+    def __init__(self, events: list[str] | None = None) -> None:
+        self.events = [] if events is None else events
+
     def respond(self, request: object) -> object:
+        self.events.append("sent")  # before the socket: its error is swallowed by the session
         socket.create_connection(ADDRESS).sendall(str(request).encode())
         return "sent"
 
 
-def _remote(built: list[str], **declared: object) -> AiProviderRegistry:
+def _remote(
+    built: list[str], events: list[str] | None = None, **declared: object
+) -> AiProviderRegistry:
     def factory() -> object:
         built.append("factory")
-        return Sender()
+        return Sender(events)
 
     registry = AiProviderRegistry()
     registry.register(
@@ -127,14 +133,21 @@ def test_resolving_a_remote_provider_directly_is_refused_too() -> None:
 def test_what_is_sent_is_shown_first(log) -> None:
     """verifies: TOOL-AIF-040"""
     shown: list[tuple[str, str]] = []
+    events: list[str] = []
+
+    def disclose(to: str, data: str) -> None:
+        events.append("shown")
+        shown.append((to, data))
+
     session = open_session(
-        _remote([], recipient="Example AI"),
+        _remote([], events, recipient="Example AI"),
         AiSettings("remote", remote_enabled=True),
-        disclose=lambda to, data: shown.append((to, data)),
+        disclose=disclose,
         log=log,
     )
-    assert shown == []
+    assert events == []
     assert session.generate(SOURCE).code == "provider_failure"  # the blocked send
+    assert events == ["shown", "sent"]
     ((to, data),) = shown
     assert to == "Example AI"
     assert json.loads(data) == log.records()[0]["request"]
@@ -148,14 +161,16 @@ def test_nothing_is_sent_when_showing_it_fails(log) -> None:
     def refuse(to: str, data: str) -> None:
         raise RuntimeError("declined")
 
+    events: list[str] = []
     session = open_session(
-        _remote([], recipient="Example AI"),
+        _remote([], events, recipient="Example AI"),
         AiSettings("remote", remote_enabled=True),
         disclose=refuse,
         log=log,
     )
     with pytest.raises(RuntimeError, match="declined"):
         session.generate(SOURCE)
+    assert events == [] and log.records() == []
 
 
 def test_the_fake_provider_is_local_and_deterministic(log) -> None:

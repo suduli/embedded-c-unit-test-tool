@@ -8,16 +8,19 @@ provider. No model, no network, no command or window.
 | Requirement | Implementation | Test evidence (`tests/aif/`) | State |
 |---|---|---|---|
 | TOOL-AIF-070 | `ectt/aif/artifacts.py` (`validated_case`, the `ectt.atg` gate plus a coverage gain) | `test_artifacts.py` with a stub port | PARTIAL |
-| TOOL-AIF-210 | `ProvenanceLog` attempt and validation records, `counts()` | `test_a_case_that_fails_the_gate_is_rejected_and_counted` | met in the engine |
+| TOOL-AIF-210 | `ProvenanceLog` validation records, `counts()` | `test_a_case_that_fails_the_gate_is_rejected_and_counted` | met for the `ectt.aif` features, where a failed call is also a rejection; a direct `AiSession.generate` caller records its own |
 | TOOL-AIF-080 | `TestCaseOrigin` author `ai`, model, `generated_at`; copies stay marked | `test_a_validated_case_carries_its_origin`, `test_copying_an_ai_case_keeps_its_origin` | PARTIAL |
-| TOOL-AIF-090 | `ProvenanceLog.review` | `test_a_review_names_a_user_and_is_a_new_record` | PARTIAL |
-| TOOL-AIF-160, 180, 190 | the recorded request, parameters, model id and version | `test_a_good_reply_is_recorded_with_what_made_it` | met in the engine |
+| TOOL-AIF-090 | `ProvenanceLog.review`, only for a request with an accepted artifact | `test_a_review_names_a_user_and_is_a_new_record` | PARTIAL |
+| TOOL-AIF-160, 180, 190 | the request recorded before sending, then the attempt with parameters, model id and version | `test_a_good_reply_is_recorded_with_what_made_it`, `test_nothing_is_sent_when_the_request_cannot_be_recorded` | met in the engine |
 | TOOL-AIF-150 | `AiSettings.max_seconds`, `max_tokens` | the timeout and budget tests in `test_bounds.py` | met, see limits |
 | TOOL-AIF-220, 230 | `AiSession.decide`, a session per role | the decision tests | met in the engine |
-| TOOL-AIF-250, 260 | one `respond` contract through `AiProviderRegistry`; no vendor import in `src` | `test_local_and_remote_adapters_meet_the_same_contract`, `test_no_code_imports_a_vendor_sdk` | met for the two test adapters |
+| TOOL-AIF-250, 260 | one `respond` contract through `AiProviderRegistry`; no vendor import in `src` | `test_one_adapter_meets_the_contract_declared_local_or_remote`, `test_no_code_imports_a_vendor_sdk` | PARTIAL |
 
 ## Honest limits
 
+- TOOL-AIF-250/260: only one adapter has been run. The "remote" case is the same fake with its
+  locality flag changed, while ADR-008 asks for two different adapters before interchangeability is
+  claimed.
 - No product code composes a real `TestValidationPort`, so no AI proposal has been compiled by a
   compiler. The gate is tested with a stub port.
 - No report renderer shows the AI mark, the model or the review state (TOOL-AIF-080, 090): the report

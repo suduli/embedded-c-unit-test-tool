@@ -60,7 +60,8 @@ def test_a_good_reply_is_recorded_with_what_made_it(log) -> None:
     settings = AiSettings("fake", temperature=0.5, seed=7, max_tokens=99)
     outcome = open_session(_registry(), settings, log=log).generate("hello")
     assert outcome.status == "ok" and outcome.value.startswith("fake:")
-    (record,) = log.records()
+    request, record = log.records()
+    assert request["type"] == "request"
     assert record["request"]["prompt"] == "hello"
     assert record["request"]["parameters"] == {"seed": 7, "temperature": 0.5}
     assert record["request"]["max_tokens"] == 99
@@ -77,7 +78,11 @@ def test_the_log_only_grows(log) -> None:
     session.generate("two")
     assert log.path.read_bytes().startswith(before)
     assert b"\r" not in log.path.read_bytes()
-    assert [r["request_id"] for r in log.records()] == ["ai.1", "ai.2"]
+    assert [r["request_id"] for r in log.records()] == ["ai.1", "ai.1", "ai.2", "ai.2"]
+
+
+def _validation(log, request_id: str, disposition: str) -> None:
+    log.append({"type": "validation", "request_id": request_id, "disposition": disposition})
 
 
 def test_a_review_names_a_user_and_is_a_new_record(log) -> None:
@@ -88,6 +93,12 @@ def test_a_review_names_a_user_and_is_a_new_record(log) -> None:
         log.review(outcome.request_id, "  ")
     with pytest.raises(CoreError):
         log.review("ai.99", "reviewer-1")
+    with pytest.raises(CoreError):  # not yet accepted by the gate
+        log.review(outcome.request_id, "reviewer-1")
+    _validation(log, outcome.request_id, "rejected")
+    with pytest.raises(CoreError):
+        log.review(outcome.request_id, "reviewer-1")
+    _validation(log, outcome.request_id, "accepted")
     before = log.path.read_bytes()
     log.review(outcome.request_id, "reviewer-1")
     assert log.review_state(outcome.request_id) == "reviewed"
@@ -106,7 +117,7 @@ def test_a_late_reply_is_dropped_and_recorded(log) -> None:
     outcome = session.generate("x")
     release.set()
     assert (outcome.status, outcome.code, outcome.value) == ("error", "timeout", None)
-    assert log.records()[0]["code"] == "timeout"
+    assert log.records()[-1]["code"] == "timeout"
 
 
 def test_a_prompt_over_the_budget_is_not_sent(log) -> None:
@@ -162,7 +173,7 @@ def test_an_invalid_generation_reply_is_rejected_and_recorded(log, respond) -> N
     """verifies: TOOL-AIF-210"""
     outcome = open_session(_registry(respond), AiSettings("fake"), log=log).generate("x")
     assert (outcome.status, outcome.code, outcome.value) == ("error", "invalid_response", None)
-    assert log.records()[0]["code"] == "invalid_response"
+    assert log.records()[-1]["code"] == "invalid_response"
 
 
 def _decide(log, respond, **question):
@@ -245,7 +256,7 @@ def test_a_session_serves_one_role(log) -> None:
 
 @pytest.mark.parametrize("local", [True, False], ids=["local", "remote"])
 @pytest.mark.parametrize("role", ["generate", "decide"])
-def test_local_and_remote_adapters_meet_the_same_contract(log, local, role) -> None:
+def test_one_adapter_meets_the_contract_declared_local_or_remote(log, local, role) -> None:
     """verifies: TOOL-AIF-250, TOOL-AIF-260"""
     shown: list[str] = []
     session = open_session(
@@ -288,7 +299,7 @@ def test_unicode_line_separators_do_not_damage_the_log(log, separator) -> None:
     session = open_session(_registry(reply), AiSettings("fake"), log=log)
     session.generate(f"a{separator}b")
     assert session.generate("x").status == "ok"
-    first = log.records()[0]
+    first = log.attempt("ai.1")
     assert (first["request"]["prompt"], first["value"]) == (f"a{separator}b", f"c{separator}d")
 
 
@@ -309,7 +320,7 @@ def test_a_reply_that_breaks_the_check_is_still_recorded(log, question, respond)
     """verifies: TOOL-AIF-210"""
     outcome = _decide(log, respond, **question)
     assert (outcome.status, outcome.code, outcome.value) == ("error", "invalid_response", None)
-    assert log.records()[0]["code"] == "invalid_response"
+    assert log.records()[-1]["code"] == "invalid_response"
 
 
 def test_a_prompt_that_cannot_be_recorded_is_not_sent(log) -> None:
@@ -319,3 +330,37 @@ def test_a_prompt_that_cannot_be_recorded_is_not_sent(log) -> None:
     with pytest.raises(CoreError):
         session.generate("\ud800")
     assert sent == [] and log.records() == []
+
+
+def test_the_request_is_recorded_before_it_is_sent(log) -> None:
+    """verifies: TOOL-AIF-160"""
+    seen: list[list[str]] = []
+
+    def respond(request):
+        seen.append([r["type"] for r in log.records()])
+        return _reply({"kind": "artifact", "text": "a"})(request)
+
+    open_session(_registry(respond), AiSettings("fake"), log=log).generate("x")
+    assert seen == [["request"]]
+
+
+def test_nothing_is_sent_when_the_request_cannot_be_recorded(log, monkeypatch) -> None:
+    """verifies: TOOL-AIF-160"""
+    sent: list[object] = []
+    session = open_session(_registry(sent.append), AiSettings("fake"), log=log)
+
+    def full(record):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(log, "append", full)
+    with pytest.raises(OSError, match="disk full"):
+        session.generate("x")
+    assert sent == []
+
+
+def test_a_request_id_is_not_reused_after_an_interrupted_call(log) -> None:
+    """verifies: TOOL-AIF-160"""
+    log.append({"type": "request", "request_id": "ai.1"})  # sent, then the process died
+    session = open_session(_registry(), AiSettings("fake", max_tokens=20), log=log)
+    assert session.generate("x" * 200).request_id == "ai.2"  # over budget: nothing sent
+    assert session.generate("x").request_id == "ai.3"

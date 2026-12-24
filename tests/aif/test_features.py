@@ -6,6 +6,7 @@ Verifies: TOOL-AIF-060, TOOL-AIF-110, TOOL-AIF-120, TOOL-AIF-130, TOOL-AIF-140.
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -59,12 +60,12 @@ class Port:
         return CoverageDelta(0, len(self.newly), 9, self.newly)
 
 
-def _session(tmp_path, text: str):
+def _session(tmp_path, text: str, model_id: str = "m"):
     def respond(request):
         return {
             "interface_version": "1.0",
             "request_id": request["request_id"],
-            "model_id": "m",
+            "model_id": model_id,
             "model_version": "2",
             "result": {"kind": "artifact", "text": text},
         }
@@ -89,6 +90,14 @@ def test_a_proposed_case_expects_what_the_run_observed(tmp_path) -> None:
     assert case.expected.return_value == "2"
     assert (case.origin.author, case.origin.review_state) == ("ai", "unreviewed")
     assert "line:7" in log.records()[0]["request"]["prompt"]
+
+
+def test_a_reply_supplies_no_expected_value(tmp_path) -> None:
+    """verifies: TOOL-AIF-060"""
+    stubs = 'stubs:\n      g:\n        mode: "return"\n        returns: ["4"]\n        expect_calls: "3"\n'
+    (case,), _ = _cases(tmp_path, CASES.replace("stubs: {}\n", stubs), Port())
+    (stub,) = case.stubs
+    assert (stub.returns, stub.expect_calls) == (("4",), None)
 
 
 @pytest.mark.parametrize(
@@ -224,3 +233,97 @@ def test_a_usable_proposal_counts_as_accepted(tmp_path, text, propose) -> None:
     session, log = _session(tmp_path, text)
     propose(session, log)
     assert log.counts() == {"accepted": 1, "rejected": 0}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "return 0; } int extra(void) { return 1;",
+        "if (channel) {",
+        "#define END }\nreturn 0;",
+        "/* c */ # include <x.h>",
+        "%:define END }",
+        "<% return 0; %>",
+        "return channel<:0:>;",
+        "??< return 0; ??>",
+        'return "??/"[0];',
+        "// c \\\n/* \n} int extra(void) {\n// */",
+        "// c \\ \r\nreturn 0;",
+        "return 0; /* {",
+        "return '{;",
+        "return 1'0; } int extra(void) { return '0;",
+    ],
+)
+def test_a_stub_body_that_could_leave_its_function_is_rejected(tmp_path, text) -> None:
+    """verifies: TOOL-AIF-110"""
+    session, log = _session(tmp_path, text)
+    assert propose_stub_body(session, log, SIGNATURE, context="", check=lambda _: "") is None
+    assert log.records()[-1]["reason"] == "unusable_reply"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "if (channel) { { return 1; } }\nreturn 0;",
+        "return '}' + '\\'' + \"{{ \\\" } # <% \"[0];",
+        "return 0; // } #\n/* { <: %: */",
+    ],
+)
+def test_braces_in_comments_and_literals_are_not_counted(tmp_path, text) -> None:
+    """verifies: TOOL-AIF-110"""
+    session, log = _session(tmp_path, text)
+    assert propose_stub_body(session, log, SIGNATURE, context="", check=lambda _: "") is not None
+
+
+def test_the_model_name_cannot_leave_the_mark_comment(tmp_path) -> None:
+    """verifies: TOOL-AIF-110"""
+    session, log = _session(tmp_path, "return 0;", model_id="m *\\\n/ } int extra(void) {")
+    assert propose_stub_body(session, log, SIGNATURE, context="", check=lambda _: "") is None
+
+
+def _raises(request):
+    raise RuntimeError("down")
+
+
+@pytest.mark.parametrize(
+    ("respond", "settings", "code"),
+    [
+        (_raises, {}, "provider_failure"),
+        (lambda request: "text", {}, "invalid_response"),
+        (None, {"max_tokens": 1}, "budget_exceeded"),
+        (lambda request: time.sleep(1), {"max_seconds": 0.05}, "timeout"),
+    ],
+)
+@pytest.mark.parametrize(
+    "propose",
+    [
+        lambda s, log: propose_naming(s, log, CASE),
+        lambda s, log: propose_links(s, log, REQUIREMENTS, TESTS),
+        lambda s, log: explain_failure(s, log, _result("fail")),
+    ],
+    ids=["naming", "links", "explanation"],
+)
+def test_a_failed_call_counts_as_rejected(tmp_path, propose, respond, settings, code) -> None:
+    """verifies: TOOL-AIF-210"""
+    registry = AiProviderRegistry()
+    registry.register(fake_provider(respond))
+    log = ProvenanceLog(tmp_path / "ai.jsonl", FixedClock())
+    propose(open_session(registry, AiSettings("fake", **settings), log=log), log)
+    assert log.counts() == {"accepted": 0, "rejected": 1}
+    assert log.records()[-1]["reason"] == code
+
+
+def test_an_empty_link_list_is_not_an_accepted_artifact(tmp_path) -> None:
+    """verifies: TOOL-AIF-210"""
+    session, log = _session(tmp_path, "[]")
+    assert propose_links(session, log, REQUIREMENTS, TESTS) == ()
+    assert log.counts() == {"accepted": 0, "rejected": 1}
+
+
+def test_an_explanation_is_an_artifact_a_user_can_review(tmp_path) -> None:
+    """verifies: TOOL-AIF-090, TOOL-AIF-210"""
+    session, log = _session(tmp_path, "x was not initialised")
+    explanation = explain_failure(session, log, _result("fail"))
+    assert explanation is not None and log.counts() == {"accepted": 1, "rejected": 0}
+    log.review(explanation.request_id, "reviewer-1")
+    assert log.review_state(explanation.request_id) == "reviewed"

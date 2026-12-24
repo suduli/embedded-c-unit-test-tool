@@ -8,8 +8,9 @@ session, and each request is shown, with its recipient, before it is sent.
 
 Every call is bounded in time and size. A reply is untrusted until it has been
 checked against what was asked; a failed, late or invalid one yields an outcome
-with no value. Each attempt is recorded before its outcome is returned, so a
-failure changes nothing and is still visible.
+with no value. A request is recorded before it is sent, and is not sent if that
+fails. Each attempt is recorded before its outcome is returned, so a failure
+changes nothing and is still visible.
 
 The gate controls what the tool asks a provider to do. A provider is third-party
 code, so it cannot stop one that declares itself local and connects anyway.
@@ -172,10 +173,13 @@ class AiSession:
             raise AiRequestError(
                 f"this session was opened to {self._role}, not to {role}", reason="wrong_role"
             )
-        attempts = sum(r["type"] == "attempt" for r in self._log.records())
+        # A call interrupted after sending left only its request record; its id stays taken.
+        used = {
+            r["request_id"] for r in self._log.records() if r["type"] in ("request", "attempt")
+        }
         request: dict[str, Any] = {
             "interface_version": INTERFACE_VERSION,
-            "request_id": f"ai.{attempts + 1}",
+            "request_id": f"ai.{len(used) + 1}",
             "role": role,
             "prompt": prompt,
             "parameters": {"temperature": self._settings.temperature, "seed": self._settings.seed},
@@ -203,6 +207,7 @@ class AiSession:
         if _tokens(prompt) <= self._settings.max_tokens:
             if self._disclose is not None:
                 self._disclose(self._recipient, sent)
+            self._log.append({**record, "type": "request"})  # raising here stops the send
             code, reply = self._send(sent)
         outcome = AiOutcome(request["request_id"], "error", code)
         if reply is not None:
