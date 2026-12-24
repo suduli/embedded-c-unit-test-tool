@@ -6,6 +6,7 @@ directory holding the source package and a minimal dist-info.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import shutil
 import subprocess
@@ -36,4 +37,6 @@ def run_cli(
     return subprocess.run(
         [sys.executable, "-c", code, str(home), *arguments],
         cwd=cwd, check=False, capture_output=True, text=True, timeout=240,
+        # A read-only share takes no bytecode cache; anything else written there is ours.
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )

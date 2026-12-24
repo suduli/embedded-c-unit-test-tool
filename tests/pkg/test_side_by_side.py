@@ -13,10 +13,10 @@ from tests.pkg.installs import make_install, run_cli
 
 
 def _files(root: pathlib.Path) -> dict[str, bytes]:
+    """Every file, plus every directory (empty content), so a new one is seen too."""
     return {
-        path.relative_to(root).as_posix(): path.read_bytes()
+        path.relative_to(root).as_posix(): path.read_bytes() if path.is_file() else b""
         for path in root.rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts
     }
 
 
