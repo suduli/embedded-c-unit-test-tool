@@ -73,7 +73,7 @@ ENVIRONMENT_KIND = FileKind(
     file_pattern=f"*{_SUFFIX}",
     min_version=1,
     max_version=1,
-    canonical_keys=("schema_version", "name", "scope", "sources", "toolchain", "target", "coverage", "framework"),
+    canonical_keys=("schema_version", "name", "scope", "sources", "toolchain", "target", "coverage", "framework", "sanitize"),
     default_values={"coverage": "none"},
 )
 # Not registered in DEFAULT_KIND_REGISTRY: that matches by file suffix, and a project-root
@@ -99,6 +99,7 @@ class Environment:
     coverage: str = "none"
     scope: str = ""
     sources: tuple[str, ...] = ()
+    sanitize: bool = False  # build the host run with the address and undefined sanitizers
 
     def to_data(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -113,6 +114,8 @@ class Environment:
             data["scope"] = self.scope
         if self.sources:
             data["sources"] = list(self.sources)
+        if self.sanitize:
+            data["sanitize"] = "true"  # the restricted syntax holds strings
         return data
 
 
@@ -172,6 +175,8 @@ def _problems(env: Environment, project: Project) -> list[tuple[str, str]]:
     ):
         if value not in allowed:
             found.append((field, f"unknown_{field}"))
+    if env.sanitize and (env.toolchain, env.target) != ("gcc", "host"):
+        found.append(("sanitize", "sanitize_needs_host_gcc"))
     if env.scope and env.sources:
         found.append(("scope", "source_selection_ambiguous"))
     elif not env.scope and not env.sources:
@@ -203,7 +208,7 @@ def _validated(env: Environment, project: Project) -> Environment:
         )
     return Environment(
         env.name, env.toolchain, env.target, env.framework, env.coverage, env.scope,
-        tuple(validate_project_path(s) for s in env.sources),
+        tuple(validate_project_path(s) for s in env.sources), env.sanitize,
     )
 
 
@@ -258,6 +263,9 @@ def read_environment(project: Project, name: str) -> Environment:
             reason="name_mismatch",
             problems=[("name", "name_mismatch")],
         )
+    sanitize = str(data.get("sanitize", "false"))
+    if sanitize not in ("true", "false"):
+        raise _refuse(f"environment {name!r}: sanitize must be true or false", "invalid_sanitize", "sanitize")
     sources = data.get("sources", [])
     if not isinstance(sources, list) or not all(isinstance(s, str) for s in sources):
         raise EnvironmentRefusal(
@@ -271,6 +279,7 @@ def read_environment(project: Project, name: str) -> Environment:
         coverage=str(data.get("coverage", "none")),
         scope=str(data.get("scope", "")),
         sources=tuple(sources),
+        sanitize=sanitize == "true",
     )
     return _validated(env, project)
 

@@ -267,6 +267,7 @@ _ENVIRONMENT_DEFINITION = (
     Argument("--coverage", help=text_for("cli.arg.environment.coverage")),
     Argument("--scope", help=text_for("cli.arg.environment.scope")),
     Argument("--sources", help=text_for("cli.arg.environment.sources")),
+    Argument("--sanitize", kind="flag", help=text_for("cli.arg.environment.sanitize")),
 )
 _ENVIRONMENT_CREATE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME, *_ENVIRONMENT_DEFINITION)
 _ENVIRONMENT_UPDATE_ARGUMENTS = (

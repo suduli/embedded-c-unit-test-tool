@@ -15,7 +15,7 @@ import pytest
 from ectt.bld.hostbuild import HostBuildError
 from ectt.cli import build_run
 from ectt.cli.dispatch import run
-from ectt.cli.exit_codes import EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
+from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
 from ectt.exh.results import ExecutionMetadata
 from ectt.exh.runner import TestBinding, allocate_attempt, mark_built, run_isolated
 from tests.cli.test_build_run import _build_run, _write_tests, project  # noqa: F401 - fixture
@@ -100,3 +100,13 @@ def test_signed_overflow_fails_the_real_run(project: Path, tmp_path_factory: pyt
 def test_a_path_with_a_space_is_kept_whole(line: str, expected: str) -> None:
     (failure,) = build_run._sanitizer_failures(line, "u.c")
     assert (failure.location.file, failure.location.line) == (expected, 3)
+
+
+@_GCC
+def test_coverage_and_sanitizers_in_one_run(project: Path, tmp_path_factory: pytest.TempPathFactory) -> None:  # noqa: F811
+    """An environment can ask for both, so the window passes both."""
+    if not _links_sanitizers(tmp_path_factory.mktemp("probe")):
+        pytest.skip("this gcc has no sanitizer libraries")
+    _write_tests(project, "void ectt_test_one(void) { (void)calc_add(1, 2); }\n")
+    code, out, err = _build_run(project, "--sanitize", "address,undefined", "--coverage")
+    assert code == EXIT_SUCCESS, err + out

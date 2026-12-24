@@ -365,6 +365,7 @@ Create an environment; one that exists is refused.
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--sanitize` | no | build the run with the address and undefined sanitizers (host gcc only) |
 
 ## `environment-update`
 
@@ -381,6 +382,7 @@ definition leaves the file as it was.
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--sanitize` | no | build the run with the address and undefined sanitizers (host gcc only) |
 | `--discard-comments` | no | overwrite a file that has YAML comments (the comments are lost) |
 
 ## `environment-delete`
