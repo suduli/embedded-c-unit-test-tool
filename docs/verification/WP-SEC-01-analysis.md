@@ -48,13 +48,13 @@ security policy's supply-chain requirement):
   CycloneDX 1.5 document and its byte-stable serialisation), `SbomResult`
   (document + `licences_unknown` + `signing_not_configured`).
 - `tests/sec/test_sbom.py` — the AC checks (fake package lists only; the default
-  reader is exercised for the tool's own metadata presence).
+  reader is exercised for the tool's own metadata presence and as generator input).
 
 ## Requirement → implementation → test-evidence table
 
 | Requirement | Implementation | Test evidence (`tests/sec/`) |
 |---|---|---|
-| Supply-chain transparency for the release (SBOM of the tool and its dependencies) | `sbom.py` (`generate_sbom`, `dump_sbom`, `read_installed_packages`) | `test_sbom.py::test_the_document_uses_the_cyclonedx_15_field_names`, `::test_the_output_is_byte_stable_and_sorted`, `::test_a_missing_licence_is_reported_unknown`, `::test_hashes_appear_only_where_recorded`, `::test_serial_number_only_when_injected`, `::test_signing_is_reported_not_configured`, `::test_the_default_reader_finds_this_tool` |
+| Supply-chain transparency for the release (SBOM of the tool and its dependencies) | `sbom.py` (`generate_sbom`, `dump_sbom`, `read_installed_packages`) | `test_sbom.py::test_the_document_uses_the_cyclonedx_15_field_names`, `::test_the_output_is_byte_stable_and_sorted`, `::test_a_missing_licence_is_reported_unknown`, `::test_hashes_appear_only_where_recorded`, `::test_serial_number_only_when_injected`, `::test_signing_is_reported_not_configured`, `::test_the_default_reader_finds_this_tool`, `::test_the_default_readers_output_feeds_the_generator` |
 
 ## Not covered by this increment
 

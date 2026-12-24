@@ -236,7 +236,7 @@ def test_after_a_refused_save_reload_reads_the_file_again(
     window = opened(tmp_path)
     cell(window, "c.1", "a").setText("7")
     save_test_cases_file(TestCasesFile(1, (_case("c.1", "add", a="8"),)), tmp_path / FILE)
-    window.tabs.setCurrentWidget(window.tree)
+    window._show(window.start_page)
     answer(monkeypatch, Buttons.Save)
     assert not window.close() and window.tabs.currentWidget() is window.editor
     answer(monkeypatch, Buttons.Discard)
