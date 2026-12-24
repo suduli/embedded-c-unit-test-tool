@@ -128,3 +128,33 @@ def test_a_loaded_tree_comes_from_the_commands(app_instance: QApplication, tmp_p
     assert window.project.open_project(str(tmp_path))
     assert window.tree.loading and window.tree.wait_loaded()
     assert window.actions_by_name["run"].isEnabled() and window.tree.bar.isHidden()
+
+
+def test_a_path_that_is_not_ascii_loads_the_same_through_a_process(
+    app_instance: QApplication, tmp_path: Path
+) -> None:
+    from tests.rep.test_tree import _case
+    from tests.rep.test_tree import _project as tree_project
+
+    root = tmp_path / "prüf 測"
+    root.mkdir()
+    tree_project(root, [_case("c.1", "add")])
+    window = MainWindow()
+    assert window.project.open_project(str(root)) and window.tree.wait_loaded()
+    through_processes = window.tree.tree
+    assert window.tree.load() and window.tree.tree == through_processes
+    window.project.session.root = str(root / "nö")
+    window.tree.load_async()
+    window.tree.wait_loaded()
+    assert "prüf 測" in window.tree.message.text() and "nö" in window.tree.message.text()
+
+
+def test_saving_a_case_during_a_run_leaves_the_run_bar_alone(
+    app_instance: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = MainWindow()
+    loads: list[int] = []
+    monkeypatch.setattr(window.tree, "load_async", lambda *_: loads.append(1))
+    monkeypatch.setattr(type(window.tree), "running", property(lambda _self: True))
+    window._cases_saved()
+    assert not loads

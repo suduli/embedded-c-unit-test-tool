@@ -728,7 +728,8 @@ class MainWindow(QMainWindow):
 
     def _cases_saved(self) -> None:
         self.toasts.show(text_for("gui.toast.saved"), self.editor.heading.text(), "pass")
-        self.tree.load_async()
+        if not self.tree.running:  # the run loads the tree again when it ends
+            self.tree.load_async()
 
     def _show_editor(self) -> None:
         self._show(self.editor)
@@ -816,8 +817,8 @@ class MainWindow(QMainWindow):
 
     def _busy(self, on: bool) -> None:
         """The status bar while an Operations command runs; it does not move when less motion is asked for."""
-        if not on and self.tree.running:
-            return  # the run owns the bar
+        if self.tree.running or self.build.running:
+            return  # they own the bar
         self.run_bar.setRange(0, 1 if motion.reduced() else 0)
         self.run_bar.setValue(0)
         self.run_bar.setVisible(on)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import os
 
-from PySide6.QtCore import QObject, QProcess, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
 from ectt.gui.commandline import kill_process_tree, process_command
 from ectt.gui.commandlog import (
@@ -39,6 +39,9 @@ class EngineRun(QObject):
         self.stepped.emit(len(self._results))
         self._entry = LOG.begin(argv, os.getcwd())
         process = self._process = QProcess(self)
+        environment = QProcessEnvironment.systemEnvironment()
+        environment.insert("PYTHONIOENCODING", "utf-8")  # a pipe otherwise takes the locale's code page on Windows
+        process.setProcessEnvironment(environment)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._failed)
         process.start(*process_command(argv))
