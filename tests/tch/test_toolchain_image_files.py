@@ -41,3 +41,5 @@ def test_the_ci_example_uses_real_commands_and_options() -> None:
     # actions/cache refuses a path with a ".." segment.
     text = (_ROOT / "docs" / "ci" / "github-actions-example.yml").read_text(encoding="utf-8")
     assert "/.." not in text
+    # A restored harness is refused after a signature change, so it is never cached.
+    assert all("$GEN" in line and "$OUT/gen" not in line for line in lines[1:])

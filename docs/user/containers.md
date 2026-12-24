@@ -20,6 +20,7 @@ Debian package versions are not pinned, so two builds may differ by security upd
 `docs/ci/github-actions-example.yml` analyses a project, generates one unit's harness and runs
 its tests. It needs two things in your repository: a header beside the unit (the harness includes
 `src/unit.h` for `src/unit.c`) and a `.tests` file, because a freshly generated harness has no tests.
-It caches the output folder; harnesses are still recompiled on every run. Keep hand-written tests in
-your repository, not only in that cache. The three commands were run locally on Windows with GCC 14.2;
+It caches the analysis and build folder; harnesses are generated afresh and recompiled on every run,
+because `generate-harness` refuses to overwrite an old harness whose unit changed its signature. Keep
+hand-written tests in your repository. The three commands were run locally on Windows with GCC 14.2;
 the workflow itself has not been run.
