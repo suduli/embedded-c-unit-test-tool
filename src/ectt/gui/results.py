@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from ectt.rep.tree import Node
+from ectt.rep.tree import OUTCOMES, Node
 
-__all__ = ["ResultRow", "RunProgress", "result_rows"]
+__all__ = ["FinishedTest", "ResultRow", "RunOutcome", "RunProgress", "result_rows"]
 
 _FAILED = ("fail", "error", "timeout")
 
@@ -31,6 +31,37 @@ class ResultRow:
     file: str = ""  # what to open; "" when there is nothing
     line: int = 0
     reported: str = ""
+
+
+@dataclass(frozen=True)
+class FinishedTest:
+    """One test of a run, as soon as the engine reports it."""
+
+    environment: str
+    unit: str
+    test: str
+    outcome: str
+
+
+@dataclass(frozen=True)
+class RunOutcome:
+    """How a run ended. Only outcomes the engine reported are counted; the rest of ``total`` did not run."""
+
+    counts: dict[str, int]
+    total: int
+    seconds: float
+    cancelled: bool = False
+    unrun: tuple[str, ...] = ()  # units that reported no test at all: they were refused, not built or not started
+    unread: tuple[str, ...] = ()  # test files that could not be read whole, so their tests are not in ``total``
+
+    @property
+    def not_run(self) -> int:
+        return max(self.total - sum(n for outcome, n in self.counts.items() if outcome != "not_run"), 0)
+
+    @property
+    def clean(self) -> bool:
+        """Every planned test ran and passed, and no test is missing from the plan."""
+        return not self.cancelled and not self.unrun and not self.unread and self.total > 0 and self.counts["pass"] == self.total
 
 
 def result_rows(tree: Node, *, failures_only: bool = False) -> list[ResultRow]:
@@ -61,6 +92,14 @@ class RunProgress:
         self.unit = 0
         self.current = ""
         self.building = False
+        self.counts = dict.fromkeys(OUTCOMES, 0)
+        self.finished: tuple[str, str] | None = None  # (test, outcome) of the line last fed, when it ended a test
+        self._reported = [0] * len(planned)
+
+    @property
+    def unrun(self) -> list[int]:
+        """The units that reported no test although some were planned."""
+        return [i for i, (seen, total) in enumerate(zip(self._reported, self._totals, strict=True)) if total and not seen]
 
     def start_unit(self, unit: int) -> None:
         self.unit, self.current, self.building = unit, "", False
@@ -80,6 +119,7 @@ class RunProgress:
 
     def feed(self, line: str) -> bool:
         """Take one line of ``build-run``'s error output; False when it is not a progress line."""
+        self.finished = None
         if not line.startswith('{"ectt_progress"'):
             return False
         try:
@@ -95,4 +135,10 @@ class RunProgress:
         self._totals[self.unit] = total
         self._done[self.unit] = index if event == "done" else index - 1
         self.current = test if event == "start" else ""
+        if event == "done":
+            outcome = str(data.get("outcome", ""))
+            self._reported[self.unit] += 1
+            if outcome in self.counts:
+                self.counts[outcome] += 1
+            self.finished = (test, outcome)
         return True

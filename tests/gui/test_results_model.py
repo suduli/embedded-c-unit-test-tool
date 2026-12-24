@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ectt.gui.results import RunProgress, result_rows
+from ectt.gui.results import RunOutcome, RunProgress, result_rows
 from ectt.gui.treemodel import Tree, load_tree, plan_runs
 from ectt.rep.tree import unit_key
 from tests.rep.test_tree import (
@@ -91,3 +91,31 @@ def test_the_rows_are_the_tests_with_one_per_failure(tmp_path: Path) -> None:
     (failed,) = result_rows(tree.node, failures_only=True)
     assert (failed.assertion, failed.expected, failed.actual) == ("sum", "1", "2")
     assert failed.reported == "calc.c:3"
+
+
+def _line(event: str, index: int = 1, total: int = 2, test: str = "t", **more: str) -> str:
+    return json.dumps({"ectt_progress": {"event": event, "index": index, "total": total, "test": test, **more}})
+
+
+def test_progress_counts_only_the_outcomes_the_engine_reported() -> None:
+    progress = RunProgress([2, 3])
+    progress.start_unit(0)
+    assert progress.feed(_line("start")) and progress.finished is None
+    assert progress.feed(_line("done", 1, outcome="pass")) and progress.finished == ("t", "pass")
+    assert progress.feed(_line("done", 2, outcome="timeout"))
+    progress.finish_unit()
+    progress.start_unit(1)
+    progress.finish_unit()  # its build failed: done for the bar, but nothing was reported
+    assert progress.done == 5
+    assert progress.counts["pass"] == 1 and progress.counts["timeout"] == 1 and sum(progress.counts.values()) == 2
+    assert progress.unrun == [1]
+    assert not progress.feed("cc: warning") and progress.finished is None
+
+
+def test_a_run_is_clean_only_when_every_planned_test_passed() -> None:
+    counts = {"pass": 3, "fail": 0, "error": 0, "timeout": 0, "not_run": 0}
+    assert RunOutcome(counts, 3, 1.0).clean
+    assert not RunOutcome(counts, 4, 1.0).clean and RunOutcome(counts, 4, 1.0).not_run == 1
+    assert not RunOutcome(counts, 3, 1.0, cancelled=True).clean
+    assert not RunOutcome(counts, 3, 1.0, unrun=("a.c",)).clean
+    assert not RunOutcome(dict.fromkeys(counts, 0), 0, 1.0).clean  # nothing ran: not a success

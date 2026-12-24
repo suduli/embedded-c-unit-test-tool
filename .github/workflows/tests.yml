@@ -50,6 +50,10 @@ jobs:
       - name: Install the tool with its dev dependencies
         run: python -m pip install --disable-pip-version-check -e ".[dev,gui]"
 
+      # TOOL-LIC-060: the build fails when a dependency's licence is not on the allow-list.
+      - name: Licence check
+        run: python tools/licence_check.py
+
       # Behaviour suite. Must be green except for failures a task card or the
       # tracker's meta.tests block explicitly permits.
       - name: Run the behaviour test suite
