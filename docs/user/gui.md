@@ -79,6 +79,10 @@ units. The preview is recomputed with every tick. **Save scope** writes
 `scopes/<name>.scope` in the open project (`scope-create`); the unit names must be project-relative and inside the
 project's source roots. Environments name a scope in the Project tab.
 
+When the loaded analysis has files that did not parse and a project is open, the tab also lists the function names a
+text scan finds in them. Choosing one shows the file at that line. This is only for finding your way: the names are not
+in the analysis, cannot be put in a scope and are never used to generate tests.
+
 ## Project tree
 
 The **Project tree** shows the open project as project, environment, unit, function and test case (`project-tree`). It

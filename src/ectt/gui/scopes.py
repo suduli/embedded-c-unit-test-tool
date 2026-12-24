@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+from ectt.ana.fallback import navigation_symbols
 from ectt.gui.engine import EngineResult, call
 
 __all__ = ["ScopeSession", "render_preview"]
@@ -60,6 +62,19 @@ class ScopeSession:
 
     def preview(self) -> EngineResult:
         return call(["scope-preview", "--analysis", self.analysis, "--members", json.dumps(sorted(self.ticked))])
+
+    def navigation(self, root: str) -> list[tuple[str, str, int]]:
+        """``(file, function, line)`` found by text scan in the files that did not parse; never model data."""
+        if not root:
+            return []
+        top = Path(root).resolve()
+        found: list[tuple[str, str, int]] = []
+        for unit in self.failed:
+            path = (top / unit).resolve()
+            if path.is_relative_to(top) and path.is_file():
+                text = path.read_text(encoding="utf-8", errors="replace")
+                found.extend((unit, name, line) for name, line in navigation_symbols(text))
+        return found
 
     def save(self, root: str, name: str) -> EngineResult:
         return call(["scope-create", "--root", root, "--name", name.strip(), "--members", json.dumps(sorted(self.ticked))])
