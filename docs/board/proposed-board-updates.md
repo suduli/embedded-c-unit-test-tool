@@ -6,7 +6,7 @@ Nothing has been changed. `tools/board/apply-board-updates.ps1` prints the comma
 | Item | Now | Proposed | Evidence | Needs your check |
 |---|---|---|---|---|
 | #332 Windows golden mismatch | Backlog | Done | Windows job on main, 2026-12-23: 5472 passed, 6 skipped; `tests/e2e/test_chain.py` has no skip marker | no |
-| #494 Studio workbench | none | Review | draft PR 509 open, CI green | no |
+| #494 Studio workbench | none | Review | draft PR 509 open; one Ubuntu job hit the 20-minute limit, the sibling run passed | no |
 | #477 Slow tree build | Verification | Done | merged in `9e8e38a` | yes: a 10,000-case project |
 | #479 `#if 0` copies | Review | Done | PR 490, CI green, not merged | yes |
 | #496 Coverage in Tree runs | Backlog | Done | already in code; end-to-end test in PR 512 | yes |

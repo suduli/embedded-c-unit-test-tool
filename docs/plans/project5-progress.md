@@ -58,3 +58,6 @@ A throwaway merge of 490 and 509-539, never pushed, passed: 5915 passed, 14 skip
 ruff, mypy, plan_check and trace_check clean. It predates the last 538/539 fix.
 Conflicts, each resolved by keeping both sides: 523 with 513/514 (`cli/analyze_command.py` imports),
 531 and 536 with 509 (`pyproject.toml`). Stacks: 514 on 513; 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
+
+Merge the stacks (513, 514) and (532, 537, 538, 539) with a merge commit, not squash, and check that
+each child PR's base is `main` before merging it. 533 already targets `main`.
