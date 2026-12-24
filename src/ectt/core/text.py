@@ -616,7 +616,7 @@ _DEFAULT_MESSAGES = {
     'gui.report.why.busy': 'No report while another command is running.',
     'gui.report.why.no_coverage': 'No report: this unit has no coverage yet. Run its tests with coverage on.',
     'gui.report.why.older_run': 'No report: the last run of this unit published no coverage. Run its tests again.',
-    'gui.report.why.stale': 'No report: the source changed after the coverage was measured. Run its tests again.',
+    'gui.report.why.stale': 'No report: the source or a file it was built with changed after the coverage was measured. Run its tests again.',
     'gui.toast.report.done': 'Report generated',
     'gui.toast.report.failed': 'Report not generated',
     'gui.toast.report.cancelled': 'Report cancelled',

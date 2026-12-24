@@ -8,6 +8,8 @@ holds no capability of its own (SDD-002 §9.3), so the engine's answer is all it
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -90,9 +92,22 @@ def last_document(root: str, output: Path, environment: str, unit: str) -> tuple
     if any(path.stat().st_mtime_ns > published[document] for path in results.rglob(INPUTS_NAME)):
         return None, "older_run"
     source = Path(root) / unit
-    if not source.is_file() or source.stat().st_mtime_ns > published[document]:
+    if not source.is_file() or source.stat().st_mtime_ns > published[document] or _inputs_changed(root, document):
         return None, "stale"
     return document, ""
+
+
+def _inputs_changed(root: str, document: Path) -> bool:
+    """Whether a header, stub or further source the run recorded beside ``document`` is different now."""
+    record = document.with_name(INPUTS_NAME)
+    if not record.is_file():
+        return False
+    try:
+        sources = json.loads(record.read_text(encoding="utf-8")).get("sources", {})
+        return any(hashlib.sha256((Path(root) / name).read_bytes()).hexdigest() != digest
+                   for name, digest in sources.items())
+    except (OSError, ValueError, AttributeError):
+        return True
 
 
 def report_argv(root: str, analysis: str, unit: str, document: Path, html: Path) -> list[str]:

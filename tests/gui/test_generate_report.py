@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -169,3 +170,21 @@ def test_every_toolbar_action_is_in_sight_at_the_smallest_size(made) -> None:  #
         app.setFont(before[0])
         app.setPalette(before[1])
         app.setStyleSheet(before[2])
+
+
+def test_a_report_is_refused_when_a_header_of_the_run_changed(made) -> None:  # type: ignore[no-untyped-def]
+    window, root, _analysis = made
+    header = root / "src" / "limit.h"
+    header.write_text("#define LIMIT 1\n", encoding="utf-8")
+    assert window.tree.load()
+    document = _publish(window, root)
+    sources = {"src/limit.h": hashlib.sha256(header.read_bytes()).hexdigest()}
+    (document.parent / "inputs.json").write_text(json.dumps({"sources": sources}), encoding="utf-8")
+    os.utime(document.parent / "inputs.json", (document.stat().st_mtime - 1,) * 2)
+    window.tree.load()
+    assert _action(window).isEnabled(), window.coverage.why.text()
+
+    header.write_text("#define LIMIT 2\n", encoding="utf-8")
+    window.generate_report()
+
+    assert window._process is None and "changed" in window.coverage.why.text()
