@@ -38,6 +38,12 @@
 | 8.4 | #153-#158 | feature/153-ai-features | 538 | draft, stacked on 537; no window or CLI, fake provider | merge after 537 |
 | 8.5 | #507 | feature/507-ai-benchmark | 539 | draft, stacked on 538; no model run; acceptance criteria not approved | approve criteria |
 | 9.1 | #183 #187 #188 #189 | feature/183-no-overclaim | 529 | draft; classification left OPEN | review |
+| 2.1 | #497 | feature/497-gui-stubs | 549 | draft; changes analysis schema 1.8 to 1.9 | approve, merge |
+| 2.2 | #484 | feature/484-generate-report | 548 | draft; one unit per report | merge |
+| 2.3 | #132 | feature/132-actionable-errors | 551 | draft; Console still prints exit codes | merge after 549 |
+| 2.4 | #141 | feature/141-non-blocking | 553 | draft; scope preview and reports still run in the window process | merge after 551 |
+| 2.5 | #145 | feature/145-keyboard | 550 | draft, stacked on 548 | merge after 548 |
+| 7.1 | #175 | feature/175-licence-policy | 552 | draft; replaces the blocked row above | merge |
 
 ## Waiting on the owner
 
@@ -61,3 +67,38 @@ Conflicts, each resolved by keeping both sides: 523 with 513/514 (`cli/analyze_c
 
 Merge the stacks (513, 514) and (532, 537, 538, 539) with a merge commit, not squash, and check that
 each child PR's base is `main` before merging it. 533 already targets `main`.
+
+## Merging Phase 2
+
+Merged on 2026-12-24: PR 490 and PR 509. Phase 3 waits for the Phase 2 PRs.
+Tested order: 549, 551, 553, 548, 550, 552, 513, 514, 520, 523. A local merge of all ten passed
+(5966 passed, 13 skipped, coverage 95.98 %). Nothing was tried on a real desktop.
+
+Resolutions needed:
+1. **#551 onto #549, `treepanel.py`**
+   - In `_read_errors`, use `kept = self._reader.feed(line)`, print `kept`, and add it to `_complaints` if it starts with `ectt: `.
+   - After `_reader.finish()` in `_take_output`, also `self._complaints.append(explanation)`.
+   - In `_step_finished`, print `ended(code)`, then keep the `refused.emit(...)` block.
+2. **#553, `treemodel.py` and `treepanel.py`:** keep both imports (`EngineResult, call` and `explain_fields`) and both sets of new fields.
+3. **#553, `enginerun.py` (no textual conflict, but needed)**
+   - Add `ERROR_FIELDS_ENV="1"` to the process environment.
+   - Return `explain(err.strip())` as the error.
+   - Use `explain_fields(...)` for failure to start.
+4. **#548, `treepanel.py`**
+   - Keep #553's loading block. `_show_loaded` tells the error, calls `_adopt(tree)` and returns `tree is not None`.
+   - The `_run` guard is `self.tree is None or self._process is not None or self.loading or not self.take_analysis()`.
+5. **#548, `window.py`**
+   - Connect both sets of signals.
+   - Cancel is enabled when a tree load or an Operations command is running.
+   - `cancel()` does `cancel_load()` if loading, else `_stop_operation()`.
+   - `_report_source` returns `busy` while `tree.loading`.
+   - `_start` keeps `ask_for_error_fields`, the reader reset and `_done`/`_stopped`. It calls `_busy(True)` and `_refresh_actions()` before `process.start`.
+   - `_failed` calls `_ended(False)`, and `_ended` calls `_busy(False)`.
+6. **#513, `ana/persist.py`:** take #513's `unit_from_parsed(item)`, then add `external_prototypes=extracted.external_prototypes` inside that function. Taking #513's side alone silently breaks `--stubs auto`.
+7. **#523, `cli/analyze_command.py`:** keep both imports (`navigation_symbols` and the cache and schema ones).
+8. **Tests, after #553 meets #548, #549 and #550:** they must wait for the now asynchronous load.
+   - `test_generate_report.py`: use `assert window.tree.wait_loaded() and ...` for the first check, and wait for `not running and not loading`.
+   - `test_keyboard.py`: the same wait.
+   - `test_tree_run_stubs.py`: assert `panel.wait_loaded()` after the run, and wait on `loading` for the second run.
+
+**Suggested merge order:** #549, #551, #553, #548, #550, #552, #513, #514, #520, #523. This is the order the resolutions above were tested in. #548 must precede #550, and #513 must precede #514. If you squash-merge, merge main into each stacked branch after its base lands. Whoever merges #553 and later has to apply the edits above on those branches.
