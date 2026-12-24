@@ -29,21 +29,25 @@ _CLAIMS = tuple(
         r"\bevidence\s+suitable\s+for\b",
         r"\b(suitable|ready|approved)\s+for\b[^.]*\b" + _STANDARD,
         r"\b(TCL|TQL)[ -]?[1-5]\b",
+        r"\bT(U|Ü)V[ -]+certified\b",
+        r"\b(certified|qualified|compliant)\s+(tool|product|solution)\b",
+        r"\b(is|are)\s+" + _STANDARD + r"(:\d+)?[ -]+(certified|qualified|compliant)\b",
     )
 )
 _NEGATION = re.compile(r"\b(not|no|never|nor|cannot)\b", re.IGNORECASE)
 
 
 def overclaims(text: str) -> list[str]:
-    """Sentences that claim a certification or qualification without negating it."""
+    """Sentences that claim a certification or qualification with no negation before it."""
     found: list[str] = []
     # A block is a paragraph, list item or table row; wrapped lines are joined.
     for block in re.split(r"\n\s*\n|\n(?=\s*(?:[-*#|>]|\d+\.)\s)", text):
         sentences = re.split(r"(?<=[.!?])\s+", " ".join(block.split()))
-        found.extend(
-            s for s in sentences
-            if not _NEGATION.search(s) and any(c.search(s) for c in _CLAIMS)
-        )
+        for s in sentences:
+            starts = [m.start() for c in _CLAIMS if (m := c.search(s))]
+            # A negation after the claim ("certified, not merely tested") does not undo it.
+            if starts and not _NEGATION.search(s[: min(starts)]):
+                found.append(s)
     return found
 
 
@@ -74,6 +78,10 @@ def test_no_document_claims_more_than_the_scope_statement() -> None:
         "- **Reporting** â€” evidence suitable for ISO 26262,\n  IEC 61508",
         "Reports are ready for\nDO-178C audits.",
         "Classified as TCL3.",
+        "The tool is TUV certified.",
+        "ectt is ISO 26262 certified.",
+        "ectt is a certified tool.",
+        "ectt is certified for ISO 26262, not merely tested.",
     ],
 )
 def test_the_scan_catches_a_planted_claim(claim: str) -> None:
