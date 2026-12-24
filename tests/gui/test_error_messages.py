@@ -85,3 +85,12 @@ def test_a_command_with_its_own_runner_gives_the_fields_too(monkeypatch: pytest.
     stream = StringIO()
     print_error(CliError("no such thing"), stream)
     assert errors.explain(stream.getvalue()).startswith(errors.text_for("gui.error.what.cli"))
+
+
+def test_output_after_a_traceback_is_not_swallowed() -> None:
+    # The Operations console merges both streams: a warning on stderr must not hide the result after it.
+    reader = errors.ErrorReader()
+    said = ["Traceback (most recent call last):", '  File "a.py", line 1, in f', "    f()", "OSError: gone", "{", "}"]
+
+    assert [kept for line in said if (kept := reader.feed(line)) is not None] == ["{", "}"]
+    assert "OSError: gone" in reader.finish()

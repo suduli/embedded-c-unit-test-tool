@@ -48,11 +48,14 @@ class ErrorReader:
         self._fields: dict[str, Any] | None = None
         self._plain: list[str] = []
         self._traceback: list[str] = []
+        self._tracing = False
 
     def feed(self, line: str) -> str | None:
         """The line to show as it is, or ``None`` when it is part of an error."""
-        if self._traceback or line == _TRACEBACK:
+        if self._tracing or line == _TRACEBACK:
             self._traceback.append(line)
+            # Frames are indented; the first line that is not names the exception and ends it.
+            self._tracing = line == _TRACEBACK or not line or line[0].isspace()
         elif line.startswith(ERROR_FIELDS_PREFIX):
             try:
                 self._fields = json.loads(line.removeprefix(ERROR_FIELDS_PREFIX))
@@ -72,7 +75,7 @@ class ErrorReader:
             fields = {"category": "internal", "message": last.strip()}
         if fields is None and self._plain:
             fields = {"category": "internal", "message": " ".join(self._plain)}
-        self._fields, self._plain, self._traceback = None, [], []
+        self._fields, self._plain, self._traceback, self._tracing = None, [], [], False
         return "" if fields is None else explain_fields(fields)
 
 
