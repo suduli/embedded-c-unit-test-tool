@@ -65,6 +65,10 @@ Removing ectt does not delete your own files. They stay until you delete them:
   default), and your C source;
 - analysis files, harnesses, results, reports and archives that you wrote to
   other places;
+- the window's own settings (theme, reduced motion and layout), one INI file:
+  `%APPDATA%\ectt\gui.ini` on Windows, `~/.config/ectt/gui.ini` elsewhere
+  (under `$XDG_CONFIG_HOME` when that is set). Delete the `ectt` folder if
+  nothing else is in it;
 - pip's download cache, which pip shares between all projects.
 
 ## Temporary files

@@ -119,3 +119,14 @@ def test_the_uninstall_page_names_every_installed_dependency() -> None:
     for requirement in project["dependencies"] + extras:
         name = re.match(r"[A-Za-z0-9_.-]+", requirement).group()
         assert f"`{name}`" in text, f"uninstall.md does not name {name}"
+
+
+def test_the_uninstall_page_names_the_windows_settings_file() -> None:
+    """Supports TOOL-INS-070: what the window leaves behind is listed, under the names the code uses."""
+    code = (REPO_ROOT / "src/ectt/gui/settings.py").read_text(encoding="utf-8")
+    names = re.search(r'UserScope, "([^"]+)", "([^"]+)"', code)
+    assert names is not None, "gui/settings.py no longer names its settings file this way"
+    organisation, application = names.groups()
+    text = (REPO_ROOT / "docs/user/uninstall.md").read_text(encoding="utf-8")
+    for path in (f"%APPDATA%\\{organisation}\\{application}.ini", f"~/.config/{organisation}/{application}.ini"):
+        assert path in text, f"uninstall.md does not name {path}"
