@@ -40,10 +40,13 @@ committed as `tests/e2e/expected/analysis.json`), this gives:
 
     header: unit.h functions: ['classify', 'scale'] globals: ['limit']
 
-The harness includes `unit.h` for `unit.c`. The sample has no such header, so
-the generated file does not compile as delivered. A header-less unit is an
-open issue, recorded in `docs/glm-night/overnight-20261204/e2e-findings.md`
-(F4). Until it is settled, give the unit a header with its prototypes.
+The harness includes `unit.h` when the compiler finds it (`__has_include`). The
+sample has no such header, so the harness instead declares the unit's functions,
+globals and the types they need from the analysis model. File-static functions
+stay out of reach without `--expose-statics`. A header is still needed for a
+compiler without `__has_include`, for macros and other names that are not in a
+signature or a global's type, and for a type the model cannot spell. Stubs that
+declare the same by-value `struct` as the harness also need one.
 
 ## Stubs
 
