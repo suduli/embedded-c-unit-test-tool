@@ -12,7 +12,8 @@ import json
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from ectt.cli.dispatch import ERROR_FIELDS_ENV, ERROR_FIELDS_PREFIX
+from ectt.cli.errors import ERROR_FIELDS_ENV, ERROR_FIELDS_PREFIX
+from ectt.core.text import UnknownMessageKeyError
 from ectt.core.text import message as text_for
 
 if TYPE_CHECKING:
@@ -27,13 +28,17 @@ _TRACEBACK = "Traceback (most recent call last):"
 def explain_fields(fields: Mapping[str, Any]) -> str:
     """Three lines from the fields of an ``EcttError``."""
     category, reason = str(fields.get("category") or "internal"), str(fields.get("reason") or "")
+    try:
+        what, step = text_for(f"gui.error.what.{category}"), text_for(f"gui.error.next.{category}")
+    except UnknownMessageKeyError:  # a category added since: still say something
+        what, step = text_for("gui.error.what.internal"), text_for("gui.error.next.internal")
     message, path = str(fields.get("message") or ""), str(fields.get("path") or "")
     why = text_for("gui.error.why", message=message)
     if reason:
         why = text_for("gui.error.reason", why=why, reason=reason)
     if path and path not in message:
         why = text_for("gui.error.file", why=why, path=path)
-    return "\n".join((text_for(f"gui.error.what.{category}"), why, text_for(f"gui.error.next.{category}")))
+    return "\n".join((what, why, step))
 
 
 class ErrorReader:

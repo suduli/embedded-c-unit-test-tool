@@ -13,7 +13,8 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
-from ectt.cli.dispatch import ERROR_FIELDS_ENV, run
+from ectt.cli.dispatch import run
+from ectt.cli.errors import ERROR_FIELDS_ENV
 from ectt.gui.commandlog import LOG, exit_outcome, raised_outcome
 from ectt.gui.errors import explain
 

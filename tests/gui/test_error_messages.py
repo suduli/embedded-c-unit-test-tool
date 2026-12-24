@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import ectt
-from ectt.cli import dispatch
+from ectt.cli.errors import ERROR_FIELDS_ENV
 from ectt.core.errors import EcttError
 from ectt.gui import engine, errors
 
@@ -43,12 +43,12 @@ def test_every_engine_error_names_what_why_and_a_next_step(cls: type[EcttError])
 
 
 def test_a_refusal_from_the_engine_is_explained(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.delenv(dispatch.ERROR_FIELDS_ENV, raising=False)
+    monkeypatch.delenv(ERROR_FIELDS_ENV, raising=False)
     result = engine.call(["project-show", "--root", str(tmp_path / "nowhere")])
     assert not result.ok
     assert len(result.error.split("\n")) == 3 and "Next: " in result.error
     assert "ectt: error" not in result.error
-    assert dispatch.ERROR_FIELDS_ENV not in __import__("os").environ
+    assert ERROR_FIELDS_ENV not in __import__("os").environ
 
 
 def test_a_traceback_is_never_shown() -> None:
@@ -69,3 +69,19 @@ def test_an_error_without_fields_is_still_explained() -> None:
 @pytest.mark.parametrize("code", [0, 1, 2, 10, 11, -1])
 def test_how_a_command_ended_is_said_in_words(code: int) -> None:
     assert not any(char.isdigit() for char in errors.ended(code))
+
+
+def test_an_unknown_category_is_explained_as_internal() -> None:
+    shown = errors.explain_fields({"category": "something_new", "message": "x"})
+    assert shown.startswith(errors.text_for("gui.error.what.internal"))
+
+
+def test_a_command_with_its_own_runner_gives_the_fields_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    from io import StringIO
+
+    from ectt.cli.errors import CliError, print_error
+
+    monkeypatch.setenv(ERROR_FIELDS_ENV, "1")
+    stream = StringIO()
+    print_error(CliError("no such thing"), stream)
+    assert errors.explain(stream.getvalue()).startswith(errors.text_for("gui.error.what.cli"))

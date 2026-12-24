@@ -19,6 +19,7 @@ from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gui.engine import call
+from ectt.gui.errors import explain_fields
 from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
 from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 
@@ -128,7 +129,8 @@ class RunUnit:
             try:
                 loaded = load_test_cases_file(path).cases
             except (EcttError, OSError, ValueError) as exc:
-                return [], f"{self.test_files[0]}: {exc}"
+                why = explain_fields(exc.to_dict()) if isinstance(exc, EcttError) else str(exc)
+                return [], f"{self.test_files[0]}: {why}"
             if any(case.unit != self.unit for case in loaded):
                 return [], text_for("gui.tree.shared_test_file", unit=self.unit, file=self.test_files[0])
             stubbed = tuple(case for case in loaded if case.stubs)
