@@ -2140,7 +2140,8 @@ components:
     responsibility: >
       Optional assistance, structurally quarantined: off by default, offline
       capable, validated before presentation, and permanently marked.
-    depends_on: [CMP-CORE, CMP-TCM, CMP-GEN, CMP-ATG, CMP-SEC, CMP-PLG]
+    depends_on: [CMP-CORE, CMP-TCM, CMP-GEN, CMP-ATG, CMP-SEC, CMP-PLG, CMP-PRJ,
+                 CMP-EXH, CMP-TRC]
     elements:
       - id: DSN-AIF-010
         title: Optionality and default-off

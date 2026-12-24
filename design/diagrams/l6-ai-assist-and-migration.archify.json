@@ -7,7 +7,7 @@
     "quality_profile": "showcase",
     "viewBox": [
       1220,
-      520
+      660
     ]
   },
   "components": [
@@ -145,6 +145,51 @@
         220,
         84
       ]
+    },
+    {
+      "id": "CMP-PRJ",
+      "type": "backend",
+      "label": "CMP-PRJ",
+      "sublabel": "Project and Workspace Store",
+      "tag": "L0 \u00b7 context",
+      "pos": [
+        40,
+        520
+      ],
+      "size": [
+        220,
+        84
+      ]
+    },
+    {
+      "id": "CMP-EXH",
+      "type": "backend",
+      "label": "CMP-EXH",
+      "sublabel": "Host Execution Runner",
+      "tag": "L3 \u00b7 context",
+      "pos": [
+        340,
+        520
+      ],
+      "size": [
+        220,
+        84
+      ]
+    },
+    {
+      "id": "CMP-TRC",
+      "type": "backend",
+      "label": "CMP-TRC",
+      "sublabel": "Traceability Engine",
+      "tag": "L4 \u00b7 context",
+      "pos": [
+        640,
+        520
+      ],
+      "size": [
+        220,
+        84
+      ]
     }
   ],
   "boundaries": [
@@ -227,6 +272,57 @@
         ],
         [
           1050,
+          340
+        ]
+      ]
+    },
+    {
+      "id": "aif-prj",
+      "from": "CMP-AIF",
+      "to": "CMP-PRJ",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "via": [
+        [
+          300,
+          340
+        ],
+        [
+          150,
+          340
+        ]
+      ]
+    },
+    {
+      "id": "aif-exh",
+      "from": "CMP-AIF",
+      "to": "CMP-EXH",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "via": [
+        [
+          300,
+          340
+        ],
+        [
+          450,
+          340
+        ]
+      ]
+    },
+    {
+      "id": "aif-trc",
+      "from": "CMP-AIF",
+      "to": "CMP-TRC",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "via": [
+        [
+          300,
+          340
+        ],
+        [
+          750,
           340
         ]
       ]

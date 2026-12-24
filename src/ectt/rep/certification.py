@@ -1,4 +1,4 @@
-# implements: TOOL-REP-060, TOOL-REP-140
+# implements: TOOL-REP-060, TOOL-REP-140, TOOL-AIF-100
 """Certification verification report and scope statement (WP-REP-05).
 
 A verification report assembled from data the tool already holds — results,
@@ -30,6 +30,13 @@ Three rules shape every section:
   report never claims unique-cause MC/DC: nothing this tool measures
   establishes it.
 
+AI evidence exclusion (TOOL-AIF-100, ADR-008 section 5.1): with
+``exclude_ai``, a test whose origin is ``ai`` or unknown contributes nothing.
+Coverage, criteria and MC/DC from a run that included one cannot be separated,
+so they read missing and no claim is made. The mode and the excluded tests are
+always recorded. A report submitted as certification evidence should select
+it.
+
 The report is a pure function of its inputs: identical inputs give
 byte-identical output (TOOL-REP-100). The report-creation timestamp is not
 rendered; the execution timestamp is model content (TOOL-REP-070) and is
@@ -42,6 +49,7 @@ Satisfies: TOOL-REP-060, TOOL-REP-140.
 from __future__ import annotations
 
 import copy
+import dataclasses
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
@@ -55,7 +63,7 @@ from ectt.cov.thresholds import ThresholdResult
 from ectt.ext.profile import ABI_DIMENSIONS, UNKNOWN_ABI, HostProfile
 from ectt.rep.errors import ReportModelError
 from ectt.rep.model import TEST_STATUSES, ReportModel
-from ectt.trc.matrix import TraceabilityMatrix
+from ectt.trc.matrix import RequirementRow, TraceabilityMatrix
 
 __all__ = [
     "CERTIFICATION_REPORT_SCHEMA_VERSION",
@@ -67,7 +75,7 @@ __all__ = [
     "build_certification_report",
 ]
 
-CERTIFICATION_REPORT_SCHEMA_VERSION = "1.0"
+CERTIFICATION_REPORT_SCHEMA_VERSION = "1.1"
 
 #: Coverage metrics the report carries as plain totals.
 KNOWN_COVERAGE_METRICS: tuple[str, ...] = ("statements", "branches", "functions", "calls")
@@ -120,6 +128,9 @@ class CertificationInputs:
     source_digests: Mapping[str, str] | None = None
     host_profile: HostProfile | None = None
     mcdc: McdcResult | None = None
+    #: Test id to origin author; an id it does not name has an unknown origin.
+    test_origins: Mapping[str, str] | None = None
+    exclude_ai: bool = False
 
 
 @dataclass(frozen=True)
@@ -175,6 +186,15 @@ def build_certification_report(
     _check_criteria(inputs.coverage_criteria, metrics)
     _check_verdicts(inputs.traceability)
 
+    inputs, excluded = _without_ai(inputs)
+    metrics = _checked_metrics(inputs.coverage_metrics)
+    if excluded and requested:
+        raise ReportModelError(
+            f"claim '{requested[0]}' is not supported by the supplied data: the run included "
+            f"{len(excluded)} test(s) excluded as AI-made or of unknown origin",
+            reason="claim_not_supported",
+            context={"claim": requested[0], "why": "ai_evidence_excluded"},
+        )
     tool, tool_missing = _tool_section(inputs.model)
     run, run_missing = _run_section(inputs.model, inputs.host_profile)
     coverage, coverage_missing = _coverage_section(metrics, inputs.coverage_criteria, inputs.mcdc)
@@ -205,12 +225,21 @@ def build_certification_report(
             )
 
     not_claimed = [
-        {"claim": claim, "reason": _not_claimed_reason(claim, inputs)}
+        {
+            "claim": claim,
+            "reason": "AI-made or unknown-origin tests are excluded"
+            if excluded
+            else _not_claimed_reason(claim, inputs),
+        }
         for claim in CERTIFICATION_CLAIMS
         if claim not in requested
     ]
     document: dict[str, Any] = {
         "schema_version": CERTIFICATION_REPORT_SCHEMA_VERSION,
+        "ai_evidence": {
+            "mode": "excluded" if inputs.exclude_ai else "included",
+            "excluded_tests": excluded,
+        },
         "claims": sorted(requested),
         "coverage": coverage,
         "justified_exclusions": exclusions,
@@ -222,6 +251,59 @@ def build_certification_report(
         "traceability": traceability,
     }
     return CertificationReport(document=document)
+
+
+# --- AI evidence exclusion --------------------------------------------------------------
+
+#: Origins that are known not to be AI. Anything else is excluded in that mode.
+_NOT_AI = ("human", "atg")
+
+
+def _without_ai(inputs: CertificationInputs) -> tuple[CertificationInputs, list[str]]:
+    """``inputs`` with AI-derived evidence removed, and the ids of the excluded tests."""
+    if not inputs.exclude_ai:
+        return inputs, []
+    origins = inputs.test_origins or {}
+    model, matrix = inputs.model, inputs.traceability
+    seen = set(model.test_statuses()) if model is not None else set()
+    if matrix is not None:
+        seen |= {link.test_id for row in matrix.rows for link in row.links}
+    excluded = sorted(test for test in seen if origins.get(test) not in _NOT_AI)
+    if model is None:
+        # Nothing says which tests produced the figures, so their origin is unknown.
+        inputs = dataclasses.replace(
+            inputs, coverage_metrics=None, coverage_criteria=None, mcdc=None
+        )
+    if not excluded:
+        return inputs, []
+    if model is not None:
+        kept = tuple(entry for entry in model.tests if entry.test_id not in excluded)
+        model = dataclasses.replace(model, tests=kept)
+    if matrix is not None:
+        matrix = dataclasses.replace(
+            matrix, rows=tuple(_without_links(row, excluded) for row in matrix.rows)
+        )
+        matrix = dataclasses.replace(matrix, pair_count=sum(len(row.links) for row in matrix.rows))
+    cleaned = dataclasses.replace(
+        inputs,
+        model=model,
+        traceability=matrix,
+        coverage_metrics=None,
+        coverage_criteria=None,
+        mcdc=None,
+    )
+    return cleaned, excluded
+
+
+def _without_links(row: RequirementRow, excluded: Sequence[str]) -> RequirementRow:
+    links = tuple(link for link in row.links if link.test_id not in excluded)
+    if len(links) == len(row.links):
+        return row
+    # Never better than before: a lost link cannot turn a requirement into "pass".
+    failed = row.verdict == "failed" and any(
+        link.status in ("fail", "error", "timeout") and not link.unreviewed for link in links
+    )
+    return RequirementRow(row.requirement_id, links, "failed" if failed else "unverified")
 
 
 # --- input checks -----------------------------------------------------------------------

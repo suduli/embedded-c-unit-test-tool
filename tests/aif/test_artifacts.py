@@ -64,7 +64,7 @@ def _proposal(tmp_path):
 def test_a_validated_case_carries_its_origin(tmp_path) -> None:
     """verifies: TOOL-AIF-070, TOOL-AIF-080, TOOL-AIF-190"""
     log, outcome = _proposal(tmp_path)
-    case = validated_case(log, outcome, CANDIDATE, Port())
+    case = validated_case(log, outcome.request_id, CANDIDATE, Port())
     assert case is not None and not case.stale
     assert (case.origin.author, case.origin.engine, case.origin.model) == ("ai", "fake", "fake@1")
     assert case.origin.review_state == "unreviewed"
@@ -92,23 +92,25 @@ def test_a_validated_case_carries_its_origin(tmp_path) -> None:
 def test_a_case_that_fails_the_gate_is_rejected_and_counted(tmp_path, port, reason) -> None:
     """verifies: TOOL-AIF-070, TOOL-AIF-210"""
     log, outcome = _proposal(tmp_path)
-    assert validated_case(log, outcome, CANDIDATE, port) is None
+    assert validated_case(log, outcome.request_id, CANDIDATE, port) is None
     assert log.records()[-1]["reason"] == reason
     assert log.counts() == {"accepted": 0, "rejected": 1}
 
 
 def test_a_failed_reply_cannot_become_a_case(tmp_path) -> None:
     """verifies: TOOL-AIF-070"""
-    log, outcome = _proposal(tmp_path)
-    bad = type(outcome)(outcome.request_id, "error", "timeout")
+    registry = AiProviderRegistry()
+    registry.register(fake_provider(lambda request: "not a reply"))
+    log = ProvenanceLog(tmp_path / "ai.jsonl", FixedClock())
+    outcome = open_session(registry, AiSettings("fake"), log=log).generate("x")
     with pytest.raises(CoreError):
-        validated_case(log, bad, CANDIDATE, Port())
+        validated_case(log, outcome.request_id, CANDIDATE, Port())
 
 
 def test_copying_an_ai_case_keeps_its_origin(tmp_path) -> None:
     """verifies: TOOL-AIF-080"""
     log, outcome = _proposal(tmp_path)
-    case = validated_case(log, outcome, CANDIDATE, Port())
+    case = validated_case(log, outcome.request_id, CANDIDATE, Port())
     assert case is not None
     edit = CaseEdit(case_id="copy", unit=case.unit, function=case.function, copy_of=case.case_id)
     copied = apply_edits(TestCasesFile(1, (case,)), [edit]).cases[-1]
@@ -118,7 +120,7 @@ def test_copying_an_ai_case_keeps_its_origin(tmp_path) -> None:
 def test_a_copy_of_a_reviewed_ai_case_is_unreviewed(tmp_path) -> None:
     """verifies: TOOL-AIF-090"""
     log, outcome = _proposal(tmp_path)
-    case = validated_case(log, outcome, CANDIDATE, Port())
+    case = validated_case(log, outcome.request_id, CANDIDATE, Port())
     assert case is not None
     reviewed = confirm_expected(case)
     edit = CaseEdit(
