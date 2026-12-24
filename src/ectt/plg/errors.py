@@ -19,6 +19,7 @@ __all__ = [
     "DuplicateAiProviderError",
     "UnknownAiProviderError",
     "IncompatibleAiProviderError",
+    "RemoteAiProviderError",
     "UntrustedExtensionsError",
 ]
 
@@ -124,6 +125,19 @@ class IncompatibleAiProviderError(PlgError):
         message: str,
         *,
         reason: str = "incompatible_ai_provider",
+        path: Path | str | None = None,
+    ) -> None:
+        super().__init__(message, reason=reason, path=path)
+
+
+class RemoteAiProviderError(PlgError):
+    """Raised when a remote AI-provider is resolved without saying remote use is allowed."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str = "remote_ai_provider",
         path: Path | str | None = None,
     ) -> None:
         super().__init__(message, reason=reason, path=path)

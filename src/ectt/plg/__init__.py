@@ -30,6 +30,7 @@ from ectt.plg.errors import (
     InvalidAiProviderError,
     InvalidExtensionPointError,
     PlgError,
+    RemoteAiProviderError,
     UnknownAiProviderError,
     UnknownExtensionPointError,
     UntrustedExtensionsError,
@@ -71,4 +72,5 @@ __all__ = [
     "DuplicateAiProviderError",
     "UnknownAiProviderError",
     "IncompatibleAiProviderError",
+    "RemoteAiProviderError",
 ]
