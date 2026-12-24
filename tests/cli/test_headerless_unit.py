@@ -168,10 +168,14 @@ def test_an_integration_harness_of_headerless_units_compiles(tmp_path: Path) -> 
     assert done.returncode == 0, done.stderr
 
 
+BACKEND_UNIT = "#include <stdbool.h>\n#include <stddef.h>\n" + UNIT + """\
+size_t count(size_t n, bool up) { return up ? n + 1u : n; }
+"""
+
 _BODY = (
     "range_t r = {2u, 9u};\n"
     "table[0] = 0;\n"
-    "if (width(r) != 7u || mode_of(&r) != MODE_ON || total != 1u) { __builtin_trap(); }"
+    "if (width(r) != 7u || mode_of(&r) != MODE_ON || total != 1u || count(2u, 1) != 3u) { __builtin_trap(); }"
 )
 # back-end id, fake framework header, render arguments, text that runs the body
 _BACKENDS = [
@@ -198,7 +202,9 @@ def _render(tmp_path: Path, backend: str, **arguments: str) -> tuple[str, str]:
 
 def _fake_framework(root: Path, header: str, text: str) -> None:
     (root / header).parent.mkdir(exist_ok=True)
-    (root / header).write_text(text, encoding="utf-8")
+    standard = ("cstddef", "cstdint") if header.startswith("gtest/") else ("stddef.h", "stdint.h")
+    # The real frameworks include these too, so a clashing typedef in the fallback shows up.
+    (root / header).write_text("".join(f"#include <{name}>\n" for name in standard) + text, encoding="utf-8")
     (root / "ectt_harness.h").write_text("/* not needed here */\n", encoding="utf-8")
 
 
@@ -222,7 +228,7 @@ def test_a_back_end_file_for_a_headerless_unit_links_and_runs(
 ) -> None:
     """verifies: TOOL-HAR-060, TOOL-HAR-065 - the unit is C, so GoogleTest must link with C names."""
     compiler, name = _compiler(backend)
-    root = _project(tmp_path, UNIT)
+    root = _project(tmp_path, BACKEND_UNIT)
     rendered, _ = _render(tmp_path, backend, **arguments)
     _fake_framework(root, header, fake)
     (root / name).write_text(rendered + main, encoding="utf-8")
@@ -253,7 +259,7 @@ def test_a_back_end_file_preprocesses_as_before_when_the_header_exists(
 
 
 def test_the_cpp_scan_ignores_names_in_the_model_declarations(tmp_path: Path) -> None:
-    """verifies: TOOL-HAR-070 - a unit type called e.g. ``list_new`` is not C++."""
+    """verifies: TOOL-HAR-070 - a type such as ``list_new`` seen only in the fallback declarations is not C++."""
     _project(
         tmp_path,
         "typedef struct { int a; } list_new;\ntypedef struct { list_new in; } box;\nint first(box v) { return v.in.a; }\n",

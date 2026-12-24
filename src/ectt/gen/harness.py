@@ -167,6 +167,7 @@ def _uut_include_block(
     if standalone:
         fallback = [
             "#ifdef __cplusplus",
+            "#include <stdbool.h>",  # the model spells bool as _Bool, which C++ lacks
             'extern "C" {',
             "#endif",
             *fallback,
