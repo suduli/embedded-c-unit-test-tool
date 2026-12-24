@@ -21,3 +21,8 @@ Nothing has been changed. `tools/board/apply-board-updates.ps1` prints the comma
 checking engine". `src/ectt/atg/cbmc.py` says it implements WP-ATG-02, but CBMC is a bounded model
 checker, and ADR-003 chose CBMC. Proposal: record the CBMC work against #49 (WP-ATG-03) and keep #48
 (symbolic execution) as not started. This changes the register and PLAN-001, so it needs your decision.
+
+## #113 correction (not applied by the script)
+
+The verification note said requirement-to-test links were not carried by ReqIF. They are exported and
+imported already; PR 524 corrects the note. Check the item's status with that in mind.

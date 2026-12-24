@@ -15,3 +15,10 @@
 | 2026-12-24 | #506 | A shown condition counts both outcomes, others none; form `unique_cause_short_circuit` | Clang records one bit per condition |
 | 2026-12-24 | #501 | Fallback symbols go in the command output, not the analysis model | navigation only |
 | 2026-12-24 | #506 | Probed the real export on a CI runner through a branch with a failing test | no Clang on this machine |
+| 2026-12-24 | #165 | No adapter without a vendor document that gives the layout | a guessed format would look supported |
+| 2026-12-24 | #45 | Templates are labelled untested; a kind of coverage list may be empty | no licensed compiler here |
+| 2026-12-24 | #44 | Base image is Debian trixie, not bookworm | MC/DC needs GCC 14 |
+| 2026-12-24 | #122 | The CI example caches neither pip nor generated harnesses | pip cache fails without a requirements file; a restored harness is refused after a signature change |
+| 2026-12-24 | #197 | keyring is an optional extra; with no secure store the product refuses, never plain text | D14 |
+| 2026-12-24 | #147 | Fake provider only, off by default, no network client | plan rule |
+| 2026-12-24 | #169 | Nothing installed for packaging; script written and left unrun | GPL/AGPL build tools are the owner's call |

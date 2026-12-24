@@ -20,6 +20,22 @@
 | 4.8 | #506 | feature/506-clang-mcdc | 522 | draft; reader only | decide on the host config |
 | 4.9 | #388 | feature/388-mcdc-text-pdf | 519 | draft | confirm D10 |
 | 5.1 | #476 | docs/476-d1-plan | 517 | plan only, stopped | answer its questions |
+| 6.1 | #113 | feature/113-reqif-test-links | 524 | draft; the note was wrong, links already round-trip | review |
+| 6.2 | #165 | feature/113-reqif-test-links | 524 | draft; no adapter, per-tool search recorded as not confirmed | supply vendor format documents |
+| 6.3 | #48 #49 #50 | feature/50-targeted-generation | 528 | draft; CBMC not run; struct parameters still refused | decide the test case format |
+| 6.4 | #72 | feature/72-cortex-m-link | 525 | draft; real link test ran in CI | review |
+| 6.5 | #44 #121 #122 | feature/44-toolchain-image | 526 | draft; image and workflow never run | run docker build once |
+| 6.6 | #45 | feature/45-proprietary-templates | 527 | draft; untested templates, no Green Hills | try on a licensed compiler |
+| 6.7 | #77 #78 | docs/77-ext-human-checks | 533 | draft; also changes `sec/untrusted.py` | run the checklists (needs 525) |
+| 7.1 | #175 | | | blocked on PR 509 | |
+| 7.2 | #176 | feature/176-optional-components | 530 | draft | review |
+| 7.3 7.4 | #12 #169 #177 | feature/169-portable-build | 535 | draft; build script never run, no Nuitka comparison | decide the build tool licence |
+| 7.4 | #169 | fix/169-package-data | 536 | draft; found while reviewing | review |
+| 7.5 7.6 | #170 #171 #173 #174 | feature/170-release-identity | 534 | draft; #172 document not written | review |
+| 8.1 | #197 | feature/197-credential-storage | 531 | draft; no real store written | review |
+| 8.2 8.3 | #146 #147 #148 | feature/146-provider-seam | 532 | draft | merge before the rest of 8 |
+| 8.2 rest, 8.4, 8.5 | #149-#151 #153-#160 #507 | | | not started: waits on 532 | |
+| 9.1 | #183 #187 #188 #189 | feature/183-no-overclaim | 529 | draft; classification left OPEN | review |
 
 ## Waiting on the owner
 
@@ -29,3 +45,7 @@
 - D11: approve the D-1 plan (PR 517) before any code.
 - NFR limits (PR 518).
 - Delete the throwaway branch `probe/506-clang-mcdc` (left in place).
+- May a GPL/AGPL build tool with an output exception (PyInstaller, Nuitka) be installed to make releases?
+- #50: CBMC needs one value per parameter, so struct parameters need a change to the test case format.
+- TASKING and Green Hills compiler options need the vendors' current manuals.
+- #152, #161 and #182 wait on you.
