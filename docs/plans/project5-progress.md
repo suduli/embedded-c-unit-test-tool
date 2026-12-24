@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | 0.1 | | | | #479 (PR 490) and #494 (PR 509) are not merged | Phases 2, 3 and 7.1 are blocked |
 | 0.2 | | main | | 5466 passed, 11 skipped, 1 failed: `test_a_killed_run_keeps_the_results_of_finished_tests` (passes alone); Python 3.11, GCC 14.2 | |
-| 1.1 | #508 | docs/508-readme-status | 510 | draft, CI green before the last commit | review |
+| 1.1 | #508 | docs/508-readme-status | 510 | draft, CI green | review |
 | 1.3 | #211 #212 | docs/211-licence-wording | 511 | draft, CI green | review |
 | 1.5 | #496 #332 | test/496-tree-coverage | 512 | draft, CI green; both confirmed | review |
 | 4.1 | #498 | feature/498-analysis-cache | 513 | draft | review |
@@ -31,10 +31,12 @@
 | 7.2 | #176 | feature/176-optional-components | 530 | draft | review |
 | 7.3 7.4 | #12 #169 #177 | feature/169-portable-build | 535 | draft; build script never run, no Nuitka comparison | decide the build tool licence |
 | 7.4 | #169 | fix/169-package-data | 536 | draft; found while reviewing | review |
-| 7.5 7.6 | #170 #171 #173 #174 | feature/170-release-identity | 534 | draft; #172 document not written | review |
+| 7.5 7.6 | #170 #171 #173 #174 | feature/170-release-identity | 534 | draft; #172 document written, removal not demonstrated | demonstrate TOOL-INS-070 |
 | 8.1 | #197 | feature/197-credential-storage | 531 | draft; no real store written | review |
 | 8.2 8.3 | #146 #147 #148 | feature/146-provider-seam | 532 | draft | merge before the rest of 8 |
-| 8.2 rest, 8.4, 8.5 | #149-#151 #153-#160 #507 | | | not started: waits on 532 | |
+| 8.2 rest | #149 #150 #151 #159 #160 | feature/149-ai-foundation | 537 | draft, stacked on 532; engine only, fake provider, no product build/run port | merge after 532 |
+| 8.4 | #153-#158 | feature/153-ai-features | 538 | draft, stacked on 537; no window or CLI, fake provider | merge after 537 |
+| 8.5 | #507 | feature/507-ai-benchmark | 539 | draft, stacked on 538; no model run; acceptance criteria not approved | approve criteria |
 | 9.1 | #183 #187 #188 #189 | feature/183-no-overclaim | 529 | draft; classification left OPEN | review |
 
 ## Waiting on the owner
@@ -49,3 +51,10 @@
 - #50: CBMC needs one value per parameter, so struct parameters need a change to the test case format.
 - TASKING and Green Hills compiler options need the vendors' current manuals.
 - #152, #161 and #182 wait on you.
+
+## Merge check
+
+A throwaway merge of 490 and 509-539, never pushed, passed: 5915 passed, 14 skipped, coverage 96.00 %,
+ruff, mypy, plan_check and trace_check clean. It predates the last 538/539 fix.
+Conflicts, each resolved by keeping both sides: 523 with 513/514 (`cli/analyze_command.py` imports),
+531 and 536 with 509 (`pyproject.toml`). Stacks: 514 on 513; 533 needs 525; 537 on 532, 538 on 537, 539 on 538.

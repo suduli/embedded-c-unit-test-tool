@@ -22,3 +22,6 @@
 | 2026-12-24 | #197 | keyring is an optional extra; with no secure store the product refuses, never plain text | D14 |
 | 2026-12-24 | #147 | Fake provider only, off by default, no network client | plan rule |
 | 2026-12-24 | #169 | Nothing installed for packaging; script written and left unrun | GPL/AGPL build tools are the owner's call |
+| 2026-12-24 | #149 | AI provenance is an append-only JSON Lines file; a request is recorded before it is sent | an unrecorded send must be impossible |
+| 2026-12-24 | #149 | AI case ids start `ai.`; `resolve()` needs `allow_remote` for a remote provider | AI cases must not read as generated ones; off by default |
+| 2026-12-24 | #154 #155 | Nothing expected is taken from a reply; a stub body with control characters or unbalanced braces is refused | the reply is untrusted input |
