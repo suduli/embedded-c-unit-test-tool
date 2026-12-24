@@ -64,6 +64,23 @@ _CASE_SECTION = re.compile(
 )
 
 
+_UUT_HEADER = re.compile(
+    r"/\* ectt:uut-header begin \*/\n"
+    r"/\* ectt:uut-header sha256 (?P<digest>[0-9a-f]{64}) \*/\n"
+    r"(?P<body>.*?)\n"
+    r"/\* ectt:uut-header end \*/",
+    re.DOTALL,
+)
+
+
+def _plain_include(match: re.Match[str]) -> str:
+    """An unedited header block as the one include line older harnesses have."""
+    body = match.group("body")
+    if hashlib.sha256(canonical_text(body).encode("utf-8")).hexdigest() != match.group("digest"):
+        return match.group(0)
+    return body.rsplit("\n", 2)[-2]  # the include in the no-__has_include branch
+
+
 def _outside_user_regions(text: str) -> str:
     """The text with every user-region body emptied: what the generator owns."""
     return _USER_REGION.sub(lambda m: m.group(1) + m.group(4), canonical_text(text))
@@ -94,7 +111,7 @@ def _fixed_text(text: str) -> str:
     cases, with the stub include that comes with it, so both are left out. An
     edited section stays in and makes the comparison fail.
     """
-    outside = _outside_user_regions(text)
+    outside = _UUT_HEADER.sub(_plain_include, _outside_user_regions(text))
     match = _intact_case_section(outside)
     if match is not None:
         outside = outside[: match.start()] + outside[match.end() :]

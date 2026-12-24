@@ -9,6 +9,8 @@ Verifies: TOOL-HAR-060, TOOL-HAR-070, TOOL-PLG-030.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ectt.ana.model import (
@@ -161,3 +163,51 @@ def test_rendering_is_deterministic() -> None:
     assert render_framework_test("unity", harness, registry) == render_framework_test(
         "unity", harness, registry
     )
+
+
+@pytest.mark.parametrize("backend_id", [UNITY_BACKEND_ID, CMOCKA_BACKEND_ID])
+def test_c_names_containing_a_cpp_keyword_render(backend_id: str) -> None:
+    """verifies: TOOL-HAR-060"""
+    harness = _harness()
+    function = replace(
+        harness.functions[0],
+        name="renew",
+        parameters=(("list_new", "subclass"), ("soft_delete", "catch_all")),
+    )
+    rendered = render_framework_test(
+        backend_id, replace(harness, functions=(function,)), _registry()
+    )
+    assert "list_new subclass" in rendered
+
+
+def test_cpp_words_in_comments_and_literals_are_not_constructs() -> None:
+    """verifies: TOOL-HAR-060"""
+    registry = _registry()
+    template = (
+        '#include "{uut_header}"\n/* a new class::member */\n// delete template<T>\n'
+        'const char *s = "namespace catch(";\n'
+    )
+    registry.register(FrameworkBackend("words", "thing.h", template))
+    assert render_framework_test("words", _harness(), registry)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "std::size_t n;",
+        "template <typename T> T f(T);",
+        "class Foo {};",
+        "try {} catch(...) {}",
+        "int *p = new int;",
+        "delete p;",
+        "namespace n {}",
+        "new/* gap */Foo();",
+        'const char *u = "a//b"; delete p;',
+    ],
+)
+def test_real_cpp_is_still_refused(code: str) -> None:
+    """verifies: TOOL-HAR-060"""
+    registry = _registry()
+    registry.register(FrameworkBackend("cpp", "thing.h", f'#include "{{uut_header}}"\n{code}\n'))
+    with pytest.raises(CppConstructInOutputError):
+        render_framework_test("cpp", _harness(), registry)
