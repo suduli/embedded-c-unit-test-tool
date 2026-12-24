@@ -307,6 +307,9 @@ def render_framework_test(
     )
     if not backend.cpp_allowed:
         _assert_no_cpp_constructs(rendered)
+    # After the scan: model names such as ``list_new`` are not C++ constructs.
+    if harness.backend_include:
+        rendered = rendered.replace(f'#include "{harness.uut_header}"', harness.backend_include, 1)
     return rendered
 
 

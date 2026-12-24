@@ -1,5 +1,5 @@
 # implements: TOOL-HAR-040
-"""A unit with no header of its own builds; a unit with one still uses it (#541).
+"""A unit with no header of its own builds; a unit with one still uses it (#541, #544).
 
 Nothing is faked: the real commands run over a real C project and host GCC.
 """
@@ -18,7 +18,14 @@ import pytest
 from ectt.ana.persist import read_analysis_model
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS
+from ectt.gen.backends import (
+    BackendRegistry,
+    register_framework_builtins,
+    register_gtest_backend,
+    render_framework_test,
+)
 from ectt.gen.exposure import generate_integration_harness
+from ectt.gen.harness import HarnessGenerator
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
 
@@ -159,3 +166,103 @@ def test_an_integration_harness_of_headerless_units_compiles(tmp_path: Path) -> 
         ["gcc", "-std=c99", "-Wall", "-Werror", "-c", "harness.c"], cwd=root, capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
+
+
+BACKEND_UNIT = "#include <stdbool.h>\n#include <stddef.h>\n" + UNIT + """\
+size_t count(size_t n, bool up) { return up ? n + 1u : n; }
+"""
+
+_BODY = (
+    "range_t r = {2u, 9u};\n"
+    "table[0] = 0;\n"
+    "if (width(r) != 7u || mode_of(&r) != MODE_ON || total != 1u || count(2u, 1) != 3u) { __builtin_trap(); }"
+)
+# back-end id, fake framework header, render arguments, text that runs the body
+_BACKENDS = [
+    ("unity", "unity.h", "", {"setup_hook": _BODY}, "int main(void) { setUp(); return 0; }\n"),
+    (
+        "cmocka", "cmocka.h", "struct CMUnitTest { int unused; };\n",
+        {"setup_hook": _BODY, "test_invocations": "{0}"}, "int main(void) { return setup(0); }\n",
+    ),
+    (
+        "googletest", "gtest/gtest.h", "",
+        {"test_invocations": "int check() {\n" + _BODY + "\nreturn 0;\n}"}, "int main() { return check(); }\n",
+    ),
+]
+
+
+def _render(tmp_path: Path, backend: str, **arguments: str) -> tuple[str, str]:
+    model = read_analysis_model(tmp_path / "ana" / "analysis.json")
+    harness = HarnessGenerator(model, uut_path="src/calc.c").generate()
+    registry = BackendRegistry()
+    register_framework_builtins(registry)
+    register_gtest_backend(registry)
+    return render_framework_test(backend, harness, registry, **arguments), harness.uut_header
+
+
+def _fake_framework(root: Path, header: str, text: str) -> None:
+    (root / header).parent.mkdir(exist_ok=True)
+    standard = ("cstddef", "cstdint") if header.startswith("gtest/") else ("stddef.h", "stdint.h")
+    # The real frameworks include these too, so a clashing typedef in the fallback shows up.
+    (root / header).write_text("".join(f"#include <{name}>\n" for name in standard) + text, encoding="utf-8")
+    (root / "ectt_harness.h").write_text("/* not needed here */\n", encoding="utf-8")
+
+
+def _tool(cwd: Path, *argv: str) -> str:
+    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def _compiler(backend: str) -> tuple[str, str]:
+    if backend != "googletest":
+        return "gcc", "test.c"
+    if shutil.which("g++") is None:
+        pytest.skip("needs g++ on PATH")
+    return "g++", "test.cpp"
+
+
+@pytest.mark.parametrize(("backend", "header", "fake", "arguments", "main"), _BACKENDS)
+def test_a_back_end_file_for_a_headerless_unit_links_and_runs(
+    tmp_path: Path, backend: str, header: str, fake: str, arguments: dict[str, str], main: str
+) -> None:
+    """verifies: TOOL-HAR-060, TOOL-HAR-065 - the unit is C, so GoogleTest must link with C names."""
+    compiler, name = _compiler(backend)
+    root = _project(tmp_path, BACKEND_UNIT)
+    rendered, _ = _render(tmp_path, backend, **arguments)
+    _fake_framework(root, header, fake)
+    (root / name).write_text(rendered + main, encoding="utf-8")
+    _tool(root, "gcc", "-std=c99", "-c", "src/calc.c", "-o", "calc.o")
+    _tool(root, compiler, "-I.", "-c", name, "-o", "test.o")
+    _tool(root, compiler, "test.o", "calc.o", "-o", "run.exe")
+    _tool(root, str(root / "run.exe"))
+
+
+@pytest.mark.parametrize(("backend", "header", "fake", "arguments", "main"), _BACKENDS)
+def test_a_back_end_file_preprocesses_as_before_when_the_header_exists(
+    tmp_path: Path, backend: str, header: str, fake: str, arguments: dict[str, str], main: str
+) -> None:
+    """verifies: TOOL-HAR-060 - the guard adds nothing to what the compiler sees."""
+    compiler, name = _compiler(backend)
+    root = _project(tmp_path, '#include "src/calc.h"\nint twice(int x) { return x * 2; }\n', "int twice(int x);\n")
+    rendered, uut = _render(tmp_path, backend)
+    _fake_framework(root, header, fake)
+    plain = re.sub(
+        r"/\* ectt:uut-header begin \*/.*?/\* ectt:uut-header end \*/", f'#include "{uut}"', rendered, flags=re.DOTALL
+    )
+    seen = []
+    for text in (plain, rendered):
+        (root / name).write_text(text, encoding="utf-8")
+        seen.append(_tool(root, compiler, "-I.", "-E", "-P", name))
+    assert seen[0] == seen[1]
+    assert "twice" in seen[0]
+
+
+def test_the_cpp_scan_ignores_names_in_the_model_declarations(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-070 - a type such as ``list_new`` seen only in the fallback declarations is not C++."""
+    _project(
+        tmp_path,
+        "typedef struct { int a; } list_new;\ntypedef struct { list_new in; } box;\nint first(box v) { return v.in.a; }\n",
+    )
+    rendered, _ = _render(tmp_path, "unity")
+    assert "list_new " in rendered
