@@ -193,6 +193,18 @@ def _needs_definition(c_type: str) -> bool:
     return not stripped.endswith("*") and "[" not in stripped
 
 
+def _ends_in_typedef(model: TypeModel, types: dict[str, TypeModel]) -> bool:
+    """Whether the type, or what its pointers and arrays lead to, is a typedef."""
+    seen: set[str] = set()
+    while model.kind in ("pointer", "array"):
+        ref = (model.target or model.element_type or "").removeprefix("ref:")
+        if ref in seen or ref not in types:
+            return False
+        seen.add(ref)
+        model = types[ref]
+    return model.kind == "typedef"
+
+
 def _member_lines(
     model: TypeModel,
     types: dict[str, TypeModel],
@@ -238,8 +250,9 @@ def _member_lines(
                 if member_depth < 0:
                     return None
                 depth = max(depth, member_depth)
-            elif target is not None:
+            elif target is not None and _ends_in_typedef(target, types):
                 # A typedef member (``uint8_t``) has to be declared before the body names it.
+                # A plain ``struct x *`` does not, and declaring it would change existing stub files.
                 member_key = ref.removeprefix("ref:")
                 depth = max(depth, _declare(member_key, types, declarations, visiting, True, refusals))
         parts = spell_type_parts(ref, types)
