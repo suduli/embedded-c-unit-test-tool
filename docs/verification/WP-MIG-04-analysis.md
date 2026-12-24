@@ -47,14 +47,24 @@ territory):
 ## Not covered (recorded, not guessed)
 
 - Parsers for a commercial tool's own non-tabular export (script-style or XML). They need
-  that tool's documented export sample as input, which is not in the repository; see the
-  second-pass row.
+  that tool's format description or an export sample as input; see the table below.
 - Types, ranges, or boundary checks of imported values against the unit's signature
   (the analysis model is not consulted at import time).
 - Compound or iterative structures (slots and per-slot histories): TOOL-MIG-110 requires
   these to be reported as deferred; that detection is WP-MIG-05.
 
-**Status 2026-12-24 (#165):** adapters for commercial tools' own formats are **deferred, no public
-format**: no public format description has been identified in the repository. No exhaustive search
-of vendor sites was made, and none of those formats is guessed at.
+## Commercial formats: what vendor documentation says (#165, searched 2026-12-24)
 
+SRS-001 names four commercial tools. Adapters for their own formats are **deferred**: no vendor
+page that was read specifies a format's layout, and none is guessed at.
+
+| Tool | What vendor documentation says | Result |
+|---|---|---|
+| VectorCAST/C++ (Vector) | Text test scripts (`.tst`) exist; the [interactive tutorials](https://cdn.vector.com/cms/content/products/VectorCAST/Docs/User_Guides/vcast_interactive_tutorials.pdf) show example `TEST.VALUE` / `TEST.EXPECTED` lines (seen in search extracts only; the file is too large to read here). A search extract of the [enterprise guide](https://cdn.vector.com/cms/content/products/VectorCAST/Docs/User_Guides/vcast_enterprise.pdf) refers to an Appendix C for the script files, which was not obtained. | Deferred: full format not read |
+| TESSY (Razorcat) | The [2.9 user manual](https://www.razorcat.com/files/pdf/TessyMinGWUserManual29.pdf), section "Import/Export", says test data is exported to and imported from `.txt` or `.xls` files, but does not give their layout. The [4.1](https://www.razorcat.com/files/files/tessy/legacy/TESSY_4.1.x/4.1.35/TESSY_UserManual_41.pdf) and [4.2](https://www.razorcat.com/files/files/tessy/legacy/TESSY_4.2.x/TESSY_4.2.12/TESSY_UserManual_42.pdf) manuals mention a script format; the 4.1 manual is too large to read here and the 4.2 one was seen in search extracts only. | Deferred: layout not specified in what was read; the 4.x script chapter is unread |
+| Cantata (QA Systems) | The [24.04 release notes](https://www.qa-systems.com/fileadmin/03_Resources/Technical_Info/TI-Release_Info/whats-new-in-cantata-24-04.pdf) state CSV import/export for looping test cases. No column layout was found. | Deferred: layout not specified. A CSV export with a header row can be tried with the mapped CSV import above |
+| LDRA TBrun / LDRAunit | The [TBrun datasheet](https://ldra.com/wp-content/uploads/ldra/LDRA_TBrun_v5.3.pdf) says sequences are stored in Test Case Files (TCF). No syntax was found. | Deferred: format not specified |
+
+**Limits of this search:** web search and page fetches only; documentation that ships with the
+licensed products, and support portals that need a login, were not read. A format description or a
+sample export is what would unblock an adapter.
