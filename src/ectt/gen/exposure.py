@@ -128,6 +128,9 @@ def generate_with_statics(
         variables=variables,
         tool_version=tool_version,
         interface_fingerprint=_interface_fingerprint(exposed, variables),
+        backend_include=_uut_include_block(
+            header, exposed, model.types, resolve_global_exposures(unit, model.types), standalone=True
+        ),
     )
 
 

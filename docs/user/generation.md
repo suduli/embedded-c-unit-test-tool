@@ -43,7 +43,7 @@ committed as `tests/e2e/expected/analysis.json`), this gives:
 The harness includes `unit.h` when the compiler finds it (`__has_include`). The
 sample has no such header, so the harness instead declares the unit's functions,
 globals and the types they need from the analysis model. File-static functions
-stay out of reach without `--expose-statics`. A header is still needed for a
+stay out of reach without `--expose-statics`. The Unity, CMocka and GoogleTest back-end files (`ectt.gen.backends`) do the same, with C linkage for the declarations. A header is still needed for a
 compiler without `__has_include`, for macros and other names that are not in a
 signature or a global's type, and for a type the model cannot spell. Stubs that
 declare the same by-value `struct` as the harness also need one.

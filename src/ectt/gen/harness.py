@@ -110,6 +110,7 @@ class GeneratedHarness:
     interface_fingerprint: str = ""
     case_section: str = ""  # per-case functions, empty when no cases were wired
     global_exposures: tuple[GlobalExposure, ...] = ()  # resolved model globals (1.5), empty for pre-1.5
+    backend_include: str = ""  # guarded UUT include the framework back-ends write (#544)
 
     def has_result_protocol(self) -> bool:
         """Whether the RESULT/FAILURE stream runtime is present in the source."""
@@ -135,10 +136,14 @@ def _uut_include_block(
     functions: tuple[ExposedFunction, ...],
     types: Mapping[str, TypeModel],
     exposures: tuple[GlobalExposure, ...] = (),
+    *,
+    standalone: bool = False,
 ) -> str:
     """Include the UUT header if the compiler finds it, else declare what it would have.
 
     The model does not say whether the unit has a header, so the compiler decides (#541).
+    ``standalone`` is for a file with no global block of its own that may be C++ (#544):
+    the fallback then declares the globals too, with C linkage.
     """
     declarable = [
         fn for fn in functions
@@ -158,6 +163,19 @@ def _uut_include_block(
             declarations.update(dict.fromkeys(_required_type_declarations((signature,), dict(types))))
     prototypes = [f"{FunctionSignature(fn.name, fn.return_type, fn.parameters).signature_text()};" for fn in declarable]
     include = f'#include "{header}"'
+    fallback = [*declarations, *prototypes]
+    if standalone:
+        fallback = [
+            "#ifdef __cplusplus",
+            "#include <stdbool.h>",  # the model spells bool as _Bool, which C++ lacks
+            'extern "C" {',
+            "#endif",
+            *fallback,
+            *(e.declaration for e in exposures if e.declaration is not None),
+            "#ifdef __cplusplus",
+            "}",
+            "#endif",
+        ]
     body = "\n".join(
         [
             "#ifdef __has_include",
@@ -165,8 +183,7 @@ def _uut_include_block(
             include,
             "#else",
             f"/* {header} does not exist: declarations taken from the analysis model. */",
-            *declarations,
-            *prototypes,
+            *fallback,
             "#endif",
             "#else",
             include,
@@ -398,6 +415,7 @@ class HarnessGenerator:
             interface_fingerprint=fingerprint,
             case_section=case_section,
             global_exposures=exposures,
+            backend_include=_uut_include_block(header, functions, self._model.types, exposures, standalone=True),
         )
 
     def _static_records(self, unit: AnalysisUnit) -> list[str]:
