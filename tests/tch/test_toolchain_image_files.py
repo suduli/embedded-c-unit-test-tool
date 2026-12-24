@@ -20,8 +20,10 @@ _ROOT = Path(__file__).parents[2]
 def test_the_image_checks_every_shipped_compiler() -> None:
     recipe = (_ROOT / "docker" / "Dockerfile.toolchains").read_text(encoding="utf-8")
     checks = recipe.split("# A toolchain that cannot say its version")[1]
+    # Whole commands: "gcc --version" is also a substring of "arm-none-eabi-gcc --version".
+    commands = [c.strip() for c in checks.split("RUN ", 1)[1].split("\n\n")[0].replace("\\\n", " ").split("&&")]
     for config in (*built_in_host_configs(), *shipped_cross_configs()):
-        assert f"{config.invocation.executable} --version" in checks
+        assert f"{config.invocation.executable} --version" in commands
     assert "FROM ${BASE_IMAGE}" in recipe
     # MC/DC needs GCC 14: bookworm ships 12.2, trixie 14.2.
     assert "BASE_IMAGE=debian:trixie-slim@" in recipe
@@ -31,6 +33,9 @@ def test_the_ci_example_uses_real_commands_and_options() -> None:
     workflow = yaml.safe_load((_ROOT / "docs" / "ci" / "github-actions-example.yml").read_text(encoding="utf-8"))
     lines = [s["run"] for s in workflow["jobs"]["test"]["steps"] if "ectt.cli" in s.get("run", "")]
     assert len(lines) == 3
+    # setup-python fails with "cache: pip" in a repository with no requirements file.
+    python = [s for s in workflow["jobs"]["test"]["steps"] if "setup-python" in s.get("uses", "")]
+    assert "cache" not in python[0]["with"]
     catalogue = default_catalogue()
     for line in lines:
         words = line.split("ectt.cli ")[1].split()
