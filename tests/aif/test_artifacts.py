@@ -18,6 +18,7 @@ from ectt.atg import (
     BuildOutcome,
     CoverageDelta,
     ExecutionOutcome,
+    confirm_expected,
     make_candidate,
 )
 from ectt.core.determinism import FixedClock
@@ -109,3 +110,20 @@ def test_copying_an_ai_case_keeps_its_origin(tmp_path) -> None:
     edit = CaseEdit(case_id="copy", unit=case.unit, function=case.function, copy_of=case.case_id)
     copied = apply_edits(TestCasesFile(1, (case,)), [edit]).cases[-1]
     assert copied.case_id == "copy" and copied.origin == case.origin
+
+
+def test_a_copy_of_a_reviewed_ai_case_is_unreviewed(tmp_path) -> None:
+    """verifies: TOOL-AIF-090"""
+    log, outcome = _proposal(tmp_path)
+    case = validated_case(log, outcome, CANDIDATE, Port())
+    assert case is not None
+    reviewed = confirm_expected(case)
+    edit = CaseEdit(
+        case_id="copy",
+        unit=case.unit,
+        function=case.function,
+        copy_of=case.case_id,
+        parameters={"x": "9"},
+    )
+    copied = apply_edits(TestCasesFile(1, (reviewed,)), [edit]).cases[-1]
+    assert (copied.origin.author, copied.origin.review_state) == ("ai", "unreviewed")

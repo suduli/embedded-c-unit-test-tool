@@ -37,7 +37,9 @@ class ProvenanceLog:
         if not self.path.exists():
             return []
         try:
-            return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
+            # Split on LF only: a recorded string may hold U+2028 and the like, unescaped.
+            lines = self.path.read_text(encoding="utf-8").split("\n")
+            return [json.loads(line) for line in lines if line]
         except ValueError as exc:
             raise ProvenanceError(
                 f"AI provenance log '{self.path.name}' is damaged: {exc}", reason="damaged_log"
