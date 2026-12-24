@@ -209,3 +209,18 @@ def test_a_failed_call_proposes_nothing(tmp_path) -> None:
     session, log = _session(tmp_path, "")
     assert propose_links(session, log, REQUIREMENTS, TESTS) == ()
     assert propose_naming(session, log, CASE) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "propose"),
+    [
+        (json.dumps({"name": "n", "description": "d"}), lambda s, log: propose_naming(s, log, CASE)),
+        ('[["REQ-1", "t.a"]]', lambda s, log: propose_links(s, log, REQUIREMENTS, TESTS)),
+    ],
+    ids=["naming", "links"],
+)
+def test_a_usable_proposal_counts_as_accepted(tmp_path, text, propose) -> None:
+    """verifies: TOOL-AIF-210"""
+    session, log = _session(tmp_path, text)
+    propose(session, log)
+    assert log.counts() == {"accepted": 1, "rejected": 0}

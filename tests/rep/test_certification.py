@@ -690,3 +690,15 @@ def test_a_remaining_failure_stays_failed_when_an_ai_link_is_removed() -> None:
     )
     (row,) = build_certification_report(inputs).to_dict()["traceability"]["rows"]
     assert row["verdict"] == "failed"
+
+
+@pytest.mark.parametrize("matrix", [None, _matrix()], ids=["nothing", "human-matrix"])
+def test_exclusion_mode_needs_the_results_to_trust_coverage(matrix) -> None:
+    """verifies: TOOL-AIF-100"""
+    inputs = dataclasses.replace(
+        _with_origins(**{"t.a": "human", "t.b": "human"}), model=None, traceability=matrix
+    )
+    with pytest.raises(ReportModelError):
+        build_certification_report(inputs, claims=("coverage_criteria_met",))
+    document = build_certification_report(inputs).to_dict()
+    assert {"coverage_metrics", "coverage_criteria"} <= set(document["missing_inputs"])

@@ -202,6 +202,7 @@ def propose_naming(
     ):
         record_validation(log, request_id, case.case_id, _UNUSABLE)
         return None
+    record_validation(log, request_id, case.case_id, "")
     model, generated_at = _made_by(log, request_id)
     return NamingProposal(
         case.case_id, data["name"], data["description"], model, generated_at, request_id
@@ -237,6 +238,7 @@ def propose_links(
     ):
         record_validation(log, request_id, "", _UNUSABLE)
         return ()
+    record_validation(log, request_id, "", "")
     return tuple(LinkProposal(r, t, request_id) for r, t in sorted({(r, t) for r, t in pairs}))
 
 
