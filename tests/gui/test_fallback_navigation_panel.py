@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication
 from ectt.gui.engine import call
 from ectt.gui.environments import ProjectSession
 from ectt.gui.scopepanel import ScopePanel
+from ectt.gui.window import MainWindow
 
 
 @pytest.fixture(scope="module")
@@ -56,3 +57,26 @@ def test_a_unit_path_outside_the_project_is_not_read(app: QApplication, tmp_path
     panel = ScopePanel(project)
     panel.session.analysis, panel.session.failed = "x.json", ["../outside.c"]
     assert panel.session.navigation(project.root) == []
+
+
+def test_the_list_follows_the_project_the_window_has_open(app: QApplication, tmp_path: Path) -> None:
+    root, other = tmp_path / "p", tmp_path / "other"
+    for folder in (root, other):
+        assert ProjectSession().create(str(folder)).ok
+    (root / "bad.c").write_text('#include "missing.h"\nint here(void) { return 0; }\n', encoding="utf-8")
+    database = tmp_path / "compile_commands.json"
+    database.write_text(
+        json.dumps([{"directory": str(root), "file": "bad.c", "arguments": ["gcc", "-c", "bad.c"]}]), encoding="utf-8"
+    )
+    call(["analyze", "--compdb", str(database), "--root", str(root), "--output", str(tmp_path / "out")])
+    window = MainWindow()
+    assert window.scope.load_analysis(str(tmp_path / "out" / "analysis.json"))  # before any project is open
+    assert window.scope.functions.count() == 0
+
+    assert window.project.session.open(str(root)).ok
+    window.project.changed.emit()
+    assert window.scope.functions.count() == 1
+
+    assert window.project.session.open(str(other)).ok
+    window.project.changed.emit()
+    assert window.scope.functions.count() == 0

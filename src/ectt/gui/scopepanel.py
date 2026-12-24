@@ -92,10 +92,10 @@ class ScopePanel(QWidget):
             self.units.addItem(item)
         self.units.blockSignals(False)
         self._show_preview()
-        self._show_navigation()
+        self.show_navigation()
         self.update_save()
 
-    def _show_navigation(self) -> None:
+    def show_navigation(self) -> None:
         self._found = self.session.navigation(self.project.root)
         self.functions.clear()
         self.source.clear()
