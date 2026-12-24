@@ -60,8 +60,9 @@ library is linked. No `ectt` command links or runs anything: you run the compose
 | 1 | `qemu-system-arm --version` and `renode --version` | Both print a version | The two outputs |
 | 2 | `plan_simulator_run(qemu_descriptor(), "<image.elf>").command_line`, then run that line | QEMU boots `mps2-an385` and the harness's `RESULT` lines appear | Command line, full output |
 | 3 | Break one expected value, relink, run step 2 again | The same test now reports `fail` with a `FAILURE` line | Output |
-| 4 | `consume_simulator_output(output, "qemu")` on the saved output of steps 2 and 3 | The records match the output | Returned value |
+| 4 | `consume_simulator_output(output, "qemu")` on the saved output of steps 2 and 3 | One `RESULT` record per test and one `FAILURE` record per failed check, each with its test name | Returned value |
 | 5 | Repeat steps 2 to 4 with `renode_descriptor()` and a linker script for that platform's memory map | Same results as QEMU | Command line, script, output |
 
 `main` never returns (the start-up code loops), so stop the simulator by hand. The composed lines
-have never been run: if one is rejected, record the message and the line that worked instead.
+have never been run: if one is rejected, record the message and the line that worked instead. The
+Renode line loads the image but has no `start` command, so check it against the Renode documentation.

@@ -97,3 +97,9 @@ def test_descriptors_are_frozen_and_serialisable() -> None:
     assert descriptor.to_dict() == qemu_descriptor().to_dict()
     with pytest.raises(dataclasses.FrozenInstanceError):
         descriptor.machine = "virt"  # type: ignore[misc]
+
+
+def test_the_lines_a_generated_harness_prints_are_recognised() -> None:
+    """verifies: TOOL-TGT-020"""
+    results = consume_simulator_output("RESULT add-1 fail\nFAILURE add-1 result 6 5 harness.c 12\n", "qemu")
+    assert [(r.kind, r.test_name) for r in results] == [("RESULT", "add-1"), ("FAILURE", "add-1")]
