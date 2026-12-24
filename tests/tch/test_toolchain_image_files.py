@@ -23,6 +23,8 @@ def test_the_image_checks_every_shipped_compiler() -> None:
     for config in (*built_in_host_configs(), *shipped_cross_configs()):
         assert f"{config.invocation.executable} --version" in checks
     assert "FROM ${BASE_IMAGE}" in recipe
+    # MC/DC needs GCC 14: bookworm ships 12.2, trixie 14.2.
+    assert "BASE_IMAGE=debian:trixie-slim@" in recipe
 
 
 def test_the_ci_example_uses_real_commands_and_options() -> None:
@@ -34,3 +36,8 @@ def test_the_ci_example_uses_real_commands_and_options() -> None:
         words = line.split("ectt.cli ")[1].split()
         known = {argument.name for argument in catalogue.get(words[0]).arguments}
         assert {w for w in words if w.startswith("--")} <= known
+    # A fresh harness has no tests, so build-run would fail without a .tests file.
+    assert all("--test-cases" in line for line in lines[1:])
+    # actions/cache refuses a path with a ".." segment.
+    text = (_ROOT / "docs" / "ci" / "github-actions-example.yml").read_text(encoding="utf-8")
+    assert "/.." not in text

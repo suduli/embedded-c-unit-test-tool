@@ -1,5 +1,6 @@
 # Example: run a unit's tests with ectt in GitHub Actions (TOOL-CIC-050, #122).
 # Copy to .github/workflows/ in your project and change the unit, stubs and paths.
+# The unit needs a header beside it (src/unit.h) and its cases in tests/unit.tests.
 # NOT YET RUN in a real pipeline.
 name: Unit tests
 
@@ -8,9 +9,9 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      OUT: ${{ github.workspace }}/../ectt-out
     steps:
+      # Outside the checkout; the runner context is not available in job-level env.
+      - run: echo "OUT=$RUNNER_TEMP/ectt-out" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4.2.2
       - uses: actions/setup-python@v5.3.0
         with:
@@ -21,8 +22,8 @@ jobs:
       - uses: actions/cache@v4.2.0
         with:
           path: ${{ env.OUT }}
-          key: ectt-${{ runner.os }}-${{ hashFiles('src/**', 'compile_commands.json') }}
+          key: ectt-${{ runner.os }}-${{ hashFiles('src/**', 'tests/**', 'compile_commands.json') }}
           restore-keys: ectt-${{ runner.os }}-
       - run: python -m ectt.cli analyze --compdb compile_commands.json --root . --output "$OUT/ana" --system-headers-from gcc
-      - run: python -m ectt.cli generate-harness --analysis "$OUT/ana/analysis.json" --unit src/unit.c --output "$OUT/gen"
-      - run: python -m ectt.cli build-run --root . --unit src/unit.c --harness "$OUT/gen/unit" --output "$OUT/build"
+      - run: python -m ectt.cli generate-harness --analysis "$OUT/ana/analysis.json" --unit src/unit.c --output "$OUT/gen" --test-cases tests/unit.tests
+      - run: python -m ectt.cli build-run --root . --unit src/unit.c --harness "$OUT/gen/unit" --output "$OUT/build" --test-cases tests/unit.tests
