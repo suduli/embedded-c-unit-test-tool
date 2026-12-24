@@ -54,6 +54,12 @@ jobs:
       - name: Licence check
         run: python tools/licence_check.py
 
+      # The same rule for what a user of the built package gets with it: its requirements and theirs.
+      - name: Licence check of the shipped wheel
+        run: |
+          python -m pip wheel --disable-pip-version-check --no-deps -w build/wheel .
+          python tools/licence_check.py --wheel build/wheel
+
       # Behaviour suite. Must be green except for failures a task card or the
       # tracker's meta.tests block explicitly permits.
       - name: Run the behaviour test suite
