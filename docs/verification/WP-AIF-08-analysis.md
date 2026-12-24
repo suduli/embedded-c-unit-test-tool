@@ -16,8 +16,8 @@ provider. No model, no network, no command or window.
 
 ## Honest limits
 
-- The stub body check refuses unbalanced braces, preprocessor lines, digraphs, trigraphs and line
-  splices. It does not expand macros, so a macro from the unit's own headers that holds a brace is
+- The stub body check refuses unbalanced braces, preprocessor lines, digraphs, trigraphs, raw strings
+  and line splices. It does not expand macros, so a macro from the unit's own headers that holds a brace is
   not seen.
 - Expected values and stub call counts in a proposed case are dropped. Stub return values and output
   parameters are kept: they are inputs to the run.

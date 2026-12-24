@@ -252,6 +252,7 @@ def test_a_usable_proposal_counts_as_accepted(tmp_path, text, propose) -> None:
         "return 0; /* {",
         "return '{;",
         "return 1'0; } int extra(void) { return '0;",
+        'return R"(" )"[0]; } int extra(void) { return R"(" )"[0];',
     ],
 )
 def test_a_stub_body_that_could_leave_its_function_is_rejected(tmp_path, text) -> None:
