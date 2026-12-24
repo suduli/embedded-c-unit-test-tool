@@ -95,6 +95,7 @@ _KEYS = {
     "run": "F5",
     "cancel": "Shift+F5",
     "build": "F7",
+    "generate_report": "F9",  # not Ctrl+R: a text field keeps that one for itself
     "next_problem": "F8",
     "previous_problem": "Shift+F8",
     "focus_tree": "Ctrl+1",
@@ -494,7 +495,7 @@ class MainWindow(QMainWindow):
         )
         why = self._report_source()[1]
         said = text_for(f"gui.report.why.{why}") if why else ""
-        tip = text_for("gui.action.generate_report_tip")
+        tip = text_for("gui.action.tip", tip=text_for("gui.action.generate_report_tip"), keys=_KEYS["generate_report"])
         self.actions_by_name["generate_report"].setToolTip(f"{tip}\n{said}" if said else tip)
         self.actions_by_name["generate_report"].setEnabled(not why)
         self.coverage.generate.setEnabled(not why)

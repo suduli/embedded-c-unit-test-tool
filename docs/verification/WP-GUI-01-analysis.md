@@ -24,6 +24,12 @@ The criteria are the plan's, by phase. Tests are in `tests/gui/` unless a path i
 | 8 | Every control has a name, the Tab key reaches the main ones, and nothing is cut off at 1024 x 640 (TOOL-UIX-030, TOOL-UIX-340) | `test_accessibility.py` |
 | 8 | The views were looked at in dark and light at 1024 x 640, 1280 x 800 and 1920 x 1080, with a real run and a real failed build | `python tools/gui_screens.py` writes them to `build/screens/` |
 
+## Keyboard-driven workflow (WP-GUI-22, TOOL-UIX-380, #145)
+
+`tests/gui/test_keyboard.py` drives scope, run and report with keys alone and pins the Tab order of each panel;
+`test_each_shortcut_triggers_its_action` covers every key. File dialogs are the system's own and are replaced in the test.
+Not checked with a physical keyboard on a real desktop.
+
 ## Review
 
 Three independent reviewers (window state, views, guards and tests) and one checker read the finished change. The

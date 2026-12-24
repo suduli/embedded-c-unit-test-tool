@@ -61,6 +61,7 @@ def test_opening_a_project_loads_its_tree_and_closing_it_clears_it(window: MainW
         (Qt.Key.Key_F5, Qt.KeyboardModifier.NoModifier, "run"),
         (Qt.Key.Key_F5, Qt.KeyboardModifier.ShiftModifier, "cancel"),
         (Qt.Key.Key_F7, Qt.KeyboardModifier.NoModifier, "build"),
+        (Qt.Key.Key_F9, Qt.KeyboardModifier.NoModifier, "generate_report"),
         (Qt.Key.Key_F8, Qt.KeyboardModifier.NoModifier, "next_problem"),
         (Qt.Key.Key_F8, Qt.KeyboardModifier.ShiftModifier, "previous_problem"),
         (Qt.Key.Key_1, Qt.KeyboardModifier.ControlModifier, "focus_tree"),
