@@ -60,6 +60,8 @@ def validated_case(
         raise ProvenanceError(
             f"AI attempt '{request_id}' produced nothing to validate", reason="nothing_to_validate"
         )
+    # Not an ATG case: its id must not read as one, or collide with one.
+    candidate = replace(candidate, candidate_id="ai." + candidate.candidate_id.removeprefix("atg."))
     case, discard = validate_one(candidate, port, _GATE)
     reason = discard.reason if discard else ""
     if case is not None:
