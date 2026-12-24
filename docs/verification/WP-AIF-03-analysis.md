@@ -20,7 +20,7 @@ No package-specific criterion is recorded in PLAN-001 §5.4. Derived from the SR
 | TOOL-AIF-010 | `ectt/aif/session.py` (`AiSettings`) | `test_ai_is_off_by_default`, `test_a_normal_run_loads_no_ai_code` |
 | TOOL-AIF-030 | `open_session`; `AiProviderDescriptor.local` | `test_a_remote_provider_is_refused_before_it_is_built`, `test_the_blocker_fires` |
 | TOOL-AIF-040 | `AiSession.generate`, `recipient` | `test_what_is_sent_is_shown_first`, `test_nothing_is_sent_when_showing_it_fails` |
-| TOOL-AIF-050 | `AiProvider.generate`; `ectt/aif/fake.py` | `test_the_fake_provider_is_local_and_deterministic` |
+| TOOL-AIF-050 | `AiProvider.respond`; `ectt/aif/fake.py` | `test_the_fake_provider_is_local_and_deterministic` |
 
 ## Honest limits
 
@@ -28,9 +28,11 @@ No package-specific criterion is recorded in PLAN-001 §5.4. Derived from the SR
   not a network sandbox.
 - No user interface or command exists: the disclosure is a callback that a caller must supply.
 - TOOL-AIF-020 is not met: the fake provider is not a model.
-- Not built: time and token limits (AIF-150), typed decisions and rejection records, provenance.
-- CMP-AIF now imports the CMP-PLG extension point, as TOOL-AIF-260 requires. The design register
-  lists no CMP-PLG dependency for CMP-AIF; that entry is left for review.
+- Since `feature/149-ai-foundation`: bounds, typed decisions, rejection records and provenance exist
+  (see WP-AIF-04-analysis.md), the provider call is `respond`, and `AiProviderRegistry.resolve()`
+  refuses a remote provider without `allow_remote`. That flag shows nothing to the user; only
+  `open_session` does.
+- CMP-AIF depends on CMP-PLG in the design register, as TOOL-AIF-260 requires.
 
 ## Result
 

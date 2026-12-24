@@ -130,6 +130,21 @@
         220,
         84
       ]
+    },
+    {
+      "id": "CMP-PLG",
+      "type": "backend",
+      "label": "CMP-PLG",
+      "sublabel": "Extension Framework",
+      "tag": "L6 · context",
+      "pos": [
+        940,
+        380
+      ],
+      "size": [
+        220,
+        84
+      ]
     }
   ],
   "boundaries": [
@@ -193,6 +208,28 @@
       "to": "CMP-CORE",
       "fromSide": "bottom",
       "toSide": "top"
+    },
+    {
+      "id": "aif-plg",
+      "from": "CMP-AIF",
+      "to": "CMP-PLG",
+      "label": "provider adapters",
+      "fromSide": "right",
+      "toSide": "top",
+      "via": [
+        [
+          700,
+          252
+        ],
+        [
+          700,
+          340
+        ],
+        [
+          1050,
+          340
+        ]
+      ]
     },
     {
       "id": "mig-gen",

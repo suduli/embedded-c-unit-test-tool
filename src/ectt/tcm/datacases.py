@@ -83,7 +83,7 @@ _EXPECT_CALL_RE = re.compile(r"^\d+$")
 
 _CASE_KEYS = frozenset({"id", "unit", "function", "origin", "requirements", "suites", "robustness", "inputs", "expected", "stubs", "digest"})
 _FILE_KEYS = frozenset({"schema_version", "test_cases"})
-_ORIGIN_KEYS = frozenset({"author", "engine", "model", "review_state"})
+_ORIGIN_KEYS = frozenset({"author", "engine", "model", "review_state", "generated_at"})
 _INPUTS_KEYS = frozenset({"parameters", "globals"})
 _EXPECTED_KEYS = frozenset({"return", "globals", "out_parameters", "comparison"})
 _STUB_KEYS = frozenset({"mode", "returns", "expect_calls", "out_parameters"})
@@ -132,6 +132,7 @@ class TestCaseOrigin:
     engine: str | None = None
     model: str | None = None
     review_state: str | None = None
+    generated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,8 @@ class DataDrivenTestCase:
             origin["model"] = self.origin.model
         if self.origin.review_state is not None:
             origin["review_state"] = self.origin.review_state
+        if self.origin.generated_at is not None:
+            origin["generated_at"] = self.origin.generated_at
         expected: dict[str, Any] = {
             "globals": dict(self.expected.global_finals),
             "out_parameters": dict(self.expected.out_parameters),
@@ -408,7 +411,13 @@ def _parse_case(entry: Any, *, path: Path | str | None) -> DataDrivenTestCase:
         engine = origin_raw.get("engine")
         model = origin_raw.get("model")
         review_state = origin_raw.get("review_state")
-        for name, value in (("engine", engine), ("model", model), ("review_state", review_state)):
+        generated_at = origin_raw.get("generated_at")
+        for name, value in (
+            ("engine", engine),
+            ("model", model),
+            ("review_state", review_state),
+            ("generated_at", generated_at),
+        ):
             if value is not None and not isinstance(value, str):
                 raise InvalidTestCasesFileError(
                     f"test case '{case_id}': origin '{name}' must be a string or absent",
@@ -419,6 +428,7 @@ def _parse_case(entry: Any, *, path: Path | str | None) -> DataDrivenTestCase:
             engine=engine,
             model=model,
             review_state=review_state,
+            generated_at=generated_at,
         )
     else:
         raise InvalidTestCasesFileError(
@@ -645,6 +655,8 @@ def _origin_to_dict(origin: TestCaseOrigin) -> dict[str, Any]:
         out["model"] = origin.model
     if origin.review_state is not None:
         out["review_state"] = origin.review_state
+    if origin.generated_at is not None:
+        out["generated_at"] = origin.generated_at
     return out
 
 

@@ -20,6 +20,7 @@ from ectt.plg.errors import (
     DuplicateAiProviderError,
     IncompatibleAiProviderError,
     InvalidAiProviderError,
+    RemoteAiProviderError,
     UnknownAiProviderError,
 )
 from ectt.plg.points import (
@@ -137,12 +138,13 @@ class AiProviderRegistry:
         *,
         required_capabilities: frozenset[str] | set[str],
         required_interface_version: str,
+        allow_remote: bool = False,
     ) -> object:
         """Negotiate and return the provider instance for a feature.
 
-        Negotiation happens before any loading: an unknown identifier or an
-        incompatible provider raises a named error and the provider's factory
-        is never invoked.
+        Negotiation happens before any loading: an unknown identifier, an
+        incompatible provider, or a provider not declared local without
+        ``allow_remote`` raises a named error and the factory is never invoked.
         """
         provider = self._providers.get(provider_id)
         if provider is None:
@@ -168,6 +170,10 @@ class AiProviderRegistry:
                 f"AI provider '{provider_id}' interface version "
                 f"'{provider.interface_version}' is incompatible with the "
                 f"required '{required_interface_version}'"
+            )
+        if provider.local is not True and allow_remote is not True:
+            raise RemoteAiProviderError(
+                f"AI provider '{provider_id}' is remote; resolving it needs allow_remote"
             )
         return provider.factory()
 

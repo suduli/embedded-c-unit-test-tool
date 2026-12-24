@@ -43,6 +43,7 @@ def _descriptor(
         interface_version=version,
         capabilities=capabilities,
         factory=factory,
+        local=True,
     )
 
 
