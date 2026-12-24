@@ -30,6 +30,7 @@ def _is_implicit_declaration(decl: Any) -> bool:
 def _classify_call(
     call: Any,
     is_in_unit_file: Callable[[Any], bool],
+    on_external: Callable[[Any], None] | None = None,
 ) -> CallModel:
     line = call.location.line
     decl = call.referenced
@@ -49,12 +50,15 @@ def _classify_call(
         classification = "library"
     else:
         classification = "external"
+        if on_external is not None:
+            on_external(decl)
     return CallModel(callee=name, classification=classification, via="direct", line=line)
 
 
 def extract_calls(
     func_cursor: Any,
     is_in_unit_file: Callable[[Any], bool],
+    on_external: Callable[[Any], None] | None = None,
 ) -> tuple[CallModel, ...]:
     """Return the call sites in a function body, sorted for deterministic output.
 
@@ -64,7 +68,7 @@ def extract_calls(
 
     def walk(cursor: Any) -> None:
         if cursor.kind == CursorKind.CALL_EXPR:
-            found.append(_classify_call(cursor, is_in_unit_file))
+            found.append(_classify_call(cursor, is_in_unit_file, on_external))
         for child in cursor.get_children():
             walk(child)
 
