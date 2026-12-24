@@ -48,6 +48,8 @@ def _classify_call(
         classification = "internal"
     elif decl.location.is_in_system_header:
         classification = "library"
+    elif definition is not None:  # a body in a header of the unit: stubbing it would define it twice
+        classification = "internal"
     else:
         classification = "external"
         if on_external is not None:

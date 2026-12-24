@@ -355,7 +355,7 @@ CALL_VIA: tuple[str, ...] = ("direct", "function_pointer", "undeclared")
 class CallModel:
     """One call site inside a function body (SDD-002 §4.1 ``calls[]``, schema 1.3).
 
-    classification: ``internal`` (defined in the unit under test), ``external``
+    classification: ``internal`` (defined in the unit under test or in a header it includes), ``external``
     (declared outside the unit and not a system header), ``library`` (declared in a
     system header), or ``unresolved`` (no declared target).
     via: ``direct`` (named callee with a declaration), ``function_pointer`` (indirect

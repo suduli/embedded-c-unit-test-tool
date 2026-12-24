@@ -113,3 +113,22 @@ def test_an_older_analysis_says_to_analyze_again(tmp_path: Path) -> None:
     code, err = _generate(tmp_path, "--stubs", "auto")
 
     assert code == EXIT_TOOL_ERROR and "analyze" in err and "get_value" in err
+
+
+def test_a_function_with_a_body_in_a_header_is_never_stubbed(tmp_path: Path) -> None:
+    # A stub would be a second definition: the build fails, and the record keeps it failing.
+    header = HEADER.replace("#endif", "static inline int dbl(int k) { return k * 2; }\n#endif")
+    code = '#include "dep.h"\nint calc(int a) { return get_value(dbl(a)); }\n'
+    root = analyzed(tmp_path, code, header)
+
+    status, err = _generate(tmp_path, "--stubs", "auto")
+
+    assert status == EXIT_SUCCESS, err
+    folder = tmp_path / "gen" / "calc"
+    assert b"dbl(" not in (folder / "stubs.c").read_bytes()
+    subprocess_ok(root, folder / "stubs.c")
+    status, out, err = cli(
+        "scope-preview", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--members", json.dumps([UNIT])
+    )
+    assert status == EXIT_SUCCESS, err
+    assert [stub["symbol"] for stub in json.loads(out)["external"]] == ["get_value"]
