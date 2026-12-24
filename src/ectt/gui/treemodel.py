@@ -18,11 +18,20 @@ from ectt.cli.generate_harness import STUB_RECORD
 from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
-from ectt.gui.engine import call
+from ectt.gui.engine import EngineResult, call
 from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
 from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 
-__all__ = ["RunUnit", "Tree", "can_build_anyway", "load_tree", "plan_runs", "report_text"]
+__all__ = [
+    "RunUnit",
+    "Tree",
+    "build_tree",
+    "can_build_anyway",
+    "load_commands",
+    "load_tree",
+    "plan_runs",
+    "report_text",
+]
 
 
 @dataclass(frozen=True)
@@ -66,15 +75,27 @@ def _tree_argv(root: str, analysis: str) -> list[str]:
     return ["project-tree", "--root", root, *(["--analysis", analysis] if analysis else [])]
 
 
+def load_commands(root: str, analysis: str = "") -> list[list[str]]:
+    """The commands whose answers make the tree."""
+    return [_tree_argv(root, analysis), ["project-show", "--root", root], ["environment-list", "--root", root]]
+
+
 def load_tree(root: str, analysis: str = "") -> tuple[Tree | None, str]:
     """``(tree, "")``, or ``(None, why)`` when the engine refuses."""
-    listed = call(_tree_argv(root, analysis))
-    if not listed.ok or not listed.data:
-        return None, listed.error
-    shown = call(["project-show", "--root", root])
-    environments = call(["environment-list", "--root", root])
-    if not (shown.ok and environments.ok):
-        return None, shown.error or environments.error
+    results: list[EngineResult] = []
+    for argv in load_commands(root, analysis):
+        results.append(call(argv))
+        if not results[-1].ok:
+            break
+    return build_tree(analysis, results)
+
+
+def build_tree(analysis: str, results: Sequence[EngineResult]) -> tuple[Tree | None, str]:
+    """The tree from the answers to ``load_commands``, or the first refusal."""
+    refused = next((result for result in results if not result.ok or not result.data), None)
+    if refused is not None or len(results) != 3:
+        return None, refused.error if refused is not None else ""
+    listed, shown, environments = results
     runnable = frozenset(
         entry["name"]
         for entry in environments.data["environments"]

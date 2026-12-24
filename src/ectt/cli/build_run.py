@@ -59,7 +59,7 @@ from ectt.exh.runner import (
 )
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
-from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME
+from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME, PROGRESS_VERSION
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -133,7 +133,7 @@ def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: Execu
 
 def _progress(event: str, **facts: object) -> None:
     """One JSON line on stderr for ``--progress``; stdout stays the single report."""
-    print(json.dumps({"ectt_progress": {"event": event, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
+    print(json.dumps({"ectt_progress": {"event": event, "v": PROGRESS_VERSION, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
 
 
 def _test_progress(event: str, index: int, total: int, test_id: str, outcome: str) -> None:

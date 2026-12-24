@@ -326,6 +326,7 @@ class MainWindow(QMainWindow):
         for show in (self.results.show_tree, self.coverage.show_tree, self.run_view.show_tree):
             self.tree.loaded.connect(show)
         self.tree.loaded.connect(lambda _tree: self._refresh())
+        self.tree.load_changed.connect(self._refresh_actions)
         self.tree.view.selectionModel().selectionChanged.connect(lambda *_: self._refresh_actions())
         self.tree.run_started.connect(self._run_started)
         self.tree.progressed.connect(self._run_progressed)
@@ -429,13 +430,15 @@ class MainWindow(QMainWindow):
         if moved:
             self._finished_build = ""
             self.run_view.show_tree(None)
+            if not self.tree.running and self.tree.tree is not None:
+                self.tree.forget()  # running it now would run the project before
             self.toasts.clear()  # they, and the state, speak of the project before
             if not self.tree.running and not self.build.running:
                 self.chip.set_state("idle")
         if moved or entries != self._shown_environments:
             self._shown_root, self._shown_environments = session.root, entries
             if not self.tree.running:  # the run loads the tree again when it ends
-                self.tree.load()
+                self.tree.load_async()
         self._refresh()
 
     def _describe_environment(self, names: list[str]) -> str:
@@ -468,11 +471,12 @@ class MainWindow(QMainWindow):
         self._refresh_actions()
 
     def _refresh_actions(self) -> None:
-        can_run = self.tree.tree is not None and not self.tree.running
+        can_run = self.tree.tree is not None and not self.tree.running and not self.tree.loading
         self.actions_by_name["run"].setEnabled(can_run)
         self.run_view.set_can_run(can_run)
         self.actions_by_name["cancel"].setEnabled(
             (self.tree.running and not self.tree.cancelling) or self.build.running
+            or self.tree.loading or self._process is not None
         )
 
     def _remember(self, text: str) -> None:
@@ -497,6 +501,12 @@ class MainWindow(QMainWindow):
         elif self.build.running:
             self.build.cancel()
             self.chip.set_state("cancelling")
+        elif self.tree.loading:
+            self.tree.cancel_load()
+        elif self._process is not None:
+            self._record(cancelled_outcome())
+            kill_process_tree(self._process.processId())  # ``_finished`` follows
+            self._process.kill()
 
     def _cancelling(self) -> None:
         if self.tree.running:
@@ -718,7 +728,7 @@ class MainWindow(QMainWindow):
 
     def _cases_saved(self) -> None:
         self.toasts.show(text_for("gui.toast.saved"), self.editor.heading.text(), "pass")
-        self.tree.load()
+        self.tree.load_async()
 
     def _show_editor(self) -> None:
         self._show(self.editor)
@@ -801,6 +811,16 @@ class MainWindow(QMainWindow):
         self._process = process
         self.run_button.setEnabled(False)
         process.start(program, arguments)
+        self._busy(True)
+        self._refresh_actions()
+
+    def _busy(self, on: bool) -> None:
+        """The status bar while an Operations command runs; it does not move when less motion is asked for."""
+        if not on and self.tree.running:
+            return  # the run owns the bar
+        self.run_bar.setRange(0, 1 if motion.reduced() else 0)
+        self.run_bar.setValue(0)
+        self.run_bar.setVisible(on)
 
     def _read_output(self) -> None:
         if self._process is not None:
@@ -840,6 +860,8 @@ class MainWindow(QMainWindow):
         self._process.deleteLater()
         self._process = None
         self.refresh_command()
+        self._busy(False)
+        self._refresh_actions()
 
     def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
         self._read_output()
@@ -849,3 +871,5 @@ class MainWindow(QMainWindow):
             self._process.deleteLater()
         self._process = None
         self.refresh_command()
+        self._busy(False)
+        self._refresh_actions()

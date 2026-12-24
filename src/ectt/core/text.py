@@ -343,6 +343,8 @@ _DEFAULT_MESSAGES = {
     'gui.tree.label': 'Project tree',
     'gui.tree.details': 'Details of the selected node',
     'gui.tree.load': 'Load tree',
+    'gui.tree.loading': 'Loading the tree (step {step} of {steps})',
+    'gui.tree.load_cancelled': 'Loading was cancelled.',
     'gui.tree.run': 'Run tests',
     'gui.tree.cancel': 'Cancel',
     'gui.tree.open': 'Open file',
