@@ -57,6 +57,7 @@ from ectt.core.text import message as text_for
 from ectt.gui import consolelinks, icons, motion, settings, theme
 from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.caseeditorpanel import CaseEditorPanel
+from ectt.gui.ceditor import CEditorPanel
 from ectt.gui.commandline import (
     build_argv,
     kill_process_tree,
@@ -184,6 +185,7 @@ class MainWindow(QMainWindow):
         self.build = BuildPanel()
         self.tree = TreePanel(self.project.session)
         self.editor = CaseEditorPanel()
+        self.c_editor = CEditorPanel(lambda: self.project.session.root, self._unit_files)
         self.results = ResultsPanel()
         self.coverage = CoveragePanel()
         self.console_pane = ConsolePane()
@@ -193,14 +195,15 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         for panel, name in (
             (self.start_page, "start"), (self.run_view, "run"), (self.project, "project"), (self.scope, "scope"),
-            (self.build, "build"), (self.editor, "cases"), (self.coverage, "coverage"), (operations, "operations"),
+            (self.build, "build"), (self.editor, "cases"),
+            (self.c_editor, "csource"), (self.coverage, "coverage"), (operations, "operations"),
         ):
             self.tabs.addTab(panel, text_for(f"gui.tab.{name}"))
         self.output_tabs = QTabWidget()
         self.output_tabs.setDocumentMode(True)
         self.output_tabs.addTab(self.results, text_for("gui.tab.results"))
         self.output_tabs.addTab(self.console_pane, text_for("gui.tab.console"))
-        for area in (self.project, self.scope, self.build, self.editor, self.coverage, operations, self.tree,
+        for area in (self.project, self.scope, self.build, self.editor, self.c_editor, self.coverage, operations, self.tree,
                      self.results, self.console_pane):
             theme.apply_spacing(area)
             for view in area.findChildren(QAbstractScrollArea):
@@ -342,6 +345,7 @@ class MainWindow(QMainWindow):
         self.project.changed.connect(self._project_changed)
         self.tree.edit_requested.connect(self._edit_cases)
         self.editor.saved.connect(self._cases_saved)
+        self.c_editor.saved.connect(self._source_saved)
         self.editor.save_failed.connect(self._show_editor)
         for show in (self.results.show_tree, self.coverage.show_tree, self.run_view.show_tree):
             self.tree.loaded.connect(show)
@@ -810,12 +814,25 @@ class MainWindow(QMainWindow):
         if not self.tree.running:  # the run loads the tree again when it ends
             self.tree.load_async()
 
+    def _source_saved(self, path: str) -> None:
+        self.toasts.show(text_for("gui.toast.saved"), path, "pass")
+        if not self.tree.running and self.tree.tree is not None:
+            self.tree.load_async()
+
+    def _unit_files(self) -> list[str]:
+        tree = self.tree.tree
+        return [n.unit for n in tree.node.walk() if n.kind == "unit"] if tree is not None else []
+
     def _show_editor(self) -> None:
         self._show(self.editor)
 
     def _edit_cases(self, node: Node) -> None:
         tree = self.tree.tree
         if tree is None:
+            return
+        if node.kind == "case" and not node.file.endswith(".tests"):  # written by hand, in the harness
+            if self.c_editor.open_path(Path(tree.root) / node.source_file, node.source_line):
+                self._show(self.c_editor)
             return
         if node.kind == "case":
             function = find_node(tree.node, node.id.rsplit("/case:", 1)[0])
@@ -937,7 +954,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         # Asked first: a cancelled close must not have stopped a run.
-        if not self.editor.confirm_leave():
+        if not (self.editor.confirm_leave() and self.c_editor.confirm_leave()):
             event.ignore()
             return
         self.tree.stop()

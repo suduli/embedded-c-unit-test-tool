@@ -158,6 +158,19 @@ than 1000. Nothing reaches the file until **Save**. Members of structured inputs
 Static functions and stubs are not
 offered yet.
 
+## C source tab
+
+The **C source** tab edits test code written by hand: line numbers, C colouring, **New**, **Open**, **Save** (Ctrl+S)
+and **Save as**. On the tree, **Edit tests** on a hand-written test that has run opens its harness at the test. Write
+there only between the user-region comments, or the harness cannot be generated again. Tab types a tab; Escape leaves
+the editor.
+
+A saved file keeps its encoding (UTF-8, with or without a signature, or Latin-1) and its line ending. A file that
+changed on disk since it was opened, or a file about to be replaced, is written only after you agree. A unit of the
+loaded tree, a file that mixes line endings and a file the editor cannot write back unchanged are shown read only.
+A `.c` file of your own, separate from the harness, can be edited here but is not built or run by the window or by
+`build-run`.
+
 ## Results tab
 
 The **Results** tab lists every test of the tree last loaded, one row per failure: assertion, expected value, actual
