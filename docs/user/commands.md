@@ -207,6 +207,10 @@ list of arguments), `cwd` to start it in, `program`, `test`, `breakpoint`, `stop
 `debugger` and `launch_json`. A harness that does not build gives the output of `build-run` with
 `outcome` `build_failed`.
 
+What gdb is to do is in `ectt_debug.gdb` in the `--output` folder, and `argv` names it and the program relative to
+`cwd`, so start the command there. No argument holds a space: the `gdb.exe` of some MinGW builds is a wrapper that
+splits one at a space.
+
 `.vscode/launch.json` in the `--output` folder holds the same launch for VS Code: open that folder, and use the
 C/C++ extension for gdb or CodeLLDB for lldb. A file there that was edited by hand is left as it is, and
 `launch_json_kept` says so. The project's own `.vscode` is never written.

@@ -30,5 +30,8 @@ PLAN-001 records none for this package; these are taken from TOOL-UIX-230, TOOL-
   paths gdb finds sources through the unit's and the harness's folders only.
 - lldb was not run: only its argument list is checked.
 - The `launch.json` was not opened in VS Code. Its gdb setup command was replayed through gdb's machine interface.
+- The `gdb.exe` of some MinGW builds (the one on the Windows CI runner) passes its arguments on unquoted, so gdb
+  gets its commands from a script file and no argument holds a space. The real-gdb tests passed against such a gdb
+  only in CI.
 - The console itself was not opened by a test, nor on Linux or macOS. Without a known terminal, macOS included, the
   window shows the command to copy.

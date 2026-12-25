@@ -87,9 +87,7 @@ def _prepare(argv: list[str], *more: str) -> dict[str, Any]:
 
 def _batch(argv: list[str], cwd: str) -> str:
     """The launch command itself, made non-interactive: what it shows at the stop, then to the end."""
-    gdb, rest = argv[0], argv[1:]
-    split = rest.index("--args")
-    command = [gdb, "-nx", "--batch", *rest[:split], "-ex", "bt", "-ex", "continue", *rest[split:]]
+    command = [argv[0], "-nx", "--batch", *argv[1:-1], "-ex", "bt", "-ex", "continue", argv[-1]]
     done = subprocess.run(command, cwd=cwd, capture_output=True, encoding="utf-8", errors="replace",
                           stdin=subprocess.DEVNULL, timeout=120, check=False)
     return done.stdout + done.stderr
@@ -107,7 +105,10 @@ def test_the_command_stops_in_the_function_under_test_for_the_chosen_case_only(t
     view = _prepare(_generated(tmp_path / folder, root), "--test", "c_two")
 
     assert (view["breakpoint"], view["stops_at"], view["test"]) == ("add", "function", "c_two")
-    assert view["argv"][-3:] == [view["program"], "--ectt-select", "c_two"]
+    # No argument with a space: the gdb.exe of some MinGW builds is a wrapper that splits one there.
+    assert view["argv"][1:] == ["-quiet", "-x", "ectt_debug.gdb", "ectt_tests.exe"]
+    script = (Path(view["cwd"]) / "ectt_debug.gdb").read_text(encoding="mbcs" if os.name == "nt" else "utf-8")
+    assert "set args --ectt-select c_two\nbreak add\nrun\n" in script
     shown = _batch(view["argv"], view["cwd"])
     assert _hits(shown) == [("add", "a=5, b=6")], shown  # once, with the values of c_two and not of c_one
     assert "ectt_run_case_c_two" in shown and "exited normally" in shown, shown
@@ -251,7 +252,8 @@ def test_the_tree_opens_the_debugger_on_the_chosen_case(
         time.sleep(0.02)
 
     ((argv, cwd),) = opened
-    assert argv[-2:] == ["--ectt-select", "c_two"]
+    assert argv[1:] == ["-quiet", "-x", "ectt_debug.gdb", "ectt_tests.exe"]
+    assert "set args --ectt-select c_two\n" in (Path(cwd) / "ectt_debug.gdb").read_text(encoding="utf-8")
     assert _hits(_batch(argv, cwd)) == [("add", "a=5, b=6")]
     assert "add" in panel.message.text() and panel.run_button.isEnabled()
     assert panel.load() and not panel.tree.problems  # the debug folder is not read as a run

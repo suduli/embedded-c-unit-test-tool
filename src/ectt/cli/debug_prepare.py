@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -36,6 +37,7 @@ __all__ = ["DEBUG_PREPARE_COMMAND", "run_debug_prepare_command"]
 DEBUG_PREPARE_COMMAND = "debug-prepare"
 
 _C_NAME = re.compile(r"[A-Za-z_]\w*")
+_SCRIPT = "ectt_debug.gdb"
 _LAUNCH = ".vscode/launch.json"
 _WRITTEN = "launch.json.sha256"  # what was last written there, so an edited file is left alone
 
@@ -79,6 +81,23 @@ def _write_launch(output: OutputRoot, text: str) -> tuple[str, str]:
     return str(path), ""
 
 
+def _script(output: OutputRoot, unit: Path, harness: Path, function: str, test: str) -> str:
+    """Write what gdb is to do into ``output`` and give the file's name.
+
+    The ``gdb.exe`` of some MinGW builds is a wrapper that splits an argument at a space, so no
+    command that holds one is passed on the command line.
+    """
+    # GCC records UTF-8 paths, which MinGW gdb cannot open; named as folders it still finds the sources.
+    lines = [f'directory "{f.as_posix()}"' for f in {unit.parent: 0, harness.parent: 0} if not str(f).isascii()]
+    if not re.fullmatch(r"[\w.\-]+", test):
+        test = '"' + test.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    lines += [f"set args --ectt-select {test}", f"break {function}", "run"]
+    # gdb reads the file, and the paths in it, in the system's code page.
+    encoding = "mbcs" if os.name == "nt" else "utf-8"
+    output.write_bytes(_SCRIPT, "".join(f"{line}\n" for line in lines).encode(encoding, errors="replace"))
+    return _SCRIPT
+
+
 def run_debug_prepare_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Build the harness for debugging ``--test`` and print the debugger command."""
     kind, debugger = _debugger(args.debugger)  # before anything is built
@@ -96,7 +115,7 @@ def run_debug_prepare_command(args: argparse.Namespace, stdout: TextIO) -> int:
             raise CliError(
                 text_for("cli.build_run.duplicate_test_name", names=", ".join(both)), reason="duplicate_test_name"
             )
-        if args.test not in case_ids and args.test not in tests:
+        if not args.test.isprintable() or (args.test not in case_ids and args.test not in tests):
             raise CliError(text_for("cli.build_run.unknown_test", names=args.test), reason="unknown_test")
         old = output.resolve_path("ectt_tests.exe")
         try:
@@ -119,14 +138,13 @@ def run_debug_prepare_command(args: argparse.Namespace, stdout: TextIO) -> int:
     elif not function:
         function, stops_at = f"ectt_test_{args.test}", "test"
 
-    run = [str(program), "--ectt-select", args.test]
-    # GCC records UTF-8 paths, which MinGW gdb cannot open; named as folders it still finds the sources.
-    folders = [f"--directory={folder}" for folder in {unit.parent: 0, harness.parent: 0} if not str(folder).isascii()]
-    argv = (
-        [debugger, "-quiet", *folders, "-ex", f"break {function}", "-ex", "run", "--args", *run]
-        if kind == "gdb"
-        else [debugger, "-o", f"breakpoint set --name {function}", "-o", "run", "--", *run]
-    )
+    if not _C_NAME.fullmatch(function):  # it is written into a debugger script
+        raise CliError(text_for("cli.debug.not_a_function_name"), reason="invalid_function")
+    if kind == "gdb":
+        argv = [debugger, "-quiet", "-x", _script(output, unit, harness, function, args.test), program.name]
+    else:
+        argv = [debugger, "-o", f"breakpoint set --name {function}", "-o", "run", "--",
+                str(program), "--ectt-select", args.test]
     written, kept = _write_launch(output, _launch_json(kind, debugger, program, args.test, function))
     view = {
         "argv": argv, "breakpoint": function, "cwd": str(program.parent), "debugger": kind,
