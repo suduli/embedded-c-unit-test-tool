@@ -50,3 +50,8 @@ def _free_windows() -> Iterator[None]:
         if isinstance(widget, QMainWindow) and not widget.isVisible():
             widget.deleteLater()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture
+def app_instance(_application: object) -> object:
+    return _application

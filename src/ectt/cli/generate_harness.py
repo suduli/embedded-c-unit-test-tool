@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
+from ectt.ana.model import AnalysisModel
 from ectt.ana.persist import read_analysis_model
 from ectt.api.catalogue import default_catalogue
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_USAGE, exit_code_for_category
@@ -32,7 +33,7 @@ from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
 from ectt.gen.errors import GenError
-from ectt.gen.harness_run import write_harness_and_stubs
+from ectt.gen.harness_run import external_direct_callees, write_harness_and_stubs
 from ectt.gen.stubs import FunctionSignature
 from ectt.tcm.datacases import load_test_cases_file
 
@@ -82,6 +83,27 @@ def _signatures(text: str | None) -> tuple[FunctionSignature, ...]:
             )
         )
     return tuple(signatures)
+
+
+def _auto_stubs(model: AnalysisModel, unit_path: str) -> tuple[str, list[str]]:
+    """``--stubs auto``: the ``--stubs`` JSON and the headers for every external direct callee (#497)."""
+    known = {p.name: p for unit in model.units if unit.path == unit_path for p in unit.external_prototypes}
+    wanted = external_direct_callees(model, unit_path)
+    unknown = [name for name in wanted if name not in known]
+    if unknown:
+        raise GenError(
+            text_for("cli.generate_harness.no_prototype", names=", ".join(unknown)), reason="no_prototype"
+        )
+    refused = [f"{name} ({known[name].unsupported})" for name in wanted if known[name].unsupported]
+    if refused:
+        raise GenError(
+            text_for("cli.generate_harness.cannot_stub", names=", ".join(refused)), reason="cannot_stub"
+        )
+    entries = [
+        {"name": name, "return_type": known[name].return_type, "parameters": [list(p) for p in known[name].parameters]}
+        for name in wanted
+    ]
+    return json.dumps(entries, sort_keys=True), sorted({h for name in wanted if (h := known[name].header)})
 
 
 def _headers(text: str | None) -> tuple[str, ...]:
@@ -144,6 +166,10 @@ def execute_generate_harness(namespace: argparse.Namespace, stdout: TextIO) -> i
         if not isinstance(recorded, dict) or recorded.get("schema_version") != "1":
             raise GenError(text_for("cli.generate_harness.bad_stub_record", path=saved), reason="invalid_stub_spec")
         stubs_text, headers_text = recorded.get("stubs"), headers_text or recorded.get("headers")
+    if stubs_text == "auto":
+        stubs_text, found = _auto_stubs(model, namespace.unit)
+        if headers_text is None and found:
+            headers_text = json.dumps(found)
     stubs = _signatures(stubs_text)
     headers = _headers(headers_text)
     cases = () if namespace.test_cases is None else load_test_cases_file(namespace.test_cases).cases

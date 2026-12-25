@@ -58,7 +58,7 @@ Write a unit's harness and external stubs into an output root.
 | `--analysis` | yes | path to the analysis model JSON |
 | `--unit` | yes | the unit's path as the analysis model records it |
 | `--output` | yes | output root directory (confined, marked, regenerable) |
-| `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
+| `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees, or `auto` to take them from the analysis file |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
 | `--test-cases` | no | a `.tests` file whose cases are written into the harness |
 | `--reuse-stubs` | no | without `--stubs`, use the stubs and headers this harness was last generated with (recorded in `generate.json` beside it) |
