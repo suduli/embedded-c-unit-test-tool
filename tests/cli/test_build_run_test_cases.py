@@ -484,6 +484,7 @@ def test_a_case_id_used_by_a_hand_written_test_is_refused(base: Path) -> None:
         ),
         ({"expected": {"comparison": {"calc_gain": {"absolute": "1"}}}}, "comparison.calc_gain"),
         ({"expected": {"out_parameters": {"a": "1"}}}, "expected.out_parameters"),
+        ({"expected": {"comparison": {"return": {"absolute": "1"}}}}, "without an expected result"),
         ({"expected": {"return": {"x": "1"}}}, "composite"),
         ({"expected": {"return": "1", "comparison": {"return": {"relative": "1"}}}}, "comparison.return"),
         ({"unit": "src/other.c"}, "src/other.c"),

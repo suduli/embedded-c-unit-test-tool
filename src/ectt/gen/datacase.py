@@ -242,7 +242,15 @@ def _convert(
     return StubbedCase(
         case_id=case.case_id,
         stubs=case.stubs,
-        call=UutCall(function.name, arguments, expected, tolerance("return")),
+        # A blank float return keeps its tolerance for the value given later; nothing to compare yet.
+        call=UutCall(
+            function.name,
+            arguments,
+            expected,
+            None
+            if expected is None and scalar_kind(function.return_type, types) == "float"
+            else tolerance("return"),
+        ),
         digest=case.content_digest,
         global_inits=inits,
         global_expectations=finals,

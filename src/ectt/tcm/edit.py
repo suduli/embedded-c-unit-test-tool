@@ -1,4 +1,4 @@
-# implements: TOOL-UIX-150, TOOL-TCD-140
+# implements: TOOL-UIX-150, TOOL-TCD-140, TOOL-TCD-130
 """Edits to a :class:`TestCasesFile`: only what was edited changes. No file access.
 
 Satisfies: TOOL-UIX-150, TOOL-TCD-140.
@@ -36,6 +36,7 @@ class CaseEdit:
     return_value: str | None = None
     set_return: bool = False  # False: leave the return expectation as it is
     copy_of: str = ""  # new case only: start from this case of the same file
+    robustness: bool = False  # mark it as supplying invalid input (TOOL-TCD-130)
 
 
 def _c_name(case_id: str) -> str:
@@ -69,11 +70,12 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
     old = case.expected
     finals = _merged(old.global_finals, edit.global_finals)
     returns = edit.return_value if edit.set_return else old.return_value
+    # The return keeps its tolerance when blanked: the generator ignores one without a value,
+    # and nothing else can add it back. A global's it refuses.
     gone = {name for name in old.global_finals if name not in finals}
-    if old.return_value is not None and returns is None:
-        gone.add("return")
     return replace(
         case,
+        robustness=case.robustness or edit.robustness,
         inputs=TestCaseInputs(
             _merged(case.inputs.parameters, edit.parameters),
             _merged(case.inputs.global_inits, edit.global_inits),
