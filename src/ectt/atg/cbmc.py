@@ -25,7 +25,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -367,6 +367,28 @@ def parse_cbmc_output(text: str, driver: Driver) -> CbmcResult:
         covers={key: tuple(sorted(value)) for key, value in covers.items()},
         unusable_tests=tuple(unusable),
     )
+
+
+# implements: TOOL-ATG-090
+def candidates_for_lines(
+    result: CbmcResult, lines: Collection[int]
+) -> tuple[tuple[GenerationCandidate, ...], tuple[int, ...]]:
+    """The candidates that reach uncovered ``lines``, and the lines none reaches.
+
+    ``lines`` are the decision lines a coverage run left uncovered. A candidate is
+    kept only if it adds a goal on one of them that no earlier one had. A missed
+    line has no goal reached within the loop bound; that does not prove it unreachable.
+    """
+    wanted = {goal.goal_id: goal.line for goal in result.goals if goal.line in lines}
+    chosen: list[GenerationCandidate] = []
+    done: set[str] = set()
+    for candidate in result.candidates:
+        new = wanted.keys() & set(result.covers.get(candidate.candidate_id, ())) - done
+        if new:
+            chosen.append(candidate)
+            done |= new
+    reached = {wanted[goal_id] for goal_id in done}
+    return tuple(chosen), tuple(sorted(set(lines) - reached))
 
 
 def _memory_limiter(limit_mb: int) -> Callable[[], None]:
