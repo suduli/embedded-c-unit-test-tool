@@ -207,6 +207,19 @@ class RunUnit:
         commands.append(build)
         return commands, ""
 
+    def debug_commands(self, tree: Tree, cflags: str = "") -> tuple[list[list[str]], str]:
+        """As ``commands`` for the one selected test, ending in ``debug-prepare`` in place of ``build-run``."""
+        commands, refusal = self.commands(tree, cflags)
+        if refusal:
+            return [], refusal
+        build = commands[-1]
+        (test,) = self.select
+        kept = [part for option in ("--root", "--unit", "--harness", "--test-cases", "--cflags") if option in build
+                for part in (option, build[build.index(option) + 1])]
+        folder = tree.output / self.environment / "results" / unit_key(self.unit)
+        folder /= "debug-" + hashlib.sha256(test.encode("utf-8")).hexdigest()[:8]
+        return [*commands[:-1], ["debug-prepare", *kept, "--output", str(folder), "--test", test]], ""
+
 
 def _exposure(harness: Path) -> list[str]:
     """``--expose-statics`` when the existing harness was generated with it."""

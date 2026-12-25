@@ -115,6 +115,10 @@ number of tests passed out of all; make the panel wider to see every column. [`p
 - **Open file** shows the node's source or `.tests` file, read only, on the **Details** tab under the tree. **Run
   output** beside it holds what the commands printed.
 - **Edit tests** opens the cases of a function, or of a generated case, on the Test cases tab.
+- **Debug test** builds the selected test and opens gdb, or lldb, on it in a console of its own, stopped at entry to
+  the function the case tests. A hand-written test names no function, so it stops at the start of the test. Type
+  `continue` to go on and `quit` to leave. The command and a VS Code `launch.json` come from `debug-prepare`; the
+  Run output tab says where the file is. The debugger is listed on the Console tab. It needs gdb or lldb on PATH.
 - **Save report** writes the node, with everything under it, as JSON.
 
 ## Errors and console lines

@@ -200,10 +200,10 @@ class _Unpublished(Exception):
     """Coverage is deliberately not published for this run."""
 
 
-def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
-    """Build one unit's harness and run its tests."""
-    if not 0 < args.timeout <= _MAX_TIMEOUT_SECONDS:  # also refuses nan and inf
-        raise CliError(text_for("cli.build_run.timeout_must_be_positive"), reason="invalid_timeout")
+def harness_inputs(
+    args: argparse.Namespace,
+) -> tuple[Path, Path, Path, list[Path], tuple[str, ...], SanitizerSettings]:
+    """``(root, harness.c, unit, sources to link, compiler flags, sanitizers)``: what a harness is built from."""
     root = Path(args.root).resolve()
     harness_dir = Path(args.harness).resolve()
     harness = _existing_file(harness_dir / "harness.c")
@@ -220,6 +220,15 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     cflags = (*cflags, *sanitizer_compile_flags(sanitize))
     if SANITIZER_UNDEFINED in sanitize.modes:
         cflags = (*cflags, "-fno-sanitize-recover=undefined")
+    return root, harness, unit, sources, cflags, sanitize
+
+
+def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
+    """Build one unit's harness and run its tests."""
+    if not 0 < args.timeout <= _MAX_TIMEOUT_SECONDS:  # also refuses nan and inf
+        raise CliError(text_for("cli.build_run.timeout_must_be_positive"), reason="invalid_timeout")
+    root, harness, unit, sources, cflags, sanitize = harness_inputs(args)
+    harness_dir = harness.parent
 
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, [unit, *sources]))
     output.ensure_initialized()
