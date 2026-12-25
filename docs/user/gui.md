@@ -29,12 +29,16 @@ in your user settings file, never in the project. The window needs at least 1024
 | --- | --- |
 | `F5` / `Shift+F5` | Run the selected tests (all when nothing is selected) / cancel |
 | `F7` | Build with the values on the Build tab |
+| `F9` | Generate report for the unit chosen on the Coverage tab |
 | `F8` / `Shift+F8` | Next / previous problem: failed tests first, then the last build's diagnostics |
 | `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Go to the tree, the work area, the output |
 | `Ctrl+F` | Search the tree |
 | `Alt+Home` | Start page |
 | `Ctrl+O` | Open a project |
 | `F1` | This list, in the window |
+
+The path from scope to report needs no mouse: `Ctrl+2` and the arrow keys pick the Scope tab, `Tab` and `Space` choose
+the analysis, tick units and save; `F5` runs and `F9` makes the report. `Tab` walks every panel in reading order.
 
 ### Messages
 
