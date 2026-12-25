@@ -1,4 +1,8 @@
-"""Fail when an installed dependency has a licence that is not allowed (TOOL-LIC-060)."""
+"""Fail when an installed dependency has a licence that is not allowed (TOOL-LIC-060).
+
+With ``--wheel`` only what the built package brings with it is judged: its requirements and theirs, with every
+extra a user can install but not ``dev``. Each must be installed here, so that its licence can be read.
+"""
 
 from __future__ import annotations
 
@@ -8,12 +12,15 @@ import json
 import re
 import sys
 import tomllib
+import zipfile
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
+from email.parser import Parser
 from importlib.metadata import Distribution, distributions
 from pathlib import Path
 
-__all__ = ["AllowEntry", "Result", "check", "judge_expression", "judge_name", "load_allow", "main", "normalise"]
+__all__ = ["AllowEntry", "Result", "check", "judge_expression", "judge_name", "load_allow", "main", "normalise",
+           "shipped"]
 
 # Ordered so that AND is min() and OR is max().
 DENIED, UNKNOWN, ALLOWED = 0, 1, 2
@@ -179,6 +186,53 @@ def check(dists: Iterable[Distribution], allow: Sequence[AllowEntry]) -> list[Re
     return sorted(results, key=lambda r: (normalise(r.name), r.version))
 
 
+def shipped(wheel: Path, dists: Iterable[Distribution]) -> tuple[list[Distribution], list[str]]:
+    """``(installed distributions the wheel needs, names of those not installed)``.
+
+    Environment markers are read for this machine, so run it on each platform that is shipped.
+    Raises OSError or ValueError when the wheel cannot be read.
+    """
+    from packaging.requirements import Requirement  # a development dependency; only this check needs it
+
+    if wheel.is_dir():
+        found = sorted(wheel.glob("ectt-*.whl"))
+        if len(found) != 1:
+            raise ValueError(f"expected one ectt wheel in the folder, found {len(found)}")
+        wheel = found[0]
+    try:
+        with zipfile.ZipFile(wheel) as archive:
+            name = next((n for n in archive.namelist() if n.endswith(".dist-info/METADATA")), None)
+            if name is None:
+                raise ValueError("no METADATA in it")
+            metadata = Parser().parsestr(archive.read(name).decode("utf-8"))
+    except zipfile.BadZipFile as error:
+        raise ValueError(str(error)) from error
+
+    installed = {normalise(str((d.metadata.get_all("Name") or ["?"])[0])): d for d in dists}
+    extras = [e for e in metadata.get_all("Provides-Extra") or [] if e != "dev"]
+    pending = [(line, ("", *extras)) for line in metadata.get_all("Requires-Dist") or []]
+    needed: dict[str, Distribution] = {}
+    missing: set[str] = set()
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+    while pending:
+        line, asked = pending.pop()
+        requirement = Requirement(line)
+        if requirement.marker and not any(requirement.marker.evaluate({"extra": extra}) for extra in asked):
+            continue
+        key = normalise(requirement.name)
+        chosen = ("", *sorted(requirement.extras))
+        if (key, chosen) in seen:
+            continue
+        seen.add((key, chosen))
+        dist = installed.get(key)
+        if dist is None:
+            missing.add(key)
+            continue
+        needed[key] = dist
+        pending += [(further, chosen) for further in dist.metadata.get_all("Requires-Dist") or []]
+    return list(needed.values()), sorted(missing)
+
+
 def load_allow(path: Path) -> list[AllowEntry]:
     """Read the allow file. Raises OSError or ValueError when it cannot be trusted."""
     tables = tomllib.loads(path.read_text(encoding="utf-8")).get("allow", [])
@@ -202,13 +256,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="print every distribution and its verdict")
     parser.add_argument("--allow-file", type=Path, default=Path(__file__).with_name("licence-allow.toml"))
+    parser.add_argument("--wheel", type=Path, help="judge only what this wheel (or the one in this folder) needs")
     args = parser.parse_args(argv)
     try:
         allow = load_allow(args.allow_file)
     except (OSError, ValueError) as error:
         print(f"licence check: bad allow file {args.allow_file}: {error}", file=sys.stderr)
         return 2
-    results = check(distributions(), allow)
+    missing: list[str] = []
+    if args.wheel is None:
+        judged: Iterable[Distribution] = distributions()
+    else:
+        try:
+            judged, missing = shipped(args.wheel, distributions())
+        except (OSError, ValueError) as error:
+            print(f"licence check: bad wheel {args.wheel}: {error}", file=sys.stderr)
+            return 2
+    results = check(judged, allow) + [Result(name, "?", "not installed", "missing") for name in missing]
     bad = [r for r in results if not r.ok]
     if args.json:
         print(json.dumps([asdict(r) for r in results], indent=2))

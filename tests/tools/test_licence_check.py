@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import importlib
 import json
+import shutil
+import zipfile
 from functools import partial
 from importlib.metadata import distributions
 from pathlib import Path
@@ -52,6 +55,7 @@ def _install(root: Path, name: str, *headers: str, version: str = "1.2.3") -> No
     folder.mkdir()
     lines = ["Metadata-Version: 2.1", f"Name: {name}", f"Version: {version}", *headers]
     (folder / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    importlib.invalidate_caches()  # the finder caches a folder by time stamp, which two installs can share
 
 
 def _allow(root: Path, name: str, version: str) -> list[str]:
@@ -124,3 +128,48 @@ def test_bad_allow_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], text
 def test_the_shipped_allow_file_rescues_only_the_setuptools_of_python(site: Path) -> None:
     entries = licence_check.load_allow(Path(licence_check.__file__).with_name("licence-allow.toml"))
     assert [(entry.name, entry.version) for entry in entries] == [("setuptools", "79.0.*")]
+
+
+def _wheel(folder: Path, *requires: str) -> Path:
+    path = folder / "ectt-0.1.0-py3-none-any.whl"
+    metadata = "".join(f"Requires-Dist: {line}\n" for line in requires)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("ectt-0.1.0.dist-info/METADATA", f"Metadata-Version: 2.1\nName: ectt\nProvides-Extra: gui\nProvides-Extra: dev\n{metadata}")
+    return path
+
+
+def test_the_wheel_check_follows_what_the_wheel_brings_with_it(
+    site: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A copyleft package two steps down, or behind a shipped extra, fails; one only for development does not count."""
+    _install(site, "direct", "License: MIT", 'Requires-Dist: deep>=1; python_version >= "3"')
+    _install(site, "deep", "License: MIT")
+    _install(site, "window", "License: MIT")
+    _install(site, "unrelated", f"Classifier: {GPL_CLASSIFIER}")
+    wheel = _wheel(tmp_path, "direct>=1", 'window; extra == "gui"', 'unrelated; extra == "dev"')
+
+    assert main(["--wheel", str(wheel)]) == 0
+    assert "3 distributions" in capsys.readouterr().out
+    assert main(["--wheel", str(tmp_path)]) == 0  # the folder the wheel was built into
+
+    shutil.rmtree(site / "deep-1.2.3.dist-info")
+    _install(site, "deep", f"Classifier: {GPL_CLASSIFIER}")
+    capsys.readouterr()
+    assert main(["--wheel", str(wheel)]) == 1
+    assert "deep" in capsys.readouterr().out
+
+
+def test_a_requirement_of_the_wheel_that_is_not_installed_fails(
+    site: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--wheel", str(_wheel(tmp_path, "nowhere"))]) == 1
+    assert "missing" in capsys.readouterr().out
+    assert main(["--wheel", str(_wheel(tmp_path, 'elsewhere; sys_platform == "no-such-system"'))]) == 0
+
+
+def test_a_wheel_that_cannot_be_read_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--wheel", str(tmp_path)]) == 2
+    broken = tmp_path / "ectt-0.1.0-py3-none-any.whl"
+    broken.write_bytes(b"not a zip")
+    assert main(["--wheel", str(broken)]) == 2
+    assert "bad wheel" in capsys.readouterr().err
