@@ -179,7 +179,7 @@ def write_harness_and_stubs(
     Nothing is written when any check fails: every check runs before the first
     write, so a refusal leaves the output root as it was.
     """
-    _unit(model, unit_path)  # raises unknown_unit before any work
+    uut = _unit(model, unit_path)  # raises unknown_unit before any work
     externals = set(external_direct_callees(model, unit_path))
     for signature in stubs:
         if signature.name not in externals:
@@ -209,6 +209,8 @@ def write_harness_and_stubs(
                 functions=harness.functions,
                 variables=harness.global_exposures,
                 types=model.types,
+                parameter_types={f.name: {p.name: p.type for p in f.parameters} for f in uut.functions},
+                global_types={g.name: g.type for g in uut.global_variables},
             ),
             stub_signatures={s.name: s for s in ordered_stubs} if programmable else None,
             stub_types=model.types,
