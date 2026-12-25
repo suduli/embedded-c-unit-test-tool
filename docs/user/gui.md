@@ -146,7 +146,14 @@ else since it was loaded is not overwritten, and a file with comments is written
 Opening another function or closing the window with unsaved edits asks first. A unit with no `.tests` file gets
 `tests/<unit key>.tests` on the first save. The tab does nothing the commands
 [`test-case-form`](commands.md#test-case-form), [`test-case-show`](commands.md#test-case-show) and
-[`test-case-save`](commands.md#test-case-save) cannot do. Static functions, stubs and ranges are not
+[`test-case-save`](commands.md#test-case-save) cannot do. **Ranges** makes several cases from the current one. Give a lowest and highest value (and a step) for one or more
+integer inputs; every combination becomes a case, as ranged inputs do in the engine, and each expects what the base
+case expects. **Boundary values only** gives lowest, lowest + 1, the middle, highest - 1 and highest instead, one input
+at a time or in every combination, optionally with the values just outside the range marked as robustness cases; their
+expected results are left blank. The dialog says how many cases will be created before it creates them, and refuses more
+than 1000. Nothing reaches the file until **Save**. Members of structured inputs and float inputs take no range.
+
+Static functions and stubs are not
 offered yet.
 
 ## Results tab

@@ -146,6 +146,7 @@ class CaseEditSession:
     _changes: dict[str, dict[tuple[str, str], str]] = field(default_factory=dict)
     _new: dict[str, str] = field(default_factory=dict)  # new id to the case it copies, or ""
     _removed: set[str] = field(default_factory=set)
+    _robust: set[str] = field(default_factory=set)  # new cases that supply invalid input
     _tolerance: set[tuple[str, str]] = field(default_factory=set)  # expectations that need one
 
     @classmethod
@@ -308,8 +309,20 @@ class CaseEditSession:
             self._changes[new] = dict(self._changes[case_id])
         return new
 
+    def mark_robust(self, case_id: str) -> None:
+        if case_id in self._new:
+            self._robust.add(case_id)
+
+    def clear_expected(self, case_id: str) -> None:
+        for column in self.columns:
+            if column.section in ("return", "expected_globals"):
+                for path in self.leaves(case_id, column) if column.composite else ():
+                    self.set_value(case_id, column, "", path)
+                self.set_value(case_id, column, "")
+
     def remove(self, case_id: str) -> None:
         self._changes.pop(case_id, None)
+        self._robust.discard(case_id)
         if self._new.pop(case_id, None) is None and case_id in self._cases:
             self._removed.add(case_id)
 
@@ -337,6 +350,8 @@ class CaseEditSession:
         }
         if self._new.get(case_id):
             edit["copy_of"] = self._new[case_id]
+        if case_id in self._robust:
+            edit["robustness"] = True
         for (section, name), text in self._changes.get(case_id, {}).items():
             if section == "return":
                 edit["return"] = text or None
@@ -361,5 +376,5 @@ class CaseEditSession:
         if not result.ok or not result.data:
             return result.error
         self._take(result.data)
-        self._changes, self._new, self._removed = {}, {}, set()
+        self._changes, self._new, self._removed, self._robust = {}, {}, set(), set()
         return ""

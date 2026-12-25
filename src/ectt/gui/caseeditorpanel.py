@@ -1,4 +1,4 @@
-# implements: TOOL-UIX-150, TOOL-UIX-160, TOOL-UIX-170
+# implements: TOOL-UIX-150, TOOL-UIX-160, TOOL-UIX-170, TOOL-UIX-190
 """The Test cases tab: one row per case of a function, saved through ``test-case-save``."""
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
     QComboBox,
+    QDialog,
     QHBoxLayout,
     QLineEdit,
     QMessageBox,
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
 from ectt.core.text import message as text_for
 from ectt.gui.caseeditor import CaseEditSession, Column
 from ectt.gui.feedback import MessageLabel
+from ectt.gui.rangedialog import RangeDialog, ranged_columns
 from ectt.gui.treemodel import Tree
 from ectt.gui.valuetree import ValueTree, list_editor
 
@@ -89,10 +91,13 @@ class CaseEditorPanel(QWidget):
         self.copy_button = button("copy")
         self.remove_button = button("remove")
         self.reload_button = button("reload")
+        self.ranges_button = QPushButton(text_for("gui.ranges.button"))
+        self.ranges_button.setAccessibleName(self.ranges_button.text())
+        self.ranges_button.setEnabled(False)
         self.save_button = button("save")
 
         actions = QHBoxLayout()
-        for action in (self.add_button, self.copy_button, self.remove_button):
+        for action in (self.add_button, self.copy_button, self.ranges_button, self.remove_button):
             actions.addWidget(action)
         actions.addStretch(1)
         actions.addWidget(self.reload_button)
@@ -109,6 +114,7 @@ class CaseEditorPanel(QWidget):
         self.add_button.clicked.connect(self.add)
         self.copy_button.clicked.connect(self.copy)
         self.remove_button.clicked.connect(self.remove)
+        self.ranges_button.clicked.connect(self.add_ranges)
         self.save_button.clicked.connect(self.save)
         self.reload_button.clicked.connect(self.reload)
 
@@ -244,6 +250,7 @@ class CaseEditorPanel(QWidget):
         adding = session is not None and session.can_add
         self.add_button.setEnabled(adding)
         self.copy_button.setEnabled(adding and row)
+        self.ranges_button.setEnabled(adding and row and session is not None and bool(ranged_columns(session)))
         self.remove_button.setEnabled(session is not None and row)
         self.save_button.setEnabled(session is not None and session.dirty)
         self.reload_button.setEnabled(session is not None)
@@ -288,6 +295,30 @@ class CaseEditorPanel(QWidget):
             new = self.session.copy(self._current_id())
             self._fill()
             self._select(new)
+
+    def add_ranges(self) -> None:
+        """Copies of the current case, one per value the ranges stand for."""
+        self._commit()
+        session, base = self.session, self._current_id()
+        if session is None or not base:
+            return
+        dialog = RangeDialog(self, session, base)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.made.rows:
+            return
+        first = ""
+        for values, invalid in zip(dialog.made.rows, dialog.made.invalid, strict=True):
+            new = session.copy(base)
+            first = first or new
+            # A derived input has no known result; a ranged one keeps the base case's.
+            if dialog.boundary.isChecked():
+                session.clear_expected(new)
+            for column in dialog.columns:
+                if column.name in values:
+                    session.set_value(new, column, values[column.name])
+            if invalid:
+                session.mark_robust(new)
+        self._fill()
+        self._select(first)
 
     def remove(self) -> None:
         if self.session is not None and self._current_id():

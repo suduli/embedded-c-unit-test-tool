@@ -43,7 +43,7 @@ __all__ = ["HANDLERS"]
 
 _REQUIRED = ("id", "unit", "function")
 _MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
-_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of"})
+_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness"})
 
 
 def _posix(path: str) -> str:
@@ -249,8 +249,11 @@ def _edit(entry: Any) -> CaseEdit:
     returns, copy_of = entry.get("return"), entry.get("copy_of", "")
     if not (returns is None or isinstance(returns, str)) or not isinstance(copy_of, str):
         raise refuse(f"'return' and 'copy_of' of '{entry['id']}' must be text")
+    robustness = entry.get("robustness", False)
+    if not isinstance(robustness, bool):
+        raise refuse(f"'robustness' of '{entry['id']}' must be true or false")
     return CaseEdit(
-        entry["id"], entry["unit"], entry["function"],
+        entry["id"], entry["unit"], entry["function"], robustness=robustness,
         return_value=returns, set_return="return" in entry, copy_of=copy_of, **maps,
     )
 

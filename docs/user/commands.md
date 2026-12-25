@@ -482,7 +482,7 @@ unit's first file (or `tests/<unit key>.tests`) is used.
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
 `unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
-`null` removes it, a name left out stays) and, for a new case, `copy_of`. Only edited cases change. The save is refused
+`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
 stays stale. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
