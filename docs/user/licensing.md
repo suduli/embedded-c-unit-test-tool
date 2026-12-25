@@ -18,7 +18,8 @@ machine as its own process and exchanges files and text with it, so the licence 
 | CBMC | BSD-4-Clause | run to generate test inputs |
 
 `libclang` (Apache-2.0 with the LLVM exception) and PySide6 (LGPL-3.0, used through dynamic loading only) are Python
-dependencies, not separate processes. Qt modules that are GPL-only must not be imported
+dependencies, not separate processes. The window shows PDF reports with PySide6's QtPdf module, which Qt offers
+under LGPL-3.0 as well. Qt modules that are GPL-only must not be imported
 (`tests/core/test_gui_banned_imports.py`).
 
 A GCC plugin or a binding to GDB's library would break this boundary and is not acceptable.

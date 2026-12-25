@@ -245,6 +245,42 @@ ones and `stale` is `true`. Measure again after a checkout.
 | `--environment` | yes | the environment whose coverage is read |
 | `--unit` | yes | the unit, as the tree names it (a source path) |
 
+## `report-generate`
+
+Write one report of the latest results of an environment, or of one of its units, and print where it is, as JSON.
+It builds and runs nothing.
+
+```
+ectt report-generate --root . --environment host --kind html
+ectt report-generate --root . --environment host --unit src/a.c --kind junit
+```
+
+| kind | file name ends | content |
+|---|---|---|
+| `html` | `.html` | tests, coverage and annotated source |
+| `pdf` | `.pdf` | tests and coverage, paginated |
+| `text` | `.txt` | tests and coverage |
+| `junit` | `.junit.xml` | test results |
+| `lcov` | `.info` | line and function coverage |
+| `cobertura` | `.cobertura.xml` | line coverage |
+
+The file is `<output folder>/<environment>/reports/environment<ending>`, or `<unit>-latest<ending>` for one unit, and
+replaces the one made before. Results and coverage are read as `project-tree` reads them, so the two agree: a result
+older than its case or its sources is `not_run`. The report says `partial: yes` when a test has no current result or
+a unit has a note, such as a failed build; `notes` in the output says why. The report file itself does not carry the
+notes. When the scope covers several units, a test is named `<unit>:<test>`. White space in a name is written `%20`.
+
+`tests` in the output counts the outcomes. `executed_at` in a report is when the newest run behind it ended, and is
+`unknown` when no current result exists. The compiler is recorded as the run recorded it. With no test and no
+coverage in the scope, nothing is written and the command is refused.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project directory |
+| `--environment` | yes | the environment whose results are reported |
+| `--kind` | yes | `html`, `pdf`, `text`, `junit`, `lcov` or `cobertura` |
+| `--unit` | no | report only this unit, as the tree names it; without it, every unit |
+
 ## `host-run`
 
 Run a recorded suite on the host, only if host and target plans match.

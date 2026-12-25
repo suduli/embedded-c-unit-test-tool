@@ -240,6 +240,13 @@ _COVERAGE_ANNOTATE_ARGUMENTS = (
     Argument("--unit", required=True, help=text_for("cli.arg.coverage_annotate.unit")),
 )
 
+_REPORT_GENERATE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--environment", required=True, help=text_for("cli.arg.report_generate.environment")),
+    Argument("--kind", required=True, help=text_for("cli.arg.report_generate.kind")),
+    Argument("--unit", help=text_for("cli.arg.report_generate.unit")),
+)
+
 _ANALYZE_ARGUMENTS = (
     Argument("--compdb", required=True, help=text_for("cli.arg.analyze.compdb")),
     Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
@@ -429,6 +436,7 @@ def default_catalogue() -> Catalogue:
         ("test-case-show", text_for("cli.op.test-case-show.summary"), _TEST_CASE_SHOW_ARGUMENTS),
         ("test-case-save", text_for("cli.op.test-case-save.summary"), _TEST_CASE_SAVE_ARGUMENTS),
         ("coverage-annotate", text_for("cli.op.coverage-annotate.summary"), _COVERAGE_ANNOTATE_ARGUMENTS),
+        ("report-generate", text_for("cli.op.report-generate.summary"), _REPORT_GENERATE_ARGUMENTS),
     ):
         catalogue.register(
             Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)
