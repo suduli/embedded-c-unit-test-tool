@@ -44,14 +44,13 @@
 | 2.4 | #141 | feature/141-non-blocking | 553 | draft; scope preview and reports still run in the window process | merge after 551 |
 | 2.5 | #145 | feature/145-keyboard | 550 | draft, stacked on 548 | merge after 548 |
 | 7.1 | #175 | feature/175-licence-policy | 552 | draft; replaces the blocked row above | merge |
-| 3.1 | #134 | feature/134-nested-editor | 555 | draft; also changes the engine for member and element paths | merge first |
-| 3.2 | #136 | feature/136-ranged-inputs | 557 | draft, stacked on 555; TOOL-UIX-010 not met (no CLI for ranges); a float global saved blank loses its tolerance | merge after 555 |
-| 3.4 | #137 | feature/137-c-test-editor | 554 | draft; a separate .c test file can be edited but not built | merge |
-| 3.5 | #139 | feature/139-mcdc-detail | 556 | draft; no independence pairs (GCC records none) | merge |
+| 3.1 | #134 | feature/134-nested-editor | 555 | merged; also changes the engine for member and element paths | |
+| 3.2 | #136 | feature/136-ranged-inputs | 557 | merged; TOOL-UIX-010 not met (no CLI for ranges); a float global saved blank loses its tolerance | |
+| 3.4 | #137 | feature/137-c-test-editor | 554 | merged; a separate .c test file can be edited but not built | |
+| 3.5 | #139 | feature/139-mcdc-detail | 556 | merged; no independence pairs (GCC records none) | |
 
 ## Waiting on the owner
 
-- Merge the Phase 3 batch 1 PRs (555, 557, 554, 556): batch 2 (3.3, 3.6 to 3.10) waits for them.
 - #469 rotate API keys.
 - D10 (PR 519) replaces the recorded decision of 2026-12-11; confirm.
 - D11: approve the D-1 plan (PR 517) before any code.
@@ -109,6 +108,8 @@ Resolutions needed:
 **Suggested merge order:** #549, #551, #553, #548, #550, #552, #513, #514, #520, #523. This is the order the resolutions above were tested in. #548 must precede #550, and #513 must precede #514. If you squash-merge, merge main into each stacked branch after its base lands. Whoever merges #553 and later has to apply the edits above on those branches.
 
 ## Merging Phase 3 batch 1
+
+Done on 2026-12-25 at e5faea6; its tree is the one checked below. Batch 2 (3.3, 3.6 to 3.10) is in progress.
 
 A local `--no-ff` merge of 555, 557, 554 and 556 into main at df18251 had no conflicts and passed: 6045
 passed, 13 skipped, coverage 96 % (tree 2e4f1e1), ruff, mypy, plan_check, trace_check and licence_check clean.
