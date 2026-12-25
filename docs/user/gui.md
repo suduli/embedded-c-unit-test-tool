@@ -96,8 +96,11 @@ number of tests passed out of all; make the panel wider to see every column. [`p
 - **Run tests** runs the selected nodes (Ctrl+click or Shift+click for several): every test of the units under a
   project, environment or unit, and only its own tests for a function or a case, each once. Only highlighted rows run: a row that a search or filter hides is no longer selected. A bar shows the tests done
   out of the total, and the line under it the test now running or that a build is in progress. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
-  tree. Only environments with a host target and the `gcc` toolchain can be run. A unit that needs stubs must have its
-  harness generated once on the command line with `--stubs`; the window reuses them afterwards. When generating
+  tree. Only environments with a host target and the `gcc` toolchain can be run. When a unit calls functions that
+  are not in it and its stubs were never made, the window lists them and asks whether to generate them
+  (`generate-harness --stubs auto`, which needs the analysis file); later runs reuse them. A `stubs.c` you wrote
+  yourself is never replaced. A unit with no header of its own whose own functions and stubs share a struct by value
+  does not build, and the window says so: add the header, or write `stubs.c` by hand. When generating
   again is refused, the harness that is there is built, and the console says so. A unit whose cases are
   spread over several `.tests` files, or share a file with another unit, is not run. A unit with no tests that cannot be
   built does not count against a run; the run output names it. A run of whole units is not called a success while a `.tests` file
@@ -107,6 +110,12 @@ number of tests passed out of all; make the panel wider to see every column. [`p
   output** beside it holds what the commands printed.
 - **Edit tests** opens the cases of a function, or of a generated case, on the Test cases tab.
 - **Save report** writes the node, with everything under it, as JSON.
+
+## Errors and console lines
+
+An error from the engine is shown as three lines: what happened, why (the engine's message and reason code), and one
+next step. A console or output line that names a file and a line (`file:line:col`) is underlined: double-click it, or
+put the cursor on it and press Enter, to open the source there.
 
 ## Test cases tab
 

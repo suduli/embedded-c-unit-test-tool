@@ -42,6 +42,7 @@ from ectt.api.catalogue import default_catalogue
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.bld.crossbuild import plan_cross_build
 from ectt.bld.plan import ArtifactSpec
+from ectt.cli.errors import print_error
 from ectt.cli.exit_codes import exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.core.errors import EcttError
@@ -300,8 +301,8 @@ def run_coverage_commands(
     try:
         return run_coverage_run_command(namespace, out)
     except EcttError as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category("api")

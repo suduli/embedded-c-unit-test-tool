@@ -124,7 +124,7 @@ def test_scope_run_and_report_with_the_keyboard_alone(tmp_path: Path, monkeypatc
     _press(Qt.Key.Key_V, CTRL)
     _press(Qt.Key.Key_F5)
     assert window.tree.running
-    _wait(lambda: not window.tree.running)
+    _wait(lambda: not window.tree.running and not window.tree.loading)
 
     # Report.
     _press(Qt.Key.Key_F9)

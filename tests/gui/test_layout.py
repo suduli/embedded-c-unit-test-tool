@@ -251,6 +251,7 @@ def test_a_refused_unit_keeps_a_run_from_being_a_success(
     assert any("no harness" in toast.text.text() for toast in window.toasts.toasts)  # not cleared by the start
     window.tree.progress.counts["pass"] = 2
     window.tree._finish_run()
+    window.tree.wait_loaded()
     assert ended[0].total == 5 and "b.c" in ended[0].unrun and not ended[0].clean
     assert window.chip.state == "failed"
 
@@ -288,7 +289,7 @@ def test_a_new_environment_is_in_the_tree_at_once_and_a_tick_loads_nothing(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     loads: list[int] = []
-    monkeypatch.setattr(window.tree, "load", lambda: loads.append(1))
+    monkeypatch.setattr(window.tree, "load_async", lambda *_: loads.append(1))
     window.project.changed.emit()
     assert not loads
     window.project.entries = [*window.project.entries, {"name": "new", "environment": {}, "problem": ""}]
@@ -472,6 +473,7 @@ def test_only_a_refused_unit_with_tests_counts_against_a_run(
     window.tree.progress._reported = [2]
     window.tree.progress.counts["pass"] = 2
     window.tree._finish_run()
+    window.tree.wait_loaded()
     assert ended[0].clean is (tests == 0) and window.chip.state == ("failed" if tests else "finished")
     # With nothing else to run, the reason is the answer.
     planned.remove(good)
@@ -511,6 +513,7 @@ def test_a_test_file_that_cannot_be_read_keeps_a_run_of_whole_units_from_being_a
     progress._reported = list(progress._totals)
     progress.counts["pass"] = progress.total
     window.tree._finish_run()
+    window.tree.wait_loaded()
     assert ended[0].unread == (("tests/broken.tests",) if whole else ()) and ended[0].clean is not whole
     assert ("YAML" in window.tree.console.toPlainText()) is whole
 

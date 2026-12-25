@@ -92,7 +92,7 @@ def _publish(window: MainWindow, root: Path, text: str = "{}") -> Path:
 @needs_gcc
 def test_a_pasted_analysis_path_is_run_and_its_coverage_becomes_a_report(made, opened) -> None:  # type: ignore[no-untyped-def]
     window, _root, analysis = made
-    assert window.tree.tree is not None and not _action(window).isEnabled()
+    assert window.tree.wait_loaded() and not _action(window).isEnabled()
 
     case = refresh_digest(DataDrivenTestCase(
         case_id="c.1", unit=UNIT, function="add", inputs=TestCaseInputs(parameters={"a": "1", "b": "2"}),
@@ -103,7 +103,7 @@ def test_a_pasted_analysis_path_is_run_and_its_coverage_becomes_a_report(made, o
     assert window.tree.load()
     window.tree.analysis.setText(analysis)  # pasted: Load tree is not pressed
     window.tree.run_all()
-    _wait(lambda: not window.tree.running)
+    _wait(lambda: not window.tree.running and not window.tree.loading)
 
     assert window.tree.tree.analysis == analysis
     assert _action(window).isEnabled(), window.coverage.why.text() + window.tree.console.toPlainText()
