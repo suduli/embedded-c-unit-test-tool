@@ -45,7 +45,7 @@
 | 2.5 | #145 | feature/145-keyboard | 550 | draft, stacked on 548 | merge after 548 |
 | 7.1 | #175 | feature/175-licence-policy | 552 | draft; replaces the blocked row above | merge |
 | 3.1 | #134 | feature/134-nested-editor | 555 | draft; also changes the engine for member and element paths | merge first |
-| 3.2 | #136 | feature/136-ranged-inputs | 557 | draft, stacked on 555; TOOL-UIX-010 not met (no CLI for ranges) | merge after 555 |
+| 3.2 | #136 | feature/136-ranged-inputs | 557 | draft, stacked on 555; TOOL-UIX-010 not met (no CLI for ranges); a float global saved blank loses its tolerance | merge after 555 |
 | 3.4 | #137 | feature/137-c-test-editor | 554 | draft; a separate .c test file can be edited but not built | merge |
 | 3.5 | #139 | feature/139-mcdc-detail | 556 | draft; no independence pairs (GCC records none) | merge |
 
@@ -110,8 +110,8 @@ Resolutions needed:
 
 ## Merging Phase 3 batch 1
 
-A local `--no-ff` merge of 555, 557, 554 and 556 into main at df18251 had no conflicts and passed: 6043
-passed, 13 skipped, coverage 95.98 %, ruff, mypy, plan_check, trace_check and licence_check clean.
+A local `--no-ff` merge of 555, 557, 554 and 556 into main at df18251 had no conflicts and passed: 6045
+passed, 13 skipped, coverage 96 % (tree 2e4f1e1), ruff, mypy, plan_check, trace_check and licence_check clean.
 Nothing was tried on a real desktop.
 
 Order: 555, 557, then 554 and 556. Squash-merging 555 makes 557 conflict in `docs/user/gui.md`,
