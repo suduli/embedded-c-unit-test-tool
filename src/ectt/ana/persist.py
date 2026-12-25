@@ -63,7 +63,7 @@ READER_MIN_MINOR: int = 0
 # and moves only this line; tests must assert this constant, never a literal,
 # so a bump cannot silently strand them (root cause of the 1.0 -> 1.1 -> 1.2
 # test drift fixed in TASK-001).
-SCHEMA_VERSION_CURRENT: str = "1.8"
+SCHEMA_VERSION_CURRENT: str = "1.9"
 DECISION_KINDS: tuple[str, ...] = ("if", "while", "do", "for", "ternary", "expression")
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)$")
 
@@ -214,6 +214,7 @@ def assemble_analysis_model(
                         global_variables=extracted.global_variables,
                         decisions=extracted.decisions,
                         decisions_complete=extracted.decisions_complete,
+                        external_prototypes=extracted.external_prototypes,
                     )
                 )
         elif isinstance(item, AnalysisUnit):
@@ -248,6 +249,7 @@ def assemble_analysis_model(
                         global_variables=item.global_variables,
                         decisions=item.decisions,
                         decisions_complete=item.decisions_complete,
+                        external_prototypes=item.external_prototypes,
                     )
                 )
         else:

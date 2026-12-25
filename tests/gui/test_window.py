@@ -77,7 +77,7 @@ def test_running_an_operation_shows_the_engine_output_and_exit_code(app: QApplic
         if window._process is None:
             break
     text = window.console.toPlainText()
-    assert "$ ectt environment-check" in text and "[exit code" in text
+    assert "$ ectt environment-check" in text and "[finished" in text
 
 
 def test_the_project_tab_creates_edits_ticks_and_deletes(app: QApplication, tmp_path: Path) -> None:
