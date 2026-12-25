@@ -314,14 +314,14 @@ def _match(
 
 
 def _skipped(
-    decisions: Sequence[_Decision], problems: dict[int, str], max_conditions: int | None
+    decisions: Sequence[_Decision], problems: dict[int, str], max_conditions: int | None, compiler: str = "GCC"
 ) -> tuple[UnmeasuredDecision, ...]:
     """The decisions without a usable record, in order, each with its reason."""
     found: list[UnmeasuredDecision] = []
     for i, decision in enumerate(decisions):
         width = _width(decision)
         if width == 0:
-            reason, detail = "constant_decision", "every condition is constant; GCC records nothing"
+            reason, detail = "constant_decision", f"every condition is constant; {compiler} records nothing"
         elif i not in problems:
             continue
         elif max_conditions is not None and width > max_conditions:
@@ -330,7 +330,7 @@ def _skipped(
         elif problems[i] == "ambiguous_record":
             reason, detail = "ambiguous_record", "records on this line cannot be told apart"
         else:
-            reason, detail = "no_condition_record", "GCC recorded nothing; the cause is not known"
+            reason, detail = "no_condition_record", f"{compiler} recorded nothing; the cause is not known"
         found.append(UnmeasuredDecision(decision.function, decision.line, decision.expression, width, reason, detail))
     return tuple(found)
 
