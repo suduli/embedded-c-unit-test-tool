@@ -50,6 +50,7 @@ __all__ = [
     "PER_UNIT_FAILURES",
     "assemble_analysis_model",
     "failed_unit_from_error",
+    "unit_from_parsed",
     "write_analysis_model",
     "read_analysis_model",
     "load_analysis_model",
@@ -135,6 +136,47 @@ def _normalize_unit_path(path_str: str) -> str:
     return "/".join(parts)
 
 
+def unit_from_parsed(item: ParsedTranslationUnit) -> AnalysisUnit:
+    """Extract everything the model keeps from a parsed unit, so its libclang handle can be dropped.
+
+    Implements: TOOL-PAR-130.
+    """
+    if item.status == "failed" or item.has_errors:
+        errors = item.errors
+        return AnalysisUnit(
+            path=_normalize_unit_path(item.source_path),
+            status="failed",
+            diagnostics=item.diagnostics,
+            functions=(),
+            types={},
+            failure=UnitFailureModel(
+                reason="frontend_parse_error",
+                code=FrontendParseError.__name__,
+                category=FrontendParseError.category,
+                message=errors[0].message if errors else "translation unit did not parse",
+            ),
+        )
+
+    from ectt.ana.interface import extract_interfaces
+
+    try:
+        extracted = extract_interfaces(item)
+    except ExtractionError as exc:
+        return failed_unit_from_error(item.source_path, exc, diagnostics=item.diagnostics)
+    return AnalysisUnit(
+        path=_normalize_unit_path(extracted.path),
+        status=extracted.status,
+        diagnostics=extracted.diagnostics,
+        functions=extracted.functions,
+        types=extracted.types,
+        unsupported_constructs=extracted.unsupported_constructs,
+        global_variables=extracted.global_variables,
+        decisions=extracted.decisions,
+        decisions_complete=extracted.decisions_complete,
+        external_prototypes=extracted.external_prototypes,
+    )
+
+
 def assemble_analysis_model(
     units: Sequence[AnalysisUnit | ParsedTranslationUnit],
     *,
@@ -178,45 +220,7 @@ def assemble_analysis_model(
     final_units: list[AnalysisUnit] = []
     for item in units:
         if isinstance(item, ParsedTranslationUnit):
-            if item.status == "failed" or item.has_errors:
-                errors = item.errors
-                final_units.append(
-                    AnalysisUnit(
-                        path=_normalize_unit_path(item.source_path),
-                        status="failed",
-                        diagnostics=item.diagnostics,
-                        functions=(),
-                        types={},
-                        failure=UnitFailureModel(
-                            reason="frontend_parse_error",
-                            code=FrontendParseError.__name__,
-                            category=FrontendParseError.category,
-                            message=errors[0].message if errors else "translation unit did not parse",
-                        ),
-                    )
-                )
-            else:
-                from ectt.ana.interface import extract_interfaces
-
-                try:
-                    extracted = extract_interfaces(item)
-                except ExtractionError as exc:
-                    final_units.append(failed_unit_from_error(item.source_path, exc, diagnostics=item.diagnostics))
-                    continue
-                final_units.append(
-                    AnalysisUnit(
-                        path=_normalize_unit_path(extracted.path),
-                        status=extracted.status,
-                        diagnostics=extracted.diagnostics,
-                        functions=extracted.functions,
-                        types=extracted.types,
-                        unsupported_constructs=extracted.unsupported_constructs,
-                        global_variables=extracted.global_variables,
-                        decisions=extracted.decisions,
-                        decisions_complete=extracted.decisions_complete,
-                        external_prototypes=extracted.external_prototypes,
-                    )
-                )
+            final_units.append(unit_from_parsed(item))
         elif isinstance(item, AnalysisUnit):
             norm_path = _normalize_unit_path(item.path)
             if item.status == "failed":

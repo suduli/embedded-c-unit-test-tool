@@ -12,13 +12,15 @@ Satisfies: TOOL-PAR-130.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from ectt.ana.frontend import ParsedTranslationUnit, parse
-from ectt.ana.model import AnalysisUnit
-from ectt.ana.persist import PER_UNIT_FAILURES, failed_unit_from_error
+from ectt.ana.cache import AnalysisCache
+from ectt.ana.frontend import parse
+from ectt.ana.model import AnalysisUnit, ParsedTranslationUnit
+from ectt.ana.persist import PER_UNIT_FAILURES, failed_unit_from_error, unit_from_parsed
 from ectt.ing.model import CompilationDatabase
 
 __all__ = [
@@ -34,7 +36,7 @@ _PATH_FLAGS = ("-idirafter", "-isysroot", "-isystem", "-imacros", "-include", "-
 class AnalysisRun:
     """The units to assemble, and the entries left out with the reason."""
 
-    units: tuple[AnalysisUnit | ParsedTranslationUnit, ...]
+    units: tuple[AnalysisUnit, ...]
     skipped: tuple[tuple[str, str], ...]
 
 
@@ -60,18 +62,58 @@ def _absolute_paths(arguments: Sequence[str], directory: Path) -> list[str]:
     return result
 
 
+def _dependencies(parsed: ParsedTranslationUnit, root: Path, args: Sequence[str]) -> tuple[list[str], list[str]]:
+    """The files the unit read, and the directories in which a new header could change that."""
+    files = [(root / item.include.name).as_posix() for item in parsed.translation_unit.get_includes()]
+    # -include/-imacros name a file directly; -imacros is not reported as an inclusion.
+    for index, token in enumerate(args):
+        if token in ("-include", "-imacros") and index + 1 < len(args):
+            files.append((root / args[index + 1]).as_posix())
+    directories = [*parsed.include_dirs, *(Path(name).parent.as_posix() for name in files)]
+    inside = [name for name in directories if Path(name).resolve().is_relative_to(root)]
+    inside.append((root / parsed.source_path).parent.as_posix())
+    return files, inside
+
+
+def _analyze_one(
+    source: str,
+    args: Sequence[str],
+    root: Path,
+    language_standard: str | None,
+    system_include_dirs: Sequence[str],
+) -> tuple[AnalysisUnit, list[str], list[str], int]:
+    """One unit, what it depends on and when its parse began; a per-unit failure is a failed unit."""
+    started = time.time_ns()
+    try:
+        parsed = parse(
+            source,
+            args=args,
+            working_directory=root,
+            language_standard=language_standard,
+            system_include_dirs=system_include_dirs,
+        )
+        unit = unit_from_parsed(parsed)
+        if unit.status != "parsed":
+            return unit, [], [], started
+        return (unit, *_dependencies(parsed, root, args), started)
+    except PER_UNIT_FAILURES as exc:
+        return failed_unit_from_error(source, exc), [], [], started
+
+
 def analyze_database(
     database: CompilationDatabase,
     root: Path,
     *,
     system_include_dirs: Sequence[str] = (),
+    cache: AnalysisCache | None = None,
 ) -> AnalysisRun:
     """Parse every C entry of a database ingested with ``project_root=root``.
 
-    A source listed more than once is analysed with its first entry only.
+    A source listed more than once is analysed with its first entry only. With a cache, a unit
+    whose inputs are unchanged is read from it instead of parsed.
     """
     root = root.resolve()
-    units: list[AnalysisUnit | ParsedTranslationUnit] = []
+    units: list[AnalysisUnit] = []
     skipped: list[tuple[str, str]] = []
     seen: set[str] = set()
     for entry in database:
@@ -83,16 +125,14 @@ def analyze_database(
             skipped.append((source, "duplicate_entry"))
             continue
         seen.add(source)
-        try:
-            units.append(
-                parse(
-                    source,
-                    args=_absolute_paths(entry.arguments, root / entry.working_directory),
-                    working_directory=root,
-                    language_standard=entry.language_standard,
-                    system_include_dirs=system_include_dirs,
-                )
+        args = _absolute_paths(entry.arguments, root / entry.working_directory)
+        key = (args, entry.language_standard, list(system_include_dirs))
+        unit = cache.load(source, key) if cache is not None else None
+        if unit is None:
+            unit, files, directories, started = _analyze_one(
+                source, args, root, entry.language_standard, system_include_dirs
             )
-        except PER_UNIT_FAILURES as exc:
-            units.append(failed_unit_from_error(source, exc))
+            if cache is not None:
+                cache.store(source, key, unit, files, directories, started)
+        units.append(unit)
     return AnalysisRun(units=tuple(units), skipped=tuple(skipped))

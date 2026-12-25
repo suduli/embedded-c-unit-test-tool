@@ -531,6 +531,10 @@ the database is never run. If your sources include headers such as `<stdint.h>`,
 add `--system-headers-from gcc` (or your cross compiler): that compiler is run to
 ask where its headers are.
 
+Results are cached per file in `cache/` under the output directory, so a second run parses only the
+files whose source, included headers or compiler flags changed, or all of them after an upgrade of the
+tool or libclang. Delete the folder to parse everything again.
+
 | option | required | value |
 |---|---|---|
 | `--compdb` | yes | `compile_commands.json` to read |
