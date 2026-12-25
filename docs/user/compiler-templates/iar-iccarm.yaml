@@ -1,0 +1,24 @@
+# UNTESTED: never run with the real compiler (issue #45).
+# From docs.iar.com (EWARM 9.7x), read 2026-12-24: -o, --debug, -On, -Ohz, -Ohs.
+# No iccarm page read lists a compile-only option, so none is passed.
+# NOT confirmed: the suffixes.
+schema_version: 1
+name: iar-iccarm
+family: iar
+invocation:
+  executable: iccarm
+  compile_only_flag: ""
+  output_flag: "-o"
+flags:
+  debug: ["--debug"]
+  optimization:
+    none: ["-On"]
+    size: ["-Ohz"]
+    speed: ["-Ohs"]
+output:
+  object_suffix: ".o"
+  executable_suffix: ".out"
+# No coverage options are confirmed for this compiler, so none is offered.
+coverage:
+  kinds: []
+  flags: {}

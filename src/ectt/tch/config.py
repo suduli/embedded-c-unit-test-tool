@@ -13,7 +13,7 @@ Schema version 1 document shape::
     family: gcc
     invocation:
       executable: gcc
-      compile_only_flag: "-c"     # optional
+      compile_only_flag: "-c"     # optional; "" passes no flag
       output_flag: "-o"           # optional
       default_output: a.out       # optional
     flags:
@@ -217,7 +217,10 @@ def validate_compiler_config_document(
     default_output = invocation_doc.get("default_output", "a.out")
     invocation = InvocationSpec(
         executable=executable,
-        compile_only_flag=_expect_string(compile_only, "invocation.compile_only_flag", path),
+        # An explicit "" is a compiler with no compile-only option.
+        compile_only_flag=""
+        if compile_only == ""
+        else _expect_string(compile_only, "invocation.compile_only_flag", path),
         output_flag=_expect_string(output_flag, "invocation.output_flag", path),
         default_output=_expect_string(default_output, "invocation.default_output", path),
     )
@@ -249,9 +252,10 @@ def validate_compiler_config_document(
 
     coverage_doc = _expect_mapping(doc.get("coverage"), "coverage", path)
     kinds_raw = coverage_doc.get("kinds")
-    if not isinstance(kinds_raw, list) or not kinds_raw:
+    # Empty is allowed: the compiler then offers no coverage, and a request for one is refused.
+    if not isinstance(kinds_raw, list):
         raise InvalidCompilerConfigError(
-            "compiler config field 'coverage.kinds' must be a non-empty list",
+            "compiler config field 'coverage.kinds' must be a list",
             path=path,
         )
     kinds: set[str] = set()

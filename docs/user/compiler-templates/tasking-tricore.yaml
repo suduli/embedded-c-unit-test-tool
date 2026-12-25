@@ -1,0 +1,26 @@
+# UNTESTED: never run with the real compiler (issue #45).
+# From the TASKING "TriCore v2.5 C Compiler, Assembler, Linker Reference Manual", doc. ver. 1.7
+# (2002-2006), sections 5.1 and 5.4, read 2026-12-24:
+# https://www.tasking.com/support/tricore/tc_reference_guide_v2.5.pdf
+# cctc --create=object, -g, -o (an example writes "-o test.pre"), -Wc<option> passes it to the
+# C compiler, whose -O0 is "no optimization". Add --cpu=<your part>.
+# NOT confirmed: that -o names the object file when stopping at objects, the suffixes (the manual
+# uses both .o and .obj), and anything about later toolset versions.
+schema_version: 1
+name: tasking-tricore
+family: tasking
+invocation:
+  executable: cctc
+  compile_only_flag: "--create=object"
+  output_flag: "-o"
+flags:
+  debug: ["-g"]
+  optimization:
+    none: ["-Wc-O0"]
+output:
+  object_suffix: ".o"
+  executable_suffix: ".elf"
+# No coverage options are confirmed for this compiler, so none is offered.
+coverage:
+  kinds: []
+  flags: {}
