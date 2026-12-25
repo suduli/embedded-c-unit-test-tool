@@ -46,6 +46,7 @@ class ScopePanel(QWidget):
         self.save_button = QPushButton(text_for("gui.scope.save"))
         self.save_button.clicked.connect(self.save)
         choose = QPushButton(text_for("gui.scope.choose"))
+        choose.setObjectName("scope-choose")
         choose.clicked.connect(self.choose_analysis)
         self.status = MessageLabel()
         top = QHBoxLayout()

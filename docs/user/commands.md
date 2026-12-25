@@ -58,7 +58,7 @@ Write a unit's harness and external stubs into an output root.
 | `--analysis` | yes | path to the analysis model JSON |
 | `--unit` | yes | the unit's path as the analysis model records it |
 | `--output` | yes | output root directory (confined, marked, regenerable) |
-| `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees |
+| `--stubs` | no | JSON list of `{"name", "return_type", "parameters": [[type, name], ...]}` for external direct callees, or `auto` to take them from the analysis file |
 | `--headers` | no | JSON list of user headers that declare the stubbed types |
 | `--test-cases` | no | a `.tests` file whose cases are written into the harness |
 | `--reuse-stubs` | no | without `--stubs`, use the stubs and headers this harness was last generated with (recorded in `generate.json` beside it) |
@@ -168,10 +168,11 @@ on the command line. Cross compilers are also **not yet available**.
 | `--sources` | no | JSON list of further C sources, relative to the root |
 | `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
 | `--cflags` | no | JSON list of extra compiler flags |
+| `--sanitize` | no | `address`, `undefined` or `address,undefined`: build and link with those GCC sanitizers. A report fails the test (`sanitizer:<name>`). The toolchain needs the sanitizer libraries: MinGW on Windows has none, so the run ends `build_failed` |
 | `--coverage` | no | collect host GCC/gcov line, branch and function coverage beside results; GCC 14+ also records MC/DC outcomes. Requires matching GCC/gcov versions on PATH. |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 | `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
-| `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build"}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome` |
+| `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build", "v": 1}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome`. `v` is the version of this line format; it changes when a field is renamed, removed or changes meaning, not when one is added |
 
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
@@ -264,6 +265,7 @@ anything; it reads a gcov document you captured.
 | `--source` | yes | the unit's path as the analysis model records it |
 | `--gcov` | no | path to a captured gcov JSON document |
 | `--analysis` | no | path to the analysis model JSON with the unit's decisions |
+| `--root` | no | project root that a relative `--source` is under (default: the working directory) |
 | `--version-text` | no | captured `<compiler> --version` output |
 | `--probe-evidence` | no | path to a recorded condition-limit probe JSON |
 | `--html` | no | write the HTML report with per-decision MC/DC detail here |
@@ -364,6 +366,7 @@ Create an environment; one that exists is refused.
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--sanitize` | no | build the run with the address and undefined sanitizers (host gcc only) |
 
 ## `environment-update`
 
@@ -380,6 +383,7 @@ definition leaves the file as it was.
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--sanitize` | no | build the run with the address and undefined sanitizers (host gcc only) |
 | `--discard-comments` | no | overwrite a file that has YAML comments (the comments are lost) |
 
 ## `environment-delete`
@@ -532,6 +536,11 @@ entry for a file already analysed, are listed as skipped. The compiler named in
 the database is never run. If your sources include headers such as `<stdint.h>`,
 add `--system-headers-from gcc` (or your cross compiler): that compiler is run to
 ask where its headers are.
+
+Results are cached per file in `cache/` under the output directory, so a second run parses only the
+files whose source, included headers or compiler flags changed, or all of them after an upgrade of the
+tool or libclang. Delete the folder to parse everything again. A database with 8 or
+more entries is parsed in several processes (at most 8); the result is the same.
 
 | option | required | value |
 |---|---|---|

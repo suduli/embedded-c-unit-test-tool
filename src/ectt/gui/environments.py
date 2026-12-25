@@ -40,6 +40,7 @@ class EnvironmentForm:
     framework: str = "unity"
     scope: str = ""
     sources_text: str = ""
+    sanitize: bool = False
 
     def sources(self) -> list[str]:
         return [line.strip() for line in self.sources_text.splitlines() if line.strip()]
@@ -51,6 +52,8 @@ class EnvironmentForm:
             argv += ["--scope", self.scope.strip()]
         if self.sources():
             argv += ["--sources", json.dumps(self.sources())]
+        if self.sanitize:
+            argv.append("--sanitize")
         return argv
 
     @classmethod
@@ -59,6 +62,7 @@ class EnvironmentForm:
         return cls(
             name=str(data["name"]), toolchain=str(data["toolchain"]), target=str(data["target"]),
             coverage=str(data["coverage"]), framework=str(data["framework"]), scope=str(data.get("scope") or ""),
+            sanitize=bool(data.get("sanitize")),
             sources_text="\n".join(str(s) for s in sources) if isinstance(sources, list) else "",
         )
 

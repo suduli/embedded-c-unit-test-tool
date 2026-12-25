@@ -24,6 +24,12 @@ The criteria are the plan's, by phase. Tests are in `tests/gui/` unless a path i
 | 8 | Every control has a name, the Tab key reaches the main ones, and nothing is cut off at 1024 x 640 (TOOL-UIX-030, TOOL-UIX-340) | `test_accessibility.py` |
 | 8 | The views were looked at in dark and light at 1024 x 640, 1280 x 800 and 1920 x 1080, with a real run and a real failed build | `python tools/gui_screens.py` writes them to `build/screens/` |
 
+## Keyboard-driven workflow (WP-GUI-22, TOOL-UIX-380, #145)
+
+`tests/gui/test_keyboard.py` drives scope, run and report with keys alone and pins the Tab order of each panel;
+`test_each_shortcut_triggers_its_action` covers every key. File dialogs are the system's own and are replaced in the test.
+Not checked with a physical keyboard on a real desktop.
+
 ## Review
 
 Three independent reviewers (window state, views, guards and tests) and one checker read the finished change. The
@@ -50,7 +56,8 @@ ellipsis where there is one line (`test_a_long_path_in_a_message_wraps_and_does_
 - `slide_splitter` and `flash` are not in `motion.py`. No panel slides open, and the feed's highlight is an ordinary
   animated property: a callback animation made PySide abort when its view was freed.
 - A message about a failure stays until it is dismissed (WCAG 2.1 SC 2.2.3). The plan let every message leave.
-- **Open report** is enabled and opens an existing HTML report. The window does not make one (WP-GUI-20).
+- **Open report** opens an existing HTML report. **Generate report** (#484) makes the coverage report of one unit from
+  its last run (`tests/gui/test_generate_report.py`). Choosing kind and scope remains WP-GUI-20.
 - Code is set in the "NL" cut of JetBrains Mono, which has no ligatures: `!=` must look like what is in the file.
 
 ## Limits

@@ -12,11 +12,17 @@ responsive and the console shows exactly what a terminal would (TOOL-UIX-010).
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
-from pathlib import PurePath
+from collections.abc import Callable, Sequence
+from pathlib import Path, PurePath
 
-from PySide6.QtCore import QEvent, QProcess, Qt
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
+from PySide6.QtCore import QEvent, QProcess, Qt, QUrl
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QCloseEvent,
+    QDesktopServices,
+    QKeySequence,
+)
 from PySide6.QtWidgets import (
     QAbstractScrollArea,
     QApplication,
@@ -40,13 +46,15 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTabWidget,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ectt.api.catalogue import Catalogue, Operation, default_catalogue
+from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
-from ectt.gui import icons, motion, settings, theme
+from ectt.gui import consolelinks, icons, motion, settings, theme
 from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.caseeditorpanel import CaseEditorPanel
 from ectt.gui.commandline import (
@@ -64,16 +72,18 @@ from ectt.gui.commandlog import (
     failed_outcome,
 )
 from ectt.gui.consolepane import ConsolePane
+from ectt.gui.coverage import last_document, report_argv
 from ectt.gui.coveragepanel import CoveragePanel
+from ectt.gui.errors import ErrorReader, ask_for_error_fields, ended, explain_fields
 from ectt.gui.feedback import RunChip, ToastHost
 from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.results import FinishedTest, RunOutcome
-from ectt.gui.resultspanel import FAILED, ResultsPanel
+from ectt.gui.resultspanel import FAILED, ResultsPanel, show_source
 from ectt.gui.runview import ElidedLabel, RunView
 from ectt.gui.scopepanel import ScopePanel
 from ectt.gui.startpage import Facts, StartPage
 from ectt.gui.treepanel import TreePanel
-from ectt.rep.tree import OUTCOMES, Node, find_node
+from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
 
 __all__ = ["MainWindow"]
 
@@ -87,6 +97,7 @@ _KEYS = {
     "run": "F5",
     "cancel": "Shift+F5",
     "build": "F7",
+    "generate_report": "F9",  # not Ctrl+R: a text field keeps that one for itself
     "next_problem": "F8",
     "previous_problem": "Shift+F8",
     "focus_tree": "Ctrl+1",
@@ -115,6 +126,8 @@ class MainWindow(QMainWindow):
         self._fields: dict[str, QLineEdit | QCheckBox] = {}
         self._process: QProcess | None = None
         self._entry: LogEntry | None = None
+        self._done: Callable[[bool], None] | None = None  # told how the command in _process ended
+        self._stopped = False
         self.setWindowTitle(text_for("gui.window.title"))
 
         self.operations = QListWidget()
@@ -132,6 +145,8 @@ class MainWindow(QMainWindow):
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
         self.console.setAccessibleName(text_for("gui.console.label"))
+        consolelinks.attach(self.console, self._open_location)
+        self._reader, self._partial = ErrorReader(), ""
 
         right = QWidget()
         layout = QVBoxLayout(right)
@@ -197,6 +212,7 @@ class MainWindow(QMainWindow):
         for name, handler in (
             ("run", self.run_tests), ("cancel", self.cancel), ("build", self.start_build),
             ("coverage", lambda: self._show(self.coverage)), ("report", self.coverage.open_report),
+            ("generate_report", self.generate_report),
             ("theme", self._toggle_theme), ("home", lambda: self._show(self.start_page)),
             ("open", self.project.choose_open), ("quit", self.close),
             ("next_problem", lambda: self.step_problem(1)), ("previous_problem", lambda: self.step_problem(-1)),
@@ -260,7 +276,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.context, 1)
         brand.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(brand)
-        for key in ("run", "cancel", "build", "coverage", "report", "theme", "motion"):
+        for key in ("run", "cancel", "build", "coverage", "generate_report", "theme", "motion"):
             action = self.actions_by_name[key]
             tip = text_for(f"gui.action.{key}_tip")
             action.setToolTip(text_for("gui.action.tip", tip=tip, keys=_KEYS[key]) if key in _KEYS else tip)
@@ -269,6 +285,10 @@ class MainWindow(QMainWindow):
             button.setMinimumHeight(theme.TARGET - theme.SPACE_2)
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         theme.mark(bar.widgetForAction(self.actions_by_name["run"]), primary=True)
+        # The least used one is its picture alone, so that every button is in sight at the smallest width.
+        quiet = bar.widgetForAction(self.actions_by_name["motion"])
+        assert isinstance(quiet, QToolButton)
+        quiet.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.toolbar = bar
         self.addToolBar(bar)
         # A toolbar button drawn over its own shortcut would hide the toolbar for good: it cannot be closed.
@@ -278,7 +298,7 @@ class MainWindow(QMainWindow):
     def _place_menus(self) -> None:
         named = self.actions_by_name
         for title, entries in (
-            ("file", ("open", "home", "", "report", "", "quit")),
+            ("file", ("open", "home", "", "generate_report", "report", "", "quit")),
             ("run", ("run", "cancel", "build", "", "next_problem", "previous_problem")),
             ("view", ()),
             ("help", ("shortcuts",)),
@@ -326,6 +346,9 @@ class MainWindow(QMainWindow):
         for show in (self.results.show_tree, self.coverage.show_tree, self.run_view.show_tree):
             self.tree.loaded.connect(show)
         self.tree.loaded.connect(lambda _tree: self._refresh())
+        self.tree.load_changed.connect(self._refresh_actions)
+        self.coverage.unit_changed.connect(self._refresh_actions)
+        self.coverage.generate.clicked.connect(lambda _checked: self.generate_report())
         self.tree.view.selectionModel().selectionChanged.connect(lambda *_: self._refresh_actions())
         self.tree.run_started.connect(self._run_started)
         self.tree.progressed.connect(self._run_progressed)
@@ -377,8 +400,9 @@ class MainWindow(QMainWindow):
 
     def _draw_icons(self) -> None:
         self.logo.setPixmap(icons.logo())
-        for key in ("run", "cancel", "build", "coverage", "report", "theme", "motion", "home"):
-            self.actions_by_name[key].setIcon(icons.icon(key, on_accent=key == "run"))
+        for key in ("run", "cancel", "build", "coverage", "report", "generate_report", "theme", "motion", "home"):
+            drawn = "report" if key == "generate_report" else key
+            self.actions_by_name[key].setIcon(icons.icon(drawn, on_accent=key == "run"))
 
     def _set_theme(self, choice: str) -> None:
         theme.set_preference(QApplication.instance(), choice)
@@ -429,6 +453,8 @@ class MainWindow(QMainWindow):
         if moved:
             self._finished_build = ""
             self.run_view.show_tree(None)
+            if not self.tree.running and self.tree.tree is not None:
+                self.tree.forget()  # running it now would run the project before
             self.toasts.clear()  # they, and the state, speak of the project before
             self.scope.show_navigation()  # its files are read from the open project
             if not self.tree.running and not self.build.running:
@@ -436,7 +462,7 @@ class MainWindow(QMainWindow):
         if moved or entries != self._shown_environments:
             self._shown_root, self._shown_environments = session.root, entries
             if not self.tree.running:  # the run loads the tree again when it ends
-                self.tree.load()
+                self.tree.load_async()
         self._refresh()
 
     def _describe_environment(self, names: list[str]) -> str:
@@ -469,12 +495,20 @@ class MainWindow(QMainWindow):
         self._refresh_actions()
 
     def _refresh_actions(self) -> None:
-        can_run = self.tree.tree is not None and not self.tree.running
+        can_run = self.tree.tree is not None and not self.tree.running and not self.tree.loading
         self.actions_by_name["run"].setEnabled(can_run)
         self.run_view.set_can_run(can_run)
         self.actions_by_name["cancel"].setEnabled(
             (self.tree.running and not self.tree.cancelling) or self.build.running
+            or self.tree.loading or self._process is not None
         )
+        why = self._report_source()[1]
+        said = text_for(f"gui.report.why.{why}") if why else ""
+        tip = text_for("gui.action.tip", tip=text_for("gui.action.generate_report_tip"), keys=_KEYS["generate_report"])
+        self.actions_by_name["generate_report"].setToolTip(f"{tip}\n{said}" if said else tip)
+        self.actions_by_name["generate_report"].setEnabled(not why)
+        self.coverage.generate.setEnabled(not why)
+        self.coverage.why.setText(said)
 
     def _remember(self, text: str) -> None:
         text = " ".join(text.splitlines())
@@ -498,6 +532,60 @@ class MainWindow(QMainWindow):
         elif self.build.running:
             self.build.cancel()
             self.chip.set_state("cancelling")
+        elif self.tree.loading:
+            self.tree.cancel_load()
+        else:
+            self._stop_operation()
+
+    # -- reports --------------------------------------------------------------
+
+    def _report_source(self) -> tuple[Path | None, str]:
+        """``(document to report, "")``, or ``(None, why a report cannot be generated now)``."""
+        tree = self.tree.tree
+        environment, unit = self.coverage.environment.currentText(), self.coverage.unit.currentText()
+        if tree is None or not environment or not unit:
+            return None, "no_unit"
+        if self.tree.running:
+            return None, "running"
+        if self._process is not None or self.tree.loading:
+            return None, "busy"
+        return last_document(tree.root, tree.output, environment, unit)
+
+    def generate_report(self) -> None:
+        """Write the HTML report of the Coverage tab's unit from its last run, then open it."""
+        document = self._report_source()[0] if self.tree.take_analysis() else None
+        tree = self.tree.tree
+        if document is None or tree is None:
+            self._refresh_actions()
+            return
+        unit = self.coverage.unit.currentText()
+        html = tree.output / self.coverage.environment.currentText() / "reports" / f"{unit_key(unit)}.html"
+        html.unlink(missing_ok=True)  # an earlier report must never stand for this one
+        root = self.project.session.root
+        analysis = os.path.abspath(tree.analysis) if tree.analysis else ""
+        self._start(
+            report_argv(tree.root, analysis, unit, document, html),
+            lambda ok: self._report_ended(ok, html, root),
+        )
+
+    def _report_ended(self, ok: bool, html: Path, root: str) -> None:
+        output = [(text_for("gui.toast.report.show_output"), self.show_operations)]
+        if not ok:
+            html.unlink(missing_ok=True)  # a cancelled command can leave half a file
+            if self._stopped:
+                self.toasts.show(text_for("gui.toast.report.cancelled"), str(html), "timeout")
+            else:
+                self.toasts.show(text_for("gui.toast.report.failed"), str(html), "fail", output, lasting=True)
+        elif root != self.project.session.root:  # the person has moved on; do not put another project in front
+            self._remember(text_for("gui.toast.report.done") + f": {html}")
+        elif QDesktopServices.openUrl(QUrl.fromLocalFile(str(html))):
+            self.toasts.show(text_for("gui.toast.report.done"), str(html), "pass")
+        else:
+            self.toasts.show(text_for("gui.toast.report.done"),
+                             text_for("gui.coverage.report_failed", path=str(html)), "fail", lasting=True)
+
+    def show_operations(self) -> None:
+        self.tabs.setCurrentIndex(self.tabs.count() - 1)  # Operations is the last tab
 
     def _cancelling(self) -> None:
         if self.tree.running:
@@ -719,7 +807,8 @@ class MainWindow(QMainWindow):
 
     def _cases_saved(self) -> None:
         self.toasts.show(text_for("gui.toast.saved"), self.editor.heading.text(), "pass")
-        self.tree.load()
+        if not self.tree.running:  # the run loads the tree again when it ends
+            self.tree.load_async()
 
     def _show_editor(self) -> None:
         self._show(self.editor)
@@ -790,7 +879,10 @@ class MainWindow(QMainWindow):
         operation = self.current_operation()
         if operation is None or self._process is not None:
             return
-        argv = build_argv(operation, self.values())
+        self._start(build_argv(operation, self.values()))
+
+    def _start(self, argv: list[str], done: Callable[[bool], None] | None = None) -> None:
+        """Run one command in the Operations console; ``done`` hears whether it succeeded."""
         program, arguments = process_command(argv)
         self.console.appendPlainText("$ " + show_command(argv))
         self._entry = LOG.begin(argv, os.getcwd())
@@ -799,19 +891,41 @@ class MainWindow(QMainWindow):
         process.readyReadStandardOutput.connect(self._read_output)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._failed)
-        self._process = process
+        ask_for_error_fields(process)
+        self._reader, self._partial = ErrorReader(), ""
+        self._process, self._done, self._stopped = process, done, False
         self.run_button.setEnabled(False)
+        self._busy(True)  # before start: a failure to start is reported from inside it
+        self._refresh_actions()
         process.start(program, arguments)
 
-    def _read_output(self) -> None:
+    def _busy(self, on: bool) -> None:
+        """The status bar while an Operations command runs; it does not move when less motion is asked for."""
+        if self.tree.running or self.build.running:
+            return  # they own the bar
+        self.run_bar.setRange(0, 1 if motion.reduced() else 0)
+        self.run_bar.setValue(0)
+        self.run_bar.setVisible(on)
+
+    def _read_output(self, last: bool = False) -> None:
         if self._process is not None:
             data = bytes(self._process.readAllStandardOutput().data())
-            self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
+            lines = (self._partial + data.decode("utf-8", errors="replace")).split("\n")
+            self._partial = "" if last else lines.pop()
+            shown = [kept for line in lines if (kept := self._reader.feed(line.rstrip("\r"))) is not None]
+            if text := "\n".join(shown).rstrip("\n"):
+                self.console.appendPlainText(text)
+
+    def _open_location(self, found: BuildDiagnostic) -> None:
+        self._show(self.results)
+        root = str(self.values().get("--root") or self.project.session.root)
+        show_source(self.results.source, root, found.file, found.line)
 
     def _stop_operation(self) -> None:
         """Stop the Operations tab's command, and what it started, and wait."""
         if self._process is not None:
             process = self._process
+            self._stopped = True
             self._record(cancelled_outcome())
             kill_process_tree(process.processId())
             process.kill()
@@ -837,16 +951,26 @@ class MainWindow(QMainWindow):
         if error != QProcess.ProcessError.FailedToStart or self._process is None:
             return
         self._record(failed_outcome())
-        self.console.appendPlainText(self._process.errorString())
+        self.console.appendPlainText(explain_fields({"category": "internal", "message": self._process.errorString()}))
         self._process.deleteLater()
         self._process = None
-        self.refresh_command()
+        self._ended(False)
 
     def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
-        self._read_output()
+        self._read_output(last=True)
         self._record(exit_outcome(code, crashed=status == QProcess.ExitStatus.CrashExit))
-        self.console.appendPlainText(text_for("gui.exit", code=code))
+        if explanation := self._reader.finish():
+            self.console.appendPlainText(explanation)
+        self.console.appendPlainText(ended(code))
         if self._process is not None:
             self._process.deleteLater()
         self._process = None
+        self._ended(code == 0 and status == QProcess.ExitStatus.NormalExit and not self._stopped)
+
+    def _ended(self, ok: bool) -> None:
+        done, self._done = self._done, None
         self.refresh_command()
+        self._busy(False)
+        self._refresh_actions()
+        if done is not None:
+            done(ok)

@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -26,6 +28,7 @@ from typing import TextIO
 
 from ectt.bld import hostcoverage
 from ectt.bld.diagnostics import parse_build_diagnostics, with_failure_diagnostic
+from ectt.bld.errors import InvalidSanitizerModeError
 from ectt.bld.hostbuild import (
     GeneratedCase,
     HostBuildError,
@@ -33,6 +36,13 @@ from ectt.bld.hostbuild import (
     find_cases,
     find_tests,
     included_files,
+)
+from ectt.bld.sanitize import (
+    SANITIZER_UNDEFINED,
+    SanitizerSettings,
+    classify_run_output,
+    sanitizer_compile_flags,
+    sanitizer_runtime_env,
 )
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_TEST_FAILURE, EXIT_TOOL_ERROR
@@ -42,9 +52,11 @@ from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
 from ectt.exh.results import (
+    AssertionFailure,
     ExecutionMetadata,
     ResultRecord,
     ResultSet,
+    SourceLocation,
     dump_result_set,
     result_set_to_dict,
 )
@@ -59,7 +71,7 @@ from ectt.exh.runner import (
 )
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
-from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME
+from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME, PROGRESS_VERSION
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -84,6 +96,40 @@ def _string_list(text: str | None, option: str) -> tuple[str, ...]:
     if not isinstance(data, list) or not all(isinstance(item, str) and item for item in data):
         raise CliError(text_for("cli.build_run.must_be_a_json_list", option=option), reason="invalid_json_list")
     return tuple(data)
+
+
+# Where a report line names its source. The path may hold spaces, so each form is anchored.
+_SANITIZER_LOCATIONS = (
+    re.compile(r"^(.+?):(\d+):\d+: runtime error:"),
+    re.compile(r"^SUMMARY: \w+Sanitizer: \S+ (.+?\.[ch]):(\d+)"),
+)
+
+
+def _sanitizers(text: str | None) -> SanitizerSettings:
+    modes = frozenset(part.strip() for part in (text or "").split(",") if part.strip())
+    try:
+        return SanitizerSettings(modes=modes)
+    except InvalidSanitizerModeError as exc:
+        raise CliError(str(exc), reason="invalid_sanitizer") from exc
+
+
+def _sanitizer_failures(stderr: str, unit: str) -> list[AssertionFailure]:
+    """One failure per sanitizer that reported; the unit's line 1 when the report names no line."""
+    best: dict[str, tuple[str, SourceLocation | None]] = {}
+    for finding in classify_run_output(stderr):
+        at = next(filter(None, (form.search(finding.summary) for form in _SANITIZER_LOCATIONS)), None)
+        location = SourceLocation(file=at[1], line=int(at[2])) if at and int(at[2]) else None
+        if finding.sanitizer not in best or (location and best[finding.sanitizer][1] is None):
+            best[finding.sanitizer] = (finding.summary, location)
+    return [
+        AssertionFailure(
+            assertion=f"sanitizer:{name}",
+            expected="no sanitizer report",
+            actual=summary,
+            location=location or SourceLocation(file=unit, line=1),
+        )
+        for name, (summary, location) in best.items()
+    ]
 
 
 def _existing_file(path: Path) -> Path:
@@ -133,11 +179,21 @@ def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: Execu
 
 def _progress(event: str, **facts: object) -> None:
     """One JSON line on stderr for ``--progress``; stdout stays the single report."""
-    print(json.dumps({"ectt_progress": {"event": event, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
+    print(json.dumps({"ectt_progress": {"event": event, "v": PROGRESS_VERSION, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
 
 
 def _test_progress(event: str, index: int, total: int, test_id: str, outcome: str) -> None:
     _progress(event, index=index, total=total, test=test_id, **({"outcome": outcome} if outcome else {}))
+
+
+def _stub_types_clash(harness: Path, unit_header: Path, diagnostics: Sequence[str]) -> bool:
+    """The known build failure of a unit with no header whose stubs share a type with it (#543).
+
+    The harness then declares the type from the analysis, and ``ectt_stubs.h`` includes the file that defines it.
+    """
+    if unit_header.is_file() or not (harness / "ectt_stubs.h").is_file():
+        return False
+    return any("redefinition of" in line or "conflicting types for" in line for line in diagnostics)
 
 
 class _Unpublished(Exception):
@@ -160,6 +216,10 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     if stubs.is_file():
         sources.append(stubs)
     cflags = _string_list(args.cflags, "--cflags")
+    sanitize = _sanitizers(getattr(args, "sanitize", None))
+    cflags = (*cflags, *sanitizer_compile_flags(sanitize))
+    if SANITIZER_UNDEFINED in sanitize.modes:
+        cflags = (*cflags, "-fno-sanitize-recover=undefined")
 
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, [unit, *sources]))
     output.ensure_initialized()
@@ -279,6 +339,10 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             )
         except HostBuildError as exc:
             diagnostics = exc.diagnostics
+            header = unit.with_suffix(".h")
+            if _stub_types_clash(harness_dir, header, diagnostics):
+                hint = text_for("cli.build_run.stub_type_clash", unit=args.unit, header=relative(header))
+                print(hint, file=sys.stderr, flush=True)
             run = build_failed_run(record_build_failure(attempt, diagnostics))
         else:
             run = run_isolated(
@@ -289,6 +353,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 cwd=output.root,
                 on_progress=_test_progress if args.progress else None,
                 on_record=keep,
+                env={**os.environ, **sanitizer_runtime_env(sanitize)} if sanitize.modes else None,
+                check_stderr=(lambda text: _sanitizer_failures(text, relative(unit))) if sanitize.modes else None,
             )
         output.write_text(_RESULTS_NAME, dump_result_set(run.result_set))
         record(status="build_failed" if diagnostics else "done")

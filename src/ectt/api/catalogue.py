@@ -186,6 +186,7 @@ _COVERAGE_RUN_ARGUMENTS = (
     Argument("--source", required=True, help=text_for("cli.arg.coverage_run.source")),
     Argument("--gcov", help=text_for("cli.arg.coverage_run.gcov")),
     Argument("--analysis", help=text_for("cli.arg.coverage_run.analysis")),
+    Argument("--root", help=text_for("cli.arg.coverage_run.root")),
     Argument("--version-text", help=text_for("cli.arg.coverage_run.version_text")),
     Argument("--probe-evidence", help=text_for("cli.arg.coverage_run.probe_evidence")),
     Argument(
@@ -221,6 +222,7 @@ _BUILD_RUN_ARGUMENTS = (
     Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
     Argument("--select", help=text_for("cli.arg.build_run.select")),
     Argument("--progress", kind="flag", help=text_for("cli.arg.build_run.progress")),
+    Argument("--sanitize", help=text_for("cli.arg.build_run.sanitize")),
 )
 
 _PROJECT_TREE_ARGUMENTS = (
@@ -266,6 +268,7 @@ _ENVIRONMENT_DEFINITION = (
     Argument("--coverage", help=text_for("cli.arg.environment.coverage")),
     Argument("--scope", help=text_for("cli.arg.environment.scope")),
     Argument("--sources", help=text_for("cli.arg.environment.sources")),
+    Argument("--sanitize", kind="flag", help=text_for("cli.arg.environment.sanitize")),
 )
 _ENVIRONMENT_CREATE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME, *_ENVIRONMENT_DEFINITION)
 _ENVIRONMENT_UPDATE_ARGUMENTS = (
