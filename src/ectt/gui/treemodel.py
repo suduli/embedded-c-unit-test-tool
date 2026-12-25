@@ -113,6 +113,18 @@ class RunUnit:
     test_files: tuple[str, ...]
     select: tuple[str, ...]  # empty: every test of the unit
     expected: int = 0  # how many tests the tree knows this run has
+    make_stubs: bool = False  # the user asked for stubs to be generated for this unit
+
+    def _harness_dir(self, tree: Tree) -> Path:
+        return tree.output / self.environment / "generated" / unit_key(self.unit) / Path(self.unit).stem
+
+    def missing_stubs(self, tree: Tree) -> tuple[str, ...]:
+        """External callees of a unit whose stubs were neither generated nor written by hand (#497)."""
+        harness = self._harness_dir(tree)
+        if not tree.analysis or (harness / STUB_RECORD).is_file() or (harness / "stubs.c").is_file():
+            return ()
+        preview = call(["scope-preview", "--analysis", tree.analysis, "--members", json.dumps([self.unit])])
+        return tuple(c["symbol"] for c in preview.data["external"]) if preview.ok and preview.data else ()
 
     def commands(self, tree: Tree, cflags: str = "") -> tuple[list[list[str]], str]:
         """``(ectt argument lists, "")`` in order, or ``([], why)``.
@@ -137,17 +149,18 @@ class RunUnit:
             cases = ["--test-cases", str(path)]
         key = unit_key(self.unit)
         base = tree.output / self.environment
-        generated = base / "generated" / key
-        harness = generated / Path(self.unit).stem
+        harness = self._harness_dir(tree)
+        generated = harness.parent
         unrecorded = not (harness / STUB_RECORD).is_file()
         hand_made_stubs = unrecorded and (harness / "stubs.c").is_file()
-        if stubbed and unrecorded and not hand_made_stubs:
+        if stubbed and unrecorded and not hand_made_stubs and not self.make_stubs:
             return [], text_for("gui.tree.stubs_needed", unit=self.unit, path=str(generated))
         commands: list[list[str]] = []
         if tree.analysis and not hand_made_stubs:
             commands.append(
                 ["generate-harness", "--analysis", tree.analysis, "--unit", self.unit,
-                 "--output", str(generated), *cases, "--reuse-stubs", *_exposure(harness)]
+                 "--output", str(generated), *cases, *(["--stubs", "auto"] if self.make_stubs else ["--reuse-stubs"]),
+                 *_exposure(harness)]
             )
         elif not (harness / "harness.c").is_file():
             return [], text_for("gui.tree.no_harness", unit=self.unit)
