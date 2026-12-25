@@ -8,9 +8,11 @@ Tessy.
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-early%20implementation-orange)](#project-status)
 
-**Early implementation.** Much of the engine exists as a Python library, with a
-command-line front end for part of the workflow. It does not yet build and run
-tests end to end, and there is no graphical interface. See
+**Early implementation, not released.** From the command line the tool
+analyses a C project, generates a test harness and stubs, builds and runs the
+tests on the host with GCC, measures coverage and writes reports. A desktop
+window (PySide6) covers part of the same workflow. Target execution has not
+been run on a real simulator or debug probe. See
 [Project status](#project-status).
 
 ## Try it
@@ -125,40 +127,21 @@ full rationale.
 
 ## Project status
 
-**Early implementation, not released.** Work-package statuses on 2026-12-11:
+**Early implementation, not released.** What works today:
 
-| Component | Implemented and accepted | In work | Deferred |
-|---|---:|---:|---:|
-| CORE | 4 | 2 | 2 |
-| PRJ | 5 | 0 | 0 |
-| ING | 7 | 0 | 0 |
-| ANA | 8 | 0 | 1 |
-| TCH | 4 | 0 | 3 |
-| GEN | 11 | 0 | 0 |
-| TCM | 7 | 0 | 0 |
-| ATG | 2 | 1 | 2 |
-| BLD | 2 | 0 | 1 |
-| EXH | 4 | 0 | 0 |
-| EXT | 5 | 0 | 2 |
-| COV | 11 | 0 | 0 |
-| REP | 12 | 0 | 0 |
-| TRC | 4 | 0 | 1 |
-| CBT | 4 | 0 | 0 |
-| API | 2 | 0 | 1 |
-| CLI | 3 | 0 | 2 |
-| GUI | 0 | 0 | 22 |
-| AIF | 0 | 0 | 16 |
-| MIG | 6 | 0 | 1 |
-| PKG | 0 | 0 | 9 |
-| PLG | 4 | 0 | 0 |
-| QUA | 3 | 0 | 5 |
-| SEC | 7 | 1 | 1 |
+| Area | State | Details |
+|---|---|---|
+| Analysis, harness and stub generation | Command line | [commands](docs/user/commands.md), [generation](docs/user/generation.md) |
+| Build and run | Host, GCC | [`build-run`](docs/user/commands.md#build-run) |
+| Coverage, including MC/DC with GCC | Command line; the window shows line coverage only | [coverage](docs/user/coverage.md), [MC/DC](docs/user/mcdc.md) |
+| Reports | HTML coverage report from `coverage-run --html` | [`coverage-run`](docs/user/commands.md#coverage-run) |
+| Desktop window | Projects, scopes, test tree and runs, test case table, results, coverage, build, console | [GUI](docs/user/gui.md) |
+| Target execution (simulator, probe) | Plans composed and tested; not run on real hardware | [verification notes](docs/verification/) |
+| AI assistance, packaging and installer | Not started | |
 
-"Accepted" means the owner accepted the package, mostly on library-level
-evidence (tests of the module, not of an end-to-end workflow). It is not a claim
-that every exit criterion or requirement is met; the limits are recorded per
-package in [`docs/verification/`](docs/verification/). Live status is on
-[GitHub Project #5](https://github.com/users/suduli/projects/5).
+The window does not yet generate reports or stubs itself. Limits of each work
+package are recorded in [`docs/verification/`](docs/verification/). Live status
+is on [GitHub Project #5](https://github.com/users/suduli/projects/5).
 
 ## License
 
