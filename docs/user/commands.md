@@ -71,7 +71,9 @@ the option on an existing harness is refused as an edit outside the user regions
 With `--test-cases`, each case becomes generated C in `harness.c`. A case can
 set:
 
-- `inputs.parameters`: every parameter of the function, by name;
+- `inputs.parameters`: every parameter of the function, by name; a struct, union or array parameter may be given
+  member by member instead (`fr.mode`, `fr.samples[2]`, `buf[0]`). The object is built with a C initialiser, so what
+  is not given is zero;
 - `inputs.globals`: values given to globals before the call;
 - `expected.return`: the value the function must return;
 - `expected.globals`: values globals must have after the call;
@@ -97,6 +99,10 @@ match a `uint8_t` holding 0. An initial value that an integer global cannot hold
 (`300` for a `uint8_t`) fails the case instead of running it with another value.
 Failures are reported as `result`, `global.<name>` or `global_init.<name>`.
 
+Only the members and elements of a global that a case names are set or checked;
+the others keep their value. A `const` member of a global stops the build with
+the compiler's own message.
+
 A global must be defined or declared in the unit's source file and not be
 `static`; a `const` global can be expected but not set. Globals keep what a case
 leaves in them, so give every global the function reads an initial value if you
@@ -106,8 +112,9 @@ When any case sets `stubs`, `stubs.c` is the programmable form and
 `ectt_stubs.h` is written beside it.
 
 Anything else is refused by name and nothing is written: globals that are
-static, arrays, pointers, structs or unions, members or elements
-(`g_frame.len`, `g_buf[2]`), output parameters, a composite return, return types
+static, whole arrays, structs or unions, pointers (their members and elements
+are given by path, `g_frame.len`, `g_buf[2]`; two members of one union are
+refused), output parameters, a composite return, return types
 other than those above (`long double`, pointers, structs), a floating value
 expected of an integer, other comparisons, and a `unit` other than `--unit`.
 
@@ -444,7 +451,9 @@ List the scopes of a project, sorted by name; an unreadable file is listed with 
 ## `test-case-form`
 
 Print what a case of one function can hold: its parameters in declaration order, the globals it accesses sorted by
-name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). A parameter that is a struct or union is not `usable`;
+name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). Each parameter and global has a `shape`, the tree of its members and elements (`kind`, `type`, `members`,
+`length`, `element`, enumeration `names`, integer `min` and `max`); `return_shape` is the same for the return. A
+parameter whose shape cannot be given is not `usable`;
 `return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `input` and `expected` say whether the harness can set or check a global,
 with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
 or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
@@ -473,10 +482,10 @@ unit's first file (or `tests/<unit key>.tests`) is used.
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
 `unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
-`null` removes it, a name left out stays) and, for a new case, `copy_of`. Only edited cases change. The save is refused
+`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
-stays stale. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
+stays stale. Removing an expected global also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
 read.
 
 | option | required | value |

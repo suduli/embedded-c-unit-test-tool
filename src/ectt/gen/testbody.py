@@ -47,6 +47,7 @@ __all__ = [
     "STATE_RESET_REGISTRATION_NAME",
     "CaseSections",
     "GlobalValue",
+    "LocalArgument",
     "StubbedCase",
     "TestCaseRender",
     "UutCall",
@@ -57,6 +58,7 @@ __all__ = [
     "render_global_check_lines",
     "render_global_init_lines",
     "render_harness_interface_header",
+    "render_local_argument_lines",
     "render_selectable_cases",
     "render_state_reset_registration",
     "render_uut_call_lines",
@@ -109,6 +111,16 @@ class GlobalValue:
 
 
 @dataclass(frozen=True)
+class LocalArgument:
+    """A struct, union or array argument built member by member before the call."""
+
+    name: str  # the parameter's
+    declaration: str
+    #: ``name`` is the member or element of the local object, ``ectt_arg_<key>``.
+    values: tuple[GlobalValue, ...]
+
+
+@dataclass(frozen=True)
 class StubbedCase:
     """One test case, the stub behaviour attached to it and its UUT call."""
 
@@ -121,6 +133,7 @@ class StubbedCase:
     #: Set before the call, and compared after it.
     global_inits: tuple[GlobalValue, ...] = ()
     global_expectations: tuple[GlobalValue, ...] = ()
+    local_arguments: tuple[LocalArgument, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -353,6 +366,40 @@ def render_global_init_lines(
                     case_id=case_id,
                 )
             )
+    return tuple(lines)
+
+
+def render_local_argument_lines(
+    arguments: Sequence[LocalArgument],
+    types: Mapping[str, TypeModel] | None = None,
+    *,
+    case_id: str = "",
+) -> tuple[str, ...]:
+    """Initialise each object, then check that every integer member holds its value.
+
+    An initialiser, not assignments: what a case omits is zero, and a ``const``
+    member can be given.
+    """
+    lines: list[str] = []
+    for argument in arguments:
+        prefix = len(f"ectt_arg_{argument.name}")
+        given = ", ".join(f"{value.name[prefix:]} = ({value.value})" for value in argument.values)
+        lines.append(f"{argument.declaration} = {{{given}}};")
+        for value in argument.values:
+            kind = scalar_kind(value.c_type, types)
+            if kind in ("signed", "unsigned"):
+                what = f"{argument.name}{value.name[prefix:]}"
+                lines.extend(
+                    _comparison_lines(
+                        assertion=f"param_init.{what}",
+                        actual=value.name,
+                        expected=value.value,
+                        kind=kind,
+                        tolerance=None,
+                        what=f"parameter '{what}'",
+                        case_id=case_id,
+                    )
+                )
     return tuple(lines)
 
 

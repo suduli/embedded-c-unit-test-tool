@@ -37,12 +37,13 @@ from ectt.tcm.datacases import (
     save_test_cases_file,
 )
 from ectt.tcm.edit import CaseEdit, apply_edits
+from ectt.tcm.valueshape import shape_of
 
 __all__ = ["HANDLERS"]
 
 _REQUIRED = ("id", "unit", "function")
 _MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
-_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of"})
+_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness"})
 
 
 def _posix(path: str) -> str:
@@ -72,28 +73,17 @@ def _function(
     return unit, function, model.types
 
 
-def _structured(type_ref: str, types: Mapping[str, TypeModel]) -> bool:
-    """Whether the type is a struct or union, followed through typedefs."""
-    seen: set[str] = set()
-    model = types.get(type_ref.removeprefix("ref:"))
-    while model is not None and model.kind == "typedef" and model.underlying_type:
-        key = model.underlying_type.removeprefix("ref:")
-        if key in seen:
-            break
-        seen.add(key)
-        model = types.get(key)
-    return model is not None and model.kind in ("struct", "union")
-
-
 def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """What a case of the function can hold: the columns of a table of its cases."""
     unit, function, types = _function(args.analysis, args.unit, args.function)
     variables = variables_by_name(resolve_global_exposures(unit, types))
+    type_refs = {variable.name: variable.type for variable in unit.global_variables}
     accessed = []
     for name in sorted({access.name for access in function.globals}):
         variable = variables.get(name)
-        init = global_refusal(name, variable, types, is_input=True)
-        final = global_refusal(name, variable, types, is_input=False)
+        ref = type_refs.get(name, "")
+        init = global_refusal(name, variable, types, is_input=True, type_ref=ref, whole=True)
+        final = global_refusal(name, variable, types, is_input=False, type_ref=ref, whole=True)
         refusal = init or final
         accessed.append(
             {
@@ -103,21 +93,30 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 "expected": final is None,
                 "why_not": refusal[1] if refusal else "",
                 "needs_tolerance": variable is not None and scalar_kind(variable.c_type, types) == "float",
+                "shape": shape_of(ref, types),
             }
         )
     returns = spell_type(function.return_type, types) or "?"
+    parameters = []
+    for p in function.parameters:
+        shape = shape_of(p.type, types)
+        spelled = spell_type(p.type, types) or "?"
+        model = types.get(p.type.removeprefix("ref:"))
+        if model is not None and model.kind == "array" and not model.size:
+            shape = {"kind": "pointer", "type": spelled}  # ``a[]`` is a pointer to C: an expression
+        parameters.append(
+            {"name": p.name, "type": spelled, "usable": shape["kind"] != "unsupported", "shape": shape}
+        )
     stdout.write(
         canonical_json(
             {
                 "unit": unit.path,
                 "function": function.name,
-                "parameters": [
-                    {"name": p.name, "type": spell_type(p.type, types) or "?", "usable": not _structured(p.type, types)}
-                    for p in function.parameters
-                ],
+                "parameters": parameters,
                 "globals": accessed,
                 "return": "" if returns == "void" else returns,
                 "return_comparable": scalar_kind(returns, types) is not None,
+                "return_shape": shape_of(function.return_type, types),
                 "return_needs_tolerance": scalar_kind(returns, types) == "float",
             }
         )
@@ -253,8 +252,11 @@ def _edit(entry: Any) -> CaseEdit:
     returns, copy_of = entry.get("return"), entry.get("copy_of", "")
     if not (returns is None or isinstance(returns, str)) or not isinstance(copy_of, str):
         raise refuse(f"'return' and 'copy_of' of '{entry['id']}' must be text")
+    robustness = entry.get("robustness", False)
+    if not isinstance(robustness, bool):
+        raise refuse(f"'robustness' of '{entry['id']}' must be true or false")
     return CaseEdit(
-        entry["id"], entry["unit"], entry["function"],
+        entry["id"], entry["unit"], entry["function"], robustness=robustness,
         return_value=returns, set_return="return" in entry, copy_of=copy_of, **maps,
     )
 

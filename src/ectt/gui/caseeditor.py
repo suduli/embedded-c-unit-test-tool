@@ -1,4 +1,4 @@
-# implements: TOOL-UIX-150
+# implements: TOOL-UIX-150, TOOL-UIX-160, TOOL-UIX-170
 """The edits of one function's test cases, held until saved. No Qt here.
 
 The file is read and written only by ``test-case-show`` and ``test-case-save`` (TOOL-UIX-010).
@@ -15,6 +15,9 @@ from typing import Any
 from ectt.core.text import message as text_for
 from ectt.gui.engine import call
 from ectt.tcm.edit import next_case_id
+from ectt.tcm.errors import ValueParseError
+from ectt.tcm.nested import parse_expected_path
+from ectt.tcm.valueshape import COMPOSITE, leaf_shape, value_problem
 
 __all__ = ["CaseEditSession", "Column"]
 
@@ -34,13 +37,30 @@ class Column:
     title: str
     editable: bool = True
     why_not: str = ""
+    shape: dict[str, Any] | None = field(default=None, compare=False)  # from the analysis
+
+    @property
+    def composite(self) -> bool:
+        return self.shape is not None and self.shape["kind"] in COMPOSITE
 
 
-def _column(section: str, name: str, type_name: str = "", editable: bool = True, why: str = "") -> Column:
+def _column(
+    section: str, name: str, type_name: str = "", editable: bool = True, why: str = "",
+    shape: dict[str, Any] | None = None,
+) -> Column:
     title = text_for(f"gui.cases.column.{_TITLES[section]}", name=name)
     if type_name:
         title = text_for("gui.cases.typed", title=title, type=type_name)
-    return Column(section, name, title, editable, text_for(f"gui.cases.why.{why}") if why in _REASONS else why)
+    reason = text_for(f"gui.cases.why.{why}") if why in _REASONS else why
+    return Column(section, name, title, editable, reason, shape)
+
+
+def _split(key: str) -> tuple[str, tuple[str | int, ...]]:
+    try:
+        path = parse_expected_path(key)
+    except ValueParseError:
+        return key, ()
+    return path.root, path.steps
 
 
 _REASONS = ("nested", "composite", "return", "unknown", "structured")
@@ -62,18 +82,26 @@ def _columns(form: dict[str, Any] | None, cases: list[dict[str, Any]]) -> list[C
     columns: list[Column] = []
     if form is not None:
         columns += [
-            _column("parameters", p["name"], p["type"], p["usable"], "" if p["usable"] else "structured")
+            _column("parameters", p["name"], p["type"], p["usable"], "" if p["usable"] else "structured", p.get("shape"))
             for p in form["parameters"]
         ]
-        columns += [_column("globals", g["name"], g["type"], g["input"], "" if g["input"] else g["why_not"]) for g in form["globals"]]
+        columns += [
+            _column("globals", g["name"], g["type"], g["input"], "" if g["input"] else g["why_not"], g.get("shape"))
+            for g in form["globals"]
+        ]
         if form["return"]:
             comparable = form["return_comparable"]
-            columns.append(_column("return", "", form["return"], comparable, "" if comparable else "return"))
+            columns.append(
+                _column("return", "", form["return"], comparable, "" if comparable else "return", form.get("return_shape"))
+            )
         columns += [
-            _column("expected_globals", g["name"], g["type"], g["expected"], "" if g["expected"] else g["why_not"])
+            _column(
+                "expected_globals", g["name"], g["type"], g["expected"], "" if g["expected"] else g["why_not"], g.get("shape")
+            )
             for g in form["globals"]
         ]
     known = {(c.section, c.name) for c in columns}
+    trees = {(c.section, c.name) for c in columns if c.composite}
     composite = any(isinstance(case["return"], dict) for case in cases)
     for section in _TITLES:
         if section == "return":
@@ -81,7 +109,7 @@ def _columns(form: dict[str, Any] | None, cases: list[dict[str, Any]]) -> list[C
         else:
             names = sorted({name for case in cases for name in case[section]})
         for name in names:
-            if (section, name) in known:
+            if (section, name) in known or (section, _split(name)[0]) in trees:
                 continue
             why = "nested" if "." in name or "[" in name or section == "expected_out_parameters" else ""
             # Without the analysis the cases are all there is to go by; with it, only a
@@ -118,6 +146,7 @@ class CaseEditSession:
     _changes: dict[str, dict[tuple[str, str], str]] = field(default_factory=dict)
     _new: dict[str, str] = field(default_factory=dict)  # new id to the case it copies, or ""
     _removed: set[str] = field(default_factory=set)
+    _robust: set[str] = field(default_factory=set)  # new cases that supply invalid input
     _tolerance: set[tuple[str, str]] = field(default_factory=set)  # expectations that need one
 
     @classmethod
@@ -176,43 +205,93 @@ class CaseEditSession:
         ]
         return sorted(stored, key=_natural) + list(self._new)
 
-    def _stored(self, case_id: str, column: Column) -> str:
+    def _stored(self, case_id: str, column: Column, path: str = "") -> str:
         case = self._cases.get(self._new.get(case_id, case_id))
         if case is None:
             return ""
         if column.section == "return":
             value = case["return"]
         else:
-            value = case[column.section].get(column.name)
+            value = case[column.section].get(column.name + path)
         if isinstance(value, dict):
             return json.dumps(value, sort_keys=True)
         return value or ""
 
-    def value(self, case_id: str, column: Column) -> str:
-        key = (column.section, column.name)
+    def value(self, case_id: str, column: Column, path: str = "") -> str:
+        """The value of the column, or of the member or element ``path`` below it."""
+        key = (column.section, column.name + path)
         changes = self._changes.get(case_id, {})
-        return changes[key] if key in changes else self._stored(case_id, column)
+        return changes[key] if key in changes else self._stored(case_id, column, path)
 
-    def why_not(self, case_id: str, column: Column) -> str:
+    def leaves(self, case_id: str, column: Column) -> dict[str, str]:
+        """Every given member or element of a structured column, by its path below it."""
+        case = self._cases.get(self._new.get(case_id, case_id))
+        names = set(case[column.section]) if case and column.section != "return" else set()
+        names |= {name for section, name in self._changes.get(case_id, {}) if section == column.section}
+        found = {}
+        for name in sorted(names):
+            root, steps = _split(name)
+            if root == column.name and steps:
+                path = name[len(root):]
+                if value := self.value(case_id, column, path):
+                    found[path] = value
+        return found
+
+    def why_not(self, case_id: str, column: Column, path: str = "") -> str:
         """Why this cell cannot be changed, or ``""`` when it can."""
         if not column.editable:
             return column.why_not
-        if (column.section, column.name) in self._tolerance:
+        needs = (column.section, column.name) in self._tolerance
+        if path and column.shape is not None:
+            leaf = leaf_shape(column.shape, _split(column.name + path)[1])
+            if column.section != "parameters" and (leaf is None or leaf["kind"] in ("pointer", "other", "unsupported")):
+                return text_for("gui.cases.why.leaf")
+            needs = column.section == "expected_globals" and leaf is not None and leaf["kind"] == "float"
+        if needs:
             case = self._cases.get(self._new.get(case_id, case_id))
-            target = column.name or "return"
+            target = column.name + path or "return"
             if case is None or target not in case["tolerances"]:
                 return text_for("gui.cases.why.tolerance")
         return ""
 
-    def set_value(self, case_id: str, column: Column, text: str) -> None:
-        editable = column.editable and not self.why_not(case_id, column)
-        if not editable or case_id not in self.rows():
-            return
+    def set_value(self, case_id: str, column: Column, text: str, path: str = "") -> str:
+        """Hold the edit; ``""`` when held, else why the text cannot be a value of the type."""
+        refusal = self.why_not(case_id, column, path)
+        if refusal or case_id not in self.rows():
+            return refusal
         if not text.strip():
             text = ""
-        key = (column.section, column.name)
+        steps = _split(column.name + path)[1] if path else ()
+        leaf = None if column.shape is None else leaf_shape(column.shape, steps)
+        fresh = text != self.value(case_id, column, path)  # what is stored is not judged again
+        if fresh and leaf is not None and leaf["kind"] not in COMPOSITE and (problem := value_problem(leaf, text)):
+            return text_for("gui.values.refused", name=column.name + path, problem=problem)
+        if text and path and column.shape is not None:
+            self._leave_one_member(case_id, column, steps)
+        if text and column.composite and column.section == "parameters":
+            # A parameter is given whole or member by member, never both.
+            for other in ("",) if path else self.leaves(case_id, column):
+                self._change(case_id, column, other, "")
+        self._change(case_id, column, path, text)
+        return ""
+
+    def _leave_one_member(self, case_id: str, column: Column, steps: tuple[str | int, ...]) -> None:
+        """A union holds one member: giving one drops the others."""
+        assert column.shape is not None
+        prefix = ""
+        for depth, step in enumerate(steps):
+            shape = leaf_shape(column.shape, steps[:depth])
+            if shape is not None and shape["kind"] == "union":
+                for other in self.leaves(case_id, column):
+                    rest = other[len(prefix):]
+                    if other.startswith(prefix + ".") and _split("u" + rest)[1][0] != step:
+                        self._change(case_id, column, other, "")
+            prefix += f"[{step}]" if isinstance(step, int) else f".{step}"
+
+    def _change(self, case_id: str, column: Column, path: str, text: str) -> None:
+        key = (column.section, column.name + path)
         changes = self._changes.setdefault(case_id, {})
-        if text == self._stored(case_id, column):
+        if text == self._stored(case_id, column, path):
             changes.pop(key, None)
         else:
             changes[key] = text
@@ -230,14 +309,30 @@ class CaseEditSession:
 
     def copy(self, case_id: str) -> str:
         new = self._new_id()
+        if case_id in self._robust:
+            self._robust.add(new)
         # A copy of an unsaved case starts where that one started, with the same edits.
         self._new[new] = self._new.get(case_id, case_id)
         if case_id in self._changes:
             self._changes[new] = dict(self._changes[case_id])
         return new
 
+    def mark_robust(self, case_id: str) -> None:
+        if case_id in self._new:
+            self._robust.add(case_id)
+
+    def clear_expected(self, case_id: str) -> None:
+        """Blank every expected value, also one that no column lets a person edit."""
+        case = self._cases.get(self._new.get(case_id, case_id))
+        names = set(case["expected_globals"]) if case else set()
+        names |= {name for section, name in self._changes.get(case_id, {}) if section == "expected_globals"}
+        for name in sorted(names):
+            self._change(case_id, Column("expected_globals", "", ""), name, "")
+        self._change(case_id, Column("return", "", ""), "", "")
+
     def remove(self, case_id: str) -> None:
         self._changes.pop(case_id, None)
+        self._robust.discard(case_id)
         if self._new.pop(case_id, None) is None and case_id in self._cases:
             self._removed.add(case_id)
 
@@ -248,6 +343,7 @@ class CaseEditSession:
             if column.section == "parameters"
             and column.name in self._parameters
             and not self.value(case_id, column)
+            and not (column.composite and self.leaves(case_id, column))
         ]
 
     @property
@@ -264,6 +360,8 @@ class CaseEditSession:
         }
         if self._new.get(case_id):
             edit["copy_of"] = self._new[case_id]
+        if case_id in self._robust:
+            edit["robustness"] = True
         for (section, name), text in self._changes.get(case_id, {}).items():
             if section == "return":
                 edit["return"] = text or None
@@ -288,5 +386,5 @@ class CaseEditSession:
         if not result.ok or not result.data:
             return result.error
         self._take(result.data)
-        self._changes, self._new, self._removed = {}, {}, set()
+        self._changes, self._new, self._removed, self._robust = {}, {}, set(), set()
         return ""

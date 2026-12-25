@@ -176,7 +176,7 @@ def test_the_form_lists_what_a_case_of_the_function_can_hold(tmp_path: Path) -> 
     assert [(p["name"], p["type"], p["usable"]) for p in form["parameters"]] == [("a", "int", True), ("b", "unsigned char", True)]
     assert form["return"] == "int" and form["return_comparable"]
     usable = {g["name"]: (g["input"], g["expected"]) for g in form["globals"]}
-    assert usable == {"g_frame": (False, False), "g_limit": (False, True), "g_sum": (True, True), "s_count": (False, False)}
+    assert usable == {"g_frame": (True, True), "g_limit": (False, True), "g_sum": (True, True), "s_count": (False, False)}
     assert all(bool(g["why_not"]) == (not (g["input"] and g["expected"])) for g in form["globals"])
 
 
@@ -230,5 +230,5 @@ def test_the_form_marks_structs_and_floats(tmp_path: Path, monkeypatch: pytest.M
     code, out, err = _form(tmp_path, "half")
     assert code == EXIT_SUCCESS, err
     form = json.loads(out)
-    assert [p["usable"] for p in form["parameters"]] == [False, True]
+    assert [(p["usable"], p["shape"]["kind"]) for p in form["parameters"]] == [(True, "struct"), (True, "int")]
     assert form["return_needs_tolerance"] and form["globals"][0]["needs_tolerance"]
