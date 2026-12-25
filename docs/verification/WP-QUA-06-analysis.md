@@ -41,3 +41,8 @@ Derived from the SRS-001 text (TOOL-QUA-080, method *I*):
 ## Verification status
 
 Gates re-run after the increment: suite green, ruff/mypy/plan_check/trace_check exit 0.
+
+## Update 2026-12-24
+
+- No change to the mapping: it stays empty because its rows depend on the tool classification
+  (WP-QUA-01), which is `OPEN`.
