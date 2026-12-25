@@ -456,6 +456,7 @@ class MainWindow(QMainWindow):
             if not self.tree.running and self.tree.tree is not None:
                 self.tree.forget()  # running it now would run the project before
             self.toasts.clear()  # they, and the state, speak of the project before
+            self.scope.show_navigation()  # its files are read from the open project
             if not self.tree.running and not self.build.running:
                 self.chip.set_state("idle")
         if moved or entries != self._shown_environments:

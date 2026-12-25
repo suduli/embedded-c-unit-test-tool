@@ -528,7 +528,10 @@ Analyse every `.c` entry of a compilation database and write `analysis.json`
 into the output directory, which must be outside the project root.
 
 A file that cannot be analysed is recorded in the model as failed and the others
-continue; the exit code is then 1. Entries that are not `.c` files, and a second
+continue; the exit code is then 1. For each failed file the output also has
+`navigation_only`: function names and line numbers found by scanning the text.
+It helps you find your way; it is not parsed, not in the model and never used to
+generate tests. Entries that are not `.c` files, and a second
 entry for a file already analysed, are listed as skipped. The compiler named in
 the database is never run. If your sources include headers such as `<stdint.h>`,
 add `--system-headers-from gcc` (or your cross compiler): that compiler is run to

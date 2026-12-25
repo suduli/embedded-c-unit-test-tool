@@ -295,6 +295,7 @@ _DEFAULT_MESSAGES = {
     'gui.env.confirm_delete': 'Delete environment {name}? Its build outputs are left in place.',
     'gui.tab.scope': 'Scope',
     'gui.scope.units': 'Units in the analysis',
+    'gui.scope.navigation': 'Functions in files that did not parse (found by a text scan, only for finding your way)',
     'gui.scope.preview': 'Dependency preview',
     'gui.scope.name': 'Scope name',
     'gui.scope.save': 'Save scope',

@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -22,7 +23,9 @@ from PySide6.QtWidgets import (
 from ectt.core.text import message as text_for
 from ectt.gui.environments import ProjectSession
 from ectt.gui.feedback import MessageLabel
+from ectt.gui.resultspanel import show_source
 from ectt.gui.scopes import ScopeSession, render_preview
+from ectt.gui.sourceview import SourceView
 
 __all__ = ["ScopePanel"]
 
@@ -54,9 +57,27 @@ class ScopePanel(QWidget):
         split.addWidget(self.units)
         split.addWidget(self.preview)
         split.setStretchFactor(1, 1)
+        # Shown only when the analysis has files that did not parse (TOOL-PAR-130).
+        self.functions = QListWidget()
+        self.functions.setAccessibleName(text_for("gui.scope.navigation"))
+        self.functions.currentRowChanged.connect(self._open_function)
+        self.source = SourceView()
+        self.navigation = QWidget()
+        found = QSplitter(Qt.Orientation.Horizontal)
+        found.addWidget(self.functions)
+        found.addWidget(self.source)
+        found.setStretchFactor(1, 1)
+        below = QVBoxLayout(self.navigation)
+        below.setContentsMargins(0, 0, 0, 0)
+        heading = QLabel(text_for("gui.scope.navigation"))
+        heading.setWordWrap(True)
+        below.addWidget(heading)
+        below.addWidget(found, 1)
+        self._found: list[tuple[str, str, int]] = []
         layout = QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(split, 1)
+        layout.addWidget(self.navigation, 1)
         layout.addWidget(self.status)
         self.units.itemChanged.connect(self._ticked)
         self.name.textChanged.connect(self.update_save)
@@ -72,7 +93,21 @@ class ScopePanel(QWidget):
             self.units.addItem(item)
         self.units.blockSignals(False)
         self._show_preview()
+        self.show_navigation()
         self.update_save()
+
+    def show_navigation(self) -> None:
+        self._found = self.session.navigation(self.project.root)
+        self.functions.clear()
+        self.source.clear()
+        self.functions.addItems([f"{name} — {file}:{line}" for file, name, line in self._found])
+        self.navigation.setVisible(bool(self._found))
+
+    def _open_function(self, row: int) -> None:
+        if 0 <= row < len(self._found):
+            file, _name, line = self._found[row]
+            if problem := show_source(self.source, self.project.root, file, line):
+                self.status.setText(problem)
 
     def update_save(self) -> None:
         """Save needs an open project, two or more ticked units and a name; call when any of them may have changed."""

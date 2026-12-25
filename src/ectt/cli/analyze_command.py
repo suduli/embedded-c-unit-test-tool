@@ -12,6 +12,7 @@ from typing import TextIO
 
 from ectt.ana.cache import AnalysisCache
 from ectt.ana.driver import analyze_database
+from ectt.ana.fallback import navigation_symbols
 from ectt.ana.frontend import get_libclang_version
 from ectt.ana.persist import (
     SCHEMA_VERSION_CURRENT,
@@ -54,12 +55,19 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
         for unit in model.units
         if unit.status == "failed"
     ]
+    # A text scan of what libclang could not parse, for finding one's way; never model data.
+    navigation = {
+        item["path"]: navigation_symbols((root / item["path"]).read_text(encoding="utf-8", errors="replace"))
+        for item in failed
+        if (root / item["path"]).is_file()
+    }
     stdout.write(
         canonical_json(
             {
                 "analysis": str(written),
                 "analysed": [unit.path for unit in model.units if unit.status != "failed"],
                 "failed": failed,
+                **({"navigation_only": navigation} if navigation else {}),
                 "skipped": [{"path": path, "reason": reason} for path, reason in run.skipped],
                 **({"warnings": cache.warnings} if cache.warnings else {}),
             }
