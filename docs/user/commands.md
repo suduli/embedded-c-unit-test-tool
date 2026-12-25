@@ -454,7 +454,7 @@ Print what a case of one function can hold: its parameters in declaration order,
 name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). Each parameter and global has a `shape`, the tree of its members and elements (`kind`, `type`, `members`,
 `length`, `element`, enumeration `names`, integer `min` and `max`); `return_shape` is the same for the return. A
 parameter whose shape cannot be given is not `usable`;
-`return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `input` and `expected` say whether the harness can set or check a global,
+`return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `stubs` lists the unit's external dependencies, the functions its harness stubs: `name`, `return` (the declared type, `""` for `void`), `outs` (the parameters a stub can write through) and `why_not` (why a case cannot program it, else `""`). `input` and `expected` say whether the harness can set or check a global,
 with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
 or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
 static function are refused. Run `analyze` first.
@@ -470,7 +470,8 @@ static function are refused. Run `analyze` first.
 Print the cases of one `.tests` file, with the SHA-256 `digest` of the file and the number of `comments` in it. A file
 that does not exist gives no cases and an empty digest. With `--unit`, `unit_files` lists the files holding cases of
 that unit and `taken_ids` the ids it uses in files other than the one shown; `--file` may then be left out, and the
-unit's first file (or `tests/<unit key>.tests`) is used.
+unit's first file (or `tests/<unit key>.tests`) is used. Each case names its stubbed dependencies in `stubs` and gives
+their settings, as the file holds them, in `stub_specs`.
 
 | option | required | value |
 |---|---|---|
@@ -482,7 +483,7 @@ unit's first file (or `tests/<unit key>.tests`) is used.
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
 `unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
-`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. Only edited cases change. The save is refused
+`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text) and `out_parameters` (parameter name to value). A value that is not a plain C expression, and any other key, is refused. Argument checks and call order have no field. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
 stays stale. Removing an expected global also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be

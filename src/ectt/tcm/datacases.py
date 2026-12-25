@@ -60,6 +60,8 @@ __all__ = [
     "TestCaseExpected",
     "TestCaseOrigin",
     "StubSpec",
+    "parse_stub",
+    "stub_to_dict",
     "DataDrivenTestCase",
     "TestCasesFile",
     "compute_case_digest",
@@ -319,7 +321,7 @@ def _scalar_extras(
     return extras
 
 
-def _parse_stub(name: str, spec: Any, *, case_id: str, path: Path | str | None) -> StubSpec:
+def parse_stub(name: str, spec: Any, *, case_id: str, path: Path | str | None = None) -> StubSpec:
     if not isinstance(spec, Mapping):
         raise InvalidTestCasesFileError(
             f"test case '{case_id}': stub '{name}' must be a mapping",
@@ -554,7 +556,7 @@ def _parse_case(entry: Any, *, path: Path | str | None) -> DataDrivenTestCase:
         )
     stubs = tuple(
         sorted(
-            (_parse_stub(str(name), spec, case_id=case_id, path=path) for name, spec in stubs_raw.items()),
+            (parse_stub(str(name), spec, case_id=case_id, path=path) for name, spec in stubs_raw.items()),
             key=lambda stub: stub.name,
         )
     )
@@ -648,6 +650,18 @@ def _origin_to_dict(origin: TestCaseOrigin) -> dict[str, Any]:
     return out
 
 
+def stub_to_dict(stub: StubSpec) -> dict[str, Any]:
+    """One stub entry as the ``.tests`` file holds it; empty parts are left out."""
+    spec: dict[str, Any] = {"mode": stub.mode}
+    if stub.returns:
+        spec["returns"] = list(stub.returns)
+    if stub.expect_calls is not None:
+        spec["expect_calls"] = stub.expect_calls
+    if stub.out_parameters:
+        spec["out_parameters"] = dict(stub.out_parameters)
+    return spec
+
+
 def _case_to_dict(case: DataDrivenTestCase, keep_undigested: bool = False) -> dict[str, Any]:
     if case.recorded_digest is None and not keep_undigested:
         raise MissingCaseFieldError(
@@ -669,16 +683,7 @@ def _case_to_dict(case: DataDrivenTestCase, keep_undigested: bool = False) -> di
         expected["out_parameters"] = dict(case.expected.out_parameters)
     if case.expected.comparison:
         expected["comparison"] = {k: dict(v) for k, v in case.expected.comparison.items()}
-    stubs: dict[str, Any] = {}
-    for stub in case.stubs:
-        spec: dict[str, Any] = {"mode": stub.mode}
-        if stub.returns:
-            spec["returns"] = list(stub.returns)
-        if stub.expect_calls is not None:
-            spec["expect_calls"] = stub.expect_calls
-        if stub.out_parameters:
-            spec["out_parameters"] = dict(stub.out_parameters)
-        stubs[stub.name] = spec
+    stubs = {stub.name: stub_to_dict(stub) for stub in case.stubs}
     out: dict[str, Any] = {
         "id": case.case_id,
         "unit": case.unit,

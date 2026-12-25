@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
+    StubSpec,
     TestCaseExpected,
     TestCaseInputs,
     TestCaseOrigin,
@@ -37,6 +38,7 @@ class CaseEdit:
     set_return: bool = False  # False: leave the return expectation as it is
     copy_of: str = ""  # new case only: start from this case of the same file
     robustness: bool = False  # mark it as supplying invalid input (TOOL-TCD-130)
+    stubs: Mapping[str, StubSpec | None] = field(default_factory=dict)  # by dependency; None removes
 
 
 def _c_name(case_id: str) -> str:
@@ -73,8 +75,16 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
     # The return keeps its tolerance when blanked: the generator ignores one without a value,
     # and nothing else can add it back. A global's it refuses.
     gone = {name for name in old.global_finals if name not in finals}
+    stubs = {stub.name: stub for stub in case.stubs}
+    for name, spec in edit.stubs.items():
+        if spec is None:
+            stubs.pop(name, None)
+        else:
+            stubs[name] = spec
     return replace(
         case,
+        # Sorted as the parser sorts them, so an edit that changes nothing compares equal.
+        stubs=tuple(stubs[name] for name in sorted(stubs)) if edit.stubs else case.stubs,
         robustness=case.robustness or edit.robustness,
         inputs=TestCaseInputs(
             _merged(case.inputs.parameters, edit.parameters),

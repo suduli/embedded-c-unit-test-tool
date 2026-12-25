@@ -1,0 +1,286 @@
+"""The stub configuration view. verifies: TOOL-UIX-180, TOOL-UIX-010. Real engine, libclang and gcc."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QApplication
+
+from ectt.gui.stubview import StubDialog
+from ectt.gui.window import MainWindow
+from ectt.prj.environments import (
+    ENVIRONMENT_FRAMEWORKS,
+    Environment,
+    create_environment,
+)
+from ectt.prj.project import Project
+from ectt.tcm.datacases import (
+    DataDrivenTestCase,
+    TestCaseExpected,
+    TestCaseInputs,
+    TestCasesFile,
+    load_test_cases_file,
+    refresh_digest,
+    save_test_cases_file,
+)
+from tests.cli.stub_project import cli
+
+pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
+
+UNIT, OTHER = "src/calc.c", "src/other.c"
+HEADER = (
+    "#ifndef DEP_H\n#define DEP_H\nint get_value(int key);\nvoid fill(int *out);\nvoid log_it(int level);\n#endif\n"
+)
+CODE = '#include "dep.h"\nint calc(int a) { int x = 0; fill(&x); return get_value(a) + get_value(a) + x; }\n'
+OTHER_CODE = '#include "dep.h"\nint other(int a) { log_it(a); return a; }\n'
+
+
+def _case(case_id: str, returns: str = "13") -> DataDrivenTestCase:
+    return refresh_digest(
+        DataDrivenTestCase(
+            case_id, UNIT, "calc", TestCaseInputs(parameters={"a": "1"}), TestCaseExpected(return_value=returns), ()
+        )
+    )
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    root = tmp_path / "proj with space ü"
+    (root / "src").mkdir(parents=True)
+    (root / UNIT).write_text(CODE, encoding="utf-8")
+    (root / OTHER).write_text(OTHER_CODE, encoding="utf-8")
+    (root / "src" / "dep.h").write_text(HEADER, encoding="utf-8")
+    compdb = [{"directory": str(root), "file": f, "arguments": ["gcc", "-I.", "-c", f]} for f in (UNIT, OTHER)]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+    code, _out, err = cli(
+        "analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
+        "--output", str(tmp_path / "ana"), "--system-headers-from", "gcc",
+    )
+    assert code == 0, err
+    project = Project.create(root, name="Demo")
+    create_environment(
+        project, Environment("host", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(UNIT, OTHER))
+    )
+    (root / "tests").mkdir()
+    save_test_cases_file(TestCasesFile("1", (_case("c.1"), _case("c.2"))), root / "tests" / "calc.tests")
+    return root
+
+
+def _window(app: QApplication, root: Path) -> MainWindow:
+    window = MainWindow()
+    window.tree.confirm_stubs = lambda _units: True
+    window.tree.analysis.setText(str(root.parent / "ana" / "analysis.json"))
+    assert window.project.open_project(str(root)) and window.tree.load()
+    return window
+
+
+def _open(window: MainWindow, case_id: str = "c.1") -> None:
+    assert window.tree.tree is not None
+    assert window.editor.open_function(window.tree.tree, UNIT, "calc", "tests/calc.tests", case_id)
+
+
+def _configure(window: MainWindow, monkeypatch: pytest.MonkeyPatch, settings: dict[str, dict[str, object]]) -> None:
+    """Set the named dependencies through the dialog's own widgets, then press its OK."""
+
+    def fill(dialog: StubDialog) -> int:
+        for name, setting in settings.items():
+            dialog.select(name)
+            dialog.mode.setCurrentIndex(dialog.mode.findData(setting.get("mode", "")))
+            dialog.returns.setPlainText(str(setting.get("returns", "")))
+            dialog.expect.setText(str(setting.get("expect", "")))
+            for out, value in dict(setting.get("outs", {})).items():  # type: ignore[call-overload]
+                dialog.outs[out].setText(value)
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(StubDialog, "exec", fill)
+    assert window.editor.stubs_button.isEnabled()
+    window.editor.stubs_button.click()
+
+
+def _run(app: QApplication, window: MainWindow) -> dict[str, int]:
+    panel = window.tree
+    assert panel.load()
+    panel.view.setCurrentIndex(panel.model.index(0, 0))
+    panel.run_all()
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline and (panel.running or panel.loading):
+        app.processEvents()
+        time.sleep(0.02)
+    assert not panel.running and panel.wait_loaded() and panel.tree is not None
+    return dict(panel.tree.node.counts)
+
+
+def _failures(window: MainWindow) -> list[tuple[str, str, str]]:
+    assert window.tree.tree is not None
+    return [
+        (f["assertion"], f["expected"], f["actual"])
+        for node in window.tree.tree.node.walk()
+        for f in node.failures
+    ]
+
+
+def _stored(root: Path) -> dict[str, DataDrivenTestCase]:
+    return {c.case_id: c for c in load_test_cases_file(root / "tests" / "calc.tests").cases}
+
+
+def test_every_dependency_of_the_environment_is_listed_and_only_this_units_can_be_set(
+    app_instance: QApplication, root: Path
+) -> None:
+    window = _window(app_instance, root)
+    _open(window)
+
+    dialog = window.editor.stub_dialog()
+
+    assert dialog is not None
+    assert [dialog.table.item(r, 0).text() for r in range(dialog.table.rowCount())] == ["fill", "get_value", "log_it"]
+    dialog.select("log_it")
+    assert not dialog.mode.isEnabled() and OTHER in dialog.note.text()
+    dialog.select("fill")  # void: nothing to return, one output
+    assert dialog.mode.isEnabled() and dialog.mode.findData("fixed") < 0 and list(dialog.outs) == ["out"]
+    dialog.select("get_value")
+    assert dialog.mode.findData("sequence") >= 0 and not dialog.outs
+
+
+def test_stubs_set_in_the_view_are_saved_run_and_fail_when_the_expectation_is_wrong(
+    app_instance: QApplication, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = _window(app_instance, root)
+    _open(window)
+    before = _stored(root)["c.2"]
+
+    _configure(window, monkeypatch, {
+        "get_value": {"mode": "sequence", "returns": "1\n2", "expect": "2"},
+        "fill": {"mode": "default", "outs": {"out": "10"}},
+    })
+    assert window.editor.save(), window.editor.message.text()
+
+    saved = _stored(root)
+    assert [(s.name, s.mode, s.returns, s.expect_calls, dict(s.out_parameters)) for s in saved["c.1"].stubs] == [
+        ("fill", "default", (), None, {"out": "10"}),
+        ("get_value", "sequence", ("1", "2"), "2", {}),
+    ]
+    assert not saved["c.1"].stale
+    assert (saved["c.2"].stubs, saved["c.2"].recorded_digest) == ((), before.recorded_digest)
+
+    # c.1 sees 1 + 2 + 10; c.2 programs nothing, so its stubs return 0.
+    counts = _run(app_instance, window)
+    assert (counts.get("pass"), counts.get("fail")) == (1, 1), window.tree.console.toPlainText()
+    assert [f[0] for f in _failures(window)] != ["get_value_expect_calls"]
+
+    _open(window)
+    _configure(window, monkeypatch, {"get_value": {"mode": "sequence", "returns": "1\n2", "expect": "3"}})
+    assert window.editor.save(), window.editor.message.text()
+    counts = _run(app_instance, window)
+    assert not counts.get("pass"), window.tree.console.toPlainText()
+    assert ("get_value_expect_calls", "3", "2") in _failures(window)
+
+
+def test_copies_and_ranges_keep_their_stubs_and_removing_the_last_one_still_runs(
+    app_instance: QApplication, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = _window(app_instance, root)
+    _open(window)
+    _configure(window, monkeypatch, {"get_value": {"mode": "fixed", "returns": "4", "expect": "2"}})
+    window.editor.copy()  # an unsaved edit travels with the copy
+    session = window.editor.session
+    assert session is not None
+    copied = window.editor._current_id()
+    assert session.stub_spec(copied, "get_value") == {"mode": "fixed", "returns": ["4"], "expect_calls": "2"}
+    assert window.editor.save(), window.editor.message.text()
+    stored = _stored(root)
+    assert stored[copied].stubs == stored["c.1"].stubs != ()
+
+    ranged = session.copy("c.1")  # what Ranges does for each value
+    assert window.editor.save() and _stored(root)[ranged].stubs == stored["c.1"].stubs
+    session.remove(ranged)
+    session.remove(copied)
+    assert window.editor.save()
+
+    # fixed 4 twice, fill untouched: 8. Then the last stub goes and the stubs are plain again: 0.
+    _expect_return(root, "c.1", "8")
+    _expect_return(root, "c.2", "0")
+    assert _run(app_instance, window).get("pass") == 2, window.tree.console.toPlainText()
+    _open(window)
+    _configure(window, monkeypatch, {"get_value": {"mode": ""}})
+    assert window.editor.save() and _stored(root)["c.1"].stubs == ()
+    _expect_return(root, "c.1", "0")
+    assert _run(app_instance, window).get("pass") == 2, window.tree.console.toPlainText()
+
+
+def _expect_return(root: Path, case_id: str, value: str) -> None:
+    path = root / "tests" / "calc.tests"
+    code, out, err = cli("test-case-show", "--root", str(root), "--file", "tests/calc.tests")
+    assert code == 0, err
+    edit = {"id": case_id, "unit": UNIT, "function": "calc", "return": value}
+    code, _out, err = cli(
+        "test-case-save", "--root", str(root), "--file", "tests/calc.tests",
+        "--digest", json.loads(out)["digest"], "--edits", json.dumps([edit]),
+    )
+    assert code == 0, (err, path)
+
+
+@pytest.mark.parametrize(
+    "spec, why",
+    [
+        ({"mode": "fixed", "returns": ["1", "2"]}, "one return value"),
+        ({"mode": "sequence"}, "at least one"),
+        ({"mode": "fixed", "returns": ["1); abort(("]}, "not a plain C value"),
+        ({"mode": "fixed", "returns": ["1"], "expect_calls": "-1"}, "non-negative"),
+        ({"mode": "nonsense"}, "unknown mode"),
+        ({"mode": "default", "out_parameters": {"a b": "1"}}, "not a C identifier"),
+        ({"mode": "callback", "returns": ["f()"]}, "callback"),
+        ({"mode": "default", "argument_checks": {}}, "unknown key"),
+    ],
+)
+def test_a_stub_setting_no_harness_could_be_made_from_is_not_written(
+    root: Path, spec: dict[str, object], why: str
+) -> None:
+    path = root / "tests" / "calc.tests"
+    before = path.read_bytes()
+    code, out, _err = cli("test-case-show", "--root", str(root), "--file", "tests/calc.tests")
+    edit = {"id": "c.1", "unit": UNIT, "function": "calc", "stubs": {"get_value": spec}}
+
+    code, _out, err = cli(
+        "test-case-save", "--root", str(root), "--file", "tests/calc.tests",
+        "--digest", json.loads(out)["digest"], "--edits", json.dumps([edit]),
+    )
+
+    assert code != 0 and why in err, err
+    assert path.read_bytes() == before
+
+
+def test_the_form_names_each_dependency_and_why_one_cannot_be_programmed(tmp_path: Path) -> None:
+    root = tmp_path / "p"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "dep.h").write_text(
+        "int get_value(int key);\nvoid fill(int *out);\nvoid on_event(void (*cb)(void));\n", encoding="utf-8"
+    )
+    (root / UNIT).write_text(
+        '#include "dep.h"\nint calc(int a) { int x = 0; fill(&x); on_event(0); return get_value(a) + x; }\n',
+        encoding="utf-8",
+    )
+    compdb = root / "compile_commands.json"
+    compdb.write_text(
+        json.dumps([{"directory": str(root), "file": UNIT, "arguments": ["gcc", "-I.", "-c", UNIT]}]),
+        encoding="utf-8",
+    )
+    code, _out, err = cli("analyze", "--compdb", str(compdb), "--root", str(root), "--output", str(tmp_path / "o"))
+    assert code == 0, err
+
+    code, out, err = cli(
+        "test-case-form", "--analysis", str(tmp_path / "o" / "analysis.json"), "--unit", UNIT, "--function", "calc"
+    )
+
+    assert code == 0, err
+    stubs = {s["name"]: s for s in json.loads(out)["stubs"]}
+    assert (stubs["fill"]["return"], stubs["fill"]["outs"], stubs["fill"]["why_not"]) == ("", ["out"], "")
+    assert (stubs["get_value"]["return"], stubs["get_value"]["outs"]) == ("int", [])
+    assert stubs["on_event"]["why_not"]

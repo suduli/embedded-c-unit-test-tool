@@ -155,8 +155,17 @@ at a time or in every combination, optionally with the values just outside the r
 expected results are left blank. A case saved without expected results does not check them (stub call expectations are still checked), so give them before you save; a float global saved blank also loses its tolerance, which only the `.tests` file can give back. The dialog says how many cases will be created before it creates them, and refuses more
 than 1000. Nothing reaches the file until **Save**. Members of structured inputs and float inputs take no range.
 
-Static functions and stubs are not
-offered yet.
+Static functions are not offered yet.
+
+**Stubs** shows every external dependency of the environment's units and what the current case says about each. For a
+dependency of the case's own unit you can set the behaviour (the default, one return value, or a sequence of them,
+one per line), the number of calls expected (blank: not checked; 0: never called) and the value written to each
+non-const pointer parameter to a scalar; **Not set** removes the case's setting. OK holds it in the editor and **Save**
+writes it. Dependencies of other units are listed for you to set from their own cases, and a setting for a function
+that is no longer a dependency can only be removed. The view cannot turn stubbing of a function off (the real function
+is not linked), check the arguments of a call or check the order of calls: the `.tests` file has nowhere to keep these.
+A callback set in the file by hand is shown and kept. Run with **Run**; a unit whose stubs were never generated asks
+first, as described under the tree.
 
 ## C source tab
 

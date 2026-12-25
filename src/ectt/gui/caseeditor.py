@@ -138,6 +138,8 @@ class CaseEditSession:
     error: str = ""  # why something is missing; shown to the user
     loaded: bool = False
     can_add: bool = False
+    #: What the unit's harness stubs, from the analysis; None without it.
+    dependencies: list[dict[str, Any]] | None = None
     other_files: list[str] = field(default_factory=list)  # more files holding cases of the unit
     _digest: str = ""
     _cases: dict[str, dict[str, Any]] = field(default_factory=dict)  # every case of the file
@@ -167,6 +169,7 @@ class CaseEditSession:
             answer = call(["test-case-form", "--analysis", analysis, "--unit", unit, "--function", function])
             if answer.ok and answer.data:
                 form = answer.data
+                session.dependencies = form["stubs"]
                 session._parameters = [p["name"] for p in form["parameters"]]
                 session._tolerance = {("expected_globals", g["name"]) for g in form["globals"] if g["needs_tolerance"]}
                 if form["return_needs_tolerance"]:
@@ -302,6 +305,23 @@ class CaseEditSession:
         # Ids of removed cases are still in ``_cases``, so none is handed out before the save.
         return next_case_id(self.function, [*self._cases, *self._elsewhere, *self._new])
 
+    def stub_names(self, case_id: str) -> list[str]:
+        """The dependencies the case says something about."""
+        case = self._cases.get(self._new.get(case_id, case_id))
+        names = set(case["stub_specs"]) if case else set()
+        names |= {name for section, name in self._changes.get(case_id, {}) if section == "stub_specs"}
+        return sorted(name for name in names if self.stub_spec(case_id, name))
+
+    def stub_spec(self, case_id: str, name: str) -> dict[str, Any] | None:
+        """The case's setting of one dependency, as the ``.tests`` file holds it."""
+        text = self.value(case_id, Column("stub_specs", name, ""))
+        return json.loads(text) if text else None
+
+    def set_stub(self, case_id: str, name: str, spec: dict[str, Any] | None) -> None:
+        if case_id in self.rows():
+            text = json.dumps(spec, sort_keys=True) if spec else ""
+            self._change(case_id, Column("stub_specs", name, ""), "", text)
+
     def add(self) -> str:
         case_id = self._new_id()
         self._new[case_id] = ""
@@ -365,6 +385,8 @@ class CaseEditSession:
         for (section, name), text in self._changes.get(case_id, {}).items():
             if section == "return":
                 edit["return"] = text or None
+            elif section == "stub_specs":
+                edit.setdefault("stubs", {})[name] = json.loads(text) if text else None
             else:
                 edit.setdefault(section, {})[name] = text or None
         return edit
