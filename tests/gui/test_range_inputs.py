@@ -12,7 +12,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QDialog
 
-from ectt.gen.datacase import _unsupported
 from ectt.gui.caseeditorpanel import CaseEditorPanel
 from ectt.gui.rangedialog import RangeDialog
 from ectt.gui.rangeplan import MOST_CASES, RangeEntry, plan
@@ -267,7 +266,11 @@ def test_a_saved_boundary_case_still_takes_a_float_expected_value(
     assert panel.save(), panel.message.text()
     made = load_test_cases_file(saved).cases[1:]
     assert made[0].expected.global_finals == {"g_last": "0.0"} and made[0].expected.comparison["g_last"] == spec
-    assert made and all(_unsupported(case) == [] for case in made)  # the blank case still builds
+    code, _, err = _ectt(  # the blank cases, tolerance and all, must not stop the harness
+        "generate-harness", "--analysis", str(analysis), "--unit", "src/calc.c",
+        "--output", str(root / "gen"), "--test-cases", str(saved),
+    )
+    assert code == 0, err
 
     panel = open_panel()
     session = panel.session
