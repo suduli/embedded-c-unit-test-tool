@@ -50,7 +50,7 @@ The parser is written against output captured from a pinned CBMC version, not ag
 - **Not bundled.** The user installs CBMC; the tool finds it on PATH or from an option, records
   its version, and says clearly when it is missing. This follows DSN-ATG-020 and the
   subprocess rule in [SDD-005](SDD-005-external-integration.md). CBMC's licence carries an
-  advertising clause and this repository is AGPL-3.0, so bundling needs legal review first.
+  advertising clause and this repository is Apache-2.0 (D-01, 2026-11-21), so bundling needs legal review first.
 - **Windows.** The CBMC manual says the Windows build needs Visual Studio's `cl.exe` as its
   preprocessor.
 - **Limits (TOOL-ATG-100).** Time is enforced by the process timeout. A memory limit is simple

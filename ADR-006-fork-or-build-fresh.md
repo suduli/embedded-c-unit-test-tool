@@ -494,7 +494,7 @@ performs.
 | **Decision** | Build fresh; harvest four design ideas (§5) |
 | **Confidence** | **High** |
 | **Strongest evidence for** | The fork's one great asset — end-to-end KLEE-based test generation — serves `ATG-020`/`030`, which SRS-001 files as *(S/C, P3)*. It costs an inherited LLVM-14 LibTooling codebase, an Ubuntu-resident server, a C++ GoogleTest harness, line-only coverage, no target execution, and no GUI, to accelerate the lowest-priority band in the specification |
-| **Strongest evidence against** | Apache-2.0. The top-level Apache-2.0 license permits reuse subject to its terms; retained subcomponent licenses and the unresolved project-license decision still require review, alongside ADR-005's recommendation — the objection that most often kills a fork is simply absent here, and roughly 23–28 person-weeks of genuinely hard, genuinely working KLEE integration are being declined |
+| **Strongest evidence against** | Apache-2.0. The top-level Apache-2.0 license permits reuse subject to its terms; retained subcomponent licenses and the project-license decision, open when this was written (resolved 2026-11-21: Apache-2.0, ADR-005), still required review — the objection that most often kills a fork is simply absent here, and roughly 23–28 person-weeks of genuinely hard, genuinely working KLEE integration are being declined |
 | **Discharges** | ADR-001 §4's outstanding condition; SDD-001 §8's blocker; PLAN-001 §4.2's "decision that cannot wait" |
 | **Feeds** | ADR-003 (§5 items 2 and 4; §9.2's determinism note) |
 | **Requires** | Corrections to ADR-001 §2.4 and §5 (§3.1) |
