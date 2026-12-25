@@ -264,6 +264,7 @@ anything; it reads a gcov document you captured.
 | `--source` | yes | the unit's path as the analysis model records it |
 | `--gcov` | no | path to a captured gcov JSON document |
 | `--analysis` | no | path to the analysis model JSON with the unit's decisions |
+| `--root` | no | project root that a relative `--source` is under (default: the working directory) |
 | `--version-text` | no | captured `<compiler> --version` output |
 | `--probe-evidence` | no | path to a recorded condition-limit probe JSON |
 | `--html` | no | write the HTML report with per-decision MC/DC detail here |

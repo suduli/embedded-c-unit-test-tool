@@ -372,15 +372,31 @@ class TreePanel(QWidget):
             then()
 
     def _show_loaded(self, tree: Tree | None, error: str) -> bool:
-        self.tree = tree
         if tree is None:
             self._tell(error)
-        else:
+        self._adopt(tree)
+        return tree is not None
+
+    def _adopt(self, tree: Tree | None) -> None:
+        self.tree = tree
+        if tree is not None:
             self._tell("\n".join(tree.problems[:5]))
             self.message.setToolTip("\n".join(tree.problems))
         self.show_tree()
         self.loaded.emit(tree)
-        return tree is not None
+
+    def take_analysis(self) -> bool:
+        """Load again when the analysis box was changed since the tree was read; a bad path keeps the old tree."""
+        typed = self.analysis.text().strip()
+        if self.tree is None or typed == self.tree.analysis:
+            return True
+        tree, error = load_tree(self._session.root, typed)
+        if tree is None:
+            self._tell(error)
+            self.refused.emit(error)
+            return False
+        self._adopt(tree)
+        return True
 
     def _threshold(self) -> float | None:
         text = self.below.text().strip()
@@ -610,7 +626,7 @@ class TreePanel(QWidget):
         return answer == QMessageBox.StandardButton.Yes
 
     def _run(self, ids: list[str]) -> None:
-        if self.tree is None or self._process is not None or self.loading:
+        if self.tree is None or self._process is not None or self.loading or not self.take_analysis():
             return
         runs, why = plan_runs(self.tree, ids)
         self._whole_units = any(not unit_run.select for unit_run in runs)

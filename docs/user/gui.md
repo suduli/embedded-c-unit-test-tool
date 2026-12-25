@@ -15,7 +15,7 @@ terminal cannot do. The Console tab shows each command.
 - **Project tree** at the left: the open project with each node's state, the search, and **Run tests**.
 - **Work area** in the middle: Start, Run, Project, Scope, Build, Test cases, Coverage and Operations.
 - **Output** below: Results and Console.
-- **Toolbar** at the top: Run, Cancel, Build, Coverage, Open report, Theme and Reduce motion.
+- **Toolbar** at the top: Run, Cancel, Build, Coverage, Generate report, Theme and Reduce motion.
 - **Status bar** at the bottom: the run state in words, the last message (hover for the earlier ones), the progress of a
   run, and the environment.
 
@@ -154,7 +154,13 @@ threshold of your project.
 WP-COV-09. A unit whose coverage was measured before its source changed shows no lines at all, with the reason.
 
 **Open HTML report…** opens a report you have already made (for example with `coverage-run --html`) in the system
-browser. A file that is not there is reported, not opened; the window does not generate reports itself.
+browser. A file that is not there is reported, not opened.
+
+**Generate report** (toolbar, File menu and this tab) runs `coverage-run --html` on the coverage that the last run of
+the chosen unit published, writes `<environment>/reports/<unit>.html` under the output folder and opens it. When it is
+off, the tab and its tool tip say why: no unit, no coverage, a later run that published none, a source changed since
+the measurement, or a command still running. **Cancel** stops it. An analysis path typed or pasted into the run
+settings is taken when you run or generate; **Load tree** is not needed.
 
 ## Console tab
 
