@@ -44,10 +44,14 @@
 | 2.4 | #141 | feature/141-non-blocking | 553 | draft; scope preview and reports still run in the window process | merge after 551 |
 | 2.5 | #145 | feature/145-keyboard | 550 | draft, stacked on 548 | merge after 548 |
 | 7.1 | #175 | feature/175-licence-policy | 552 | draft; replaces the blocked row above | merge |
+| 3.1 | #134 | feature/134-nested-editor | 555 | draft; also changes the engine for member and element paths | merge first |
+| 3.2 | #136 | feature/136-ranged-inputs | 557 | draft, stacked on 555; TOOL-UIX-010 not met (no CLI for ranges) | merge after 555 |
+| 3.4 | #137 | feature/137-c-test-editor | 554 | draft; a separate .c test file can be edited but not built | merge |
+| 3.5 | #139 | feature/139-mcdc-detail | 556 | draft; no independence pairs (GCC records none) | merge |
 
 ## Waiting on the owner
 
-- Review and merge PR 490, then PR 509: that unblocks Phases 2 and 3 and task 7.1.
+- Merge the Phase 3 batch 1 PRs (555, 557, 554, 556): batch 2 (3.3, 3.6 to 3.10) waits for them.
 - #469 rotate API keys.
 - D10 (PR 519) replaces the recorded decision of 2026-12-11; confirm.
 - D11: approve the D-1 plan (PR 517) before any code.
@@ -70,7 +74,8 @@ each child PR's base is `main` before merging it. 533 already targets `main`.
 
 ## Merging Phase 2
 
-Merged on 2026-12-24: PR 490 and PR 509. Phase 3 waits for the Phase 2 PRs.
+Done: 490, 509, 549, 551, 553, 548, 550, 552, 513, 514, 520 and 523 are all merged. The notes below are
+the record of how.
 Tested order: 549, 551, 553, 548, 550, 552, 513, 514, 520, 523. A local merge of all ten passed
 (5966 passed, 13 skipped, coverage 95.98 %). Nothing was tried on a real desktop.
 
@@ -102,3 +107,14 @@ Resolutions needed:
    - `test_tree_run_stubs.py`: assert `panel.wait_loaded()` after the run, and wait on `loading` for the second run.
 
 **Suggested merge order:** #549, #551, #553, #548, #550, #552, #513, #514, #520, #523. This is the order the resolutions above were tested in. #548 must precede #550, and #513 must precede #514. If you squash-merge, merge main into each stacked branch after its base lands. Whoever merges #553 and later has to apply the edits above on those branches.
+
+## Merging Phase 3 batch 1
+
+A local `--no-ff` merge of 555, 557, 554 and 556 into main at df18251 had no conflicts and passed: 6043
+passed, 13 skipped, coverage 95.98 %, ruff, mypy, plan_check, trace_check and licence_check clean.
+Nothing was tried on a real desktop.
+
+Order: 555, 557, then 554 and 556. Squash-merging 555 makes 557 conflict in `docs/user/gui.md`,
+`core/text.py` and `gui/caseeditorpanel.py`: merge main into its branch and, if 557 goes in right after
+555, keep the #136 side of all three. Leave the sentence "the window does nothing a terminal cannot"
+(commit f6e8a1f) out of the squash message: it is false.
