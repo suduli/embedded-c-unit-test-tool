@@ -202,6 +202,7 @@ class ParsedTranslationUnit:
     translation_unit: Any = field(default=None, repr=False)
     arguments: tuple[str, ...] = field(default_factory=tuple)
     include_dirs: tuple[str, ...] = field(default_factory=tuple)
+    working_directory: str = ""  # where a relative source path is read from
 
     @property
     def is_parsed(self) -> bool:

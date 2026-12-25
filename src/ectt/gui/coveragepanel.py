@@ -32,6 +32,7 @@ from ectt.gui.build import source_excerpt
 from ectt.gui.coverage import Annotation, annotate, unit_choices
 from ectt.gui.coveragebars import CoverageBars
 from ectt.gui.feedback import MessageLabel
+from ectt.gui.mcdcdetail import McdcDetail
 from ectt.gui.treemodel import Tree
 
 __all__ = ["CoveragePanel"]
@@ -74,6 +75,9 @@ class CoveragePanel(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(text_for("gui.tab.coverage"))
         self.report = QPushButton(text_for("gui.coverage.open_report"))
+        self.conditions = QPushButton(text_for("gui.mcdc.open"))
+        self.conditions.setEnabled(False)
+        self.detail: McdcDetail | None = None
         self.generate = QPushButton(text_for("gui.action.generate_report"))
         self.generate.setEnabled(False)
         self.why = MessageLabel()  # why no report can be generated
@@ -105,6 +109,7 @@ class CoveragePanel(QWidget):
         layout.addWidget(self.why)
         last = QHBoxLayout()
         last.addWidget(self.message, 1)
+        last.addWidget(self.conditions)
         last.addWidget(self.generate)
         last.addWidget(self.report)
         layout.addLayout(last)
@@ -112,6 +117,7 @@ class CoveragePanel(QWidget):
         self.environment.currentTextChanged.connect(self._fill_units)
         self.unit.currentTextChanged.connect(lambda _unit: self._show())
         self.report.clicked.connect(lambda _checked: self.open_report())
+        self.conditions.clicked.connect(lambda _checked: self.open_conditions())
 
     def show_tree(self, tree: Tree | None) -> None:
         """Offer the environments and units of a freshly loaded tree."""
@@ -134,7 +140,23 @@ class CoveragePanel(QWidget):
         self.unit.blockSignals(False)
         self._show()
 
+    def open_conditions(self) -> None:
+        """Show the condition detail of the chosen unit (TOOL-UIX-260)."""
+        if self._tree is None:
+            return
+        self._close_detail()
+        self.detail = McdcDetail(self)
+        self.detail.read(self._tree, self.environment.currentText(), self.unit.currentText())
+        self.detail.show()
+
+    def _close_detail(self) -> None:
+        if self.detail is not None:  # it speaks of the unit, or the run, before
+            self.detail.reject()
+            self.detail.deleteLater()
+            self.detail = None
+
     def _show(self) -> None:
+        self._close_detail()
         self._read()
         self.unit_changed.emit()
 
@@ -163,6 +185,7 @@ class CoveragePanel(QWidget):
     def show_annotation(self, annotation: Annotation | None) -> None:
         """Show one unit's answer; ``None`` clears the view."""
         self._annotation = annotation
+        self.conditions.setEnabled(annotation is not None and annotation.measured)
         self.table.setRowCount(0)
         if annotation is None:
             self.summary.setText(text_for("gui.coverage.none"))

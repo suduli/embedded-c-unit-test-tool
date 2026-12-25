@@ -461,7 +461,7 @@ def extract_interfaces(
                 record_prototype,
             )
 
-            found, walked = extract_function_decisions(child, working_directory)
+            found, walked = extract_function_decisions(child, working_directory or parsed_tu.working_directory)
             decisions.extend(found)
             decisions_complete = decisions_complete and walked
 
