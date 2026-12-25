@@ -234,6 +234,12 @@ _PROJECT_TREE_ARGUMENTS = (
     Argument("--coverage-below", kind="float", help=text_for("cli.arg.tree.coverage_below")),
 )
 
+_TRACE_MATRIX_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--requirements", help=text_for("cli.arg.trace.requirements")),
+    Argument("--analysis", help=text_for("cli.arg.tree.analysis")),
+)
+
 _COVERAGE_ANNOTATE_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
     Argument("--environment", required=True, help=text_for("cli.arg.coverage_annotate.environment")),
@@ -425,6 +431,7 @@ def default_catalogue() -> Catalogue:
         ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
         ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),
         ("project-tree", text_for("cli.op.project-tree.summary"), _PROJECT_TREE_ARGUMENTS),
+        ("trace-matrix", text_for("cli.op.trace-matrix.summary"), _TRACE_MATRIX_ARGUMENTS),
         ("test-case-form", text_for("cli.op.test-case-form.summary"), _TEST_CASE_FORM_ARGUMENTS),
         ("test-case-show", text_for("cli.op.test-case-show.summary"), _TEST_CASE_SHOW_ARGUMENTS),
         ("test-case-save", text_for("cli.op.test-case-save.summary"), _TEST_CASE_SAVE_ARGUMENTS),

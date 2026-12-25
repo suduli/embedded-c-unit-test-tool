@@ -60,6 +60,7 @@ __all__ = [
     "build_tree",
     "filter_tree",
     "find_node",
+    "load_cases",
     "output_root_of",
     "unit_key",
 ]
@@ -277,7 +278,7 @@ class _Sources:
         return self._seen[relpath]
 
 
-def _load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
+def load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
     """Cases by unit path, each with the file it lives in."""
     by_unit: dict[str, list[tuple[DataDrivenTestCase, str]]] = {}
     seen: set[tuple[str, str]] = set()
@@ -736,7 +737,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
     problems: list[str] = []
     root = Node(id="project", kind="project", name=project.name, file="ectt.project")
     sources = _Sources(project.root)
-    cases = _load_cases(project.root, problems)
+    cases = load_cases(project.root, problems)
     analysed: dict[str, Any] = {}
     digests: dict[str, str] = {}
     if model is not None:
