@@ -231,7 +231,7 @@ A case is linked by the `requirements` list in its `tests/*.tests` entry; there 
 results are the ones `project-tree` shows, so a result from before the case or a source changed counts as `not_run`.
 
 - A test is one case of one unit. Where several units use the same case id, its `test_id` is `<id>@<unit>`, the unit
-  percent-encoded.
+  with each blank written as `%20` and each `%` as `%25`.
 - A test's `status` is the worst outcome among the environments that ran it (`fail`, `error`, `timeout`, `pass`), or
   `not_run` when none did. `locations` gives each environment's own `outcome`, `stale`, `notes`, and the `file` and
   `line` of the test.

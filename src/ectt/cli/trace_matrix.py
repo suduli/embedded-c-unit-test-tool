@@ -6,7 +6,7 @@ shows, so an outdated one counts as not run. ``--requirements`` names the requir
 (ReqIF, CSV or ``ID: title`` text): only then can a requirement without a test be listed.
 
 A test is one case of one unit. Its status is the worst outcome among the environments that ran it, or
-``not_run``. A case id used by more than one unit is written ``<id>@<unit, percent-encoded>``.
+``not_run``. A case id used by more than one unit is written ``<id>@<unit>``, blanks in the unit as ``%20``.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import argparse
 from collections import Counter
 from pathlib import Path
 from typing import Any, TextIO
-from urllib.parse import quote
 
 from ectt.ana.model import AnalysisModel
 from ectt.ana.persist import read_analysis_model
@@ -96,6 +95,14 @@ def _status(places: list[dict[str, Any]]) -> str:
     return str(max(ran, key=TEST_SEVERITY.__getitem__, default="not_run"))
 
 
+def _in_id(unit: str) -> str:
+    """The unit as part of a test id, which may hold no blank: blanks and ``%`` are percent-encoded."""
+    return "".join(
+        "".join(f"%{byte:02X}" for byte in char.encode("utf-8")) if char.isspace() or char == "%" else char
+        for char in unit
+    )
+
+
 def _matrix(
     project: Project, model: AnalysisModel | None, records: tuple[RequirementRecord, ...] | None
 ) -> dict[str, Any]:
@@ -108,7 +115,7 @@ def _matrix(
     located = _places(tree)
     tests = sorted(cases.keys() | located.keys())
     shared = Counter(case_id for _unit, case_id in tests)
-    names = {(unit, cid): cid if shared[cid] == 1 else f"{cid}@{quote(unit)}" for unit, cid in tests}
+    names = {(unit, cid): cid if shared[cid] == 1 else f"{cid}@{_in_id(unit)}" for unit, cid in tests}
 
     associations = AssociationSet()
     for test, (case, path) in sorted(cases.items()):
