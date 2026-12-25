@@ -56,6 +56,7 @@ from ectt.gen.testbody import (
     render_case_runner,
     render_global_check_lines,
     render_global_init_lines,
+    render_local_argument_lines,
     render_selectable_cases,
     render_uut_call_lines,
 )
@@ -470,6 +471,7 @@ class HarnessGenerator:
                 )
             call_lines = (
                 *render_global_init_lines(case.global_inits, self._model.types, case_id=case.case_id),
+                *render_local_argument_lines(case.local_arguments, self._model.types, case_id=case.case_id),
                 *call_lines,
                 *render_global_check_lines(
                     case.global_expectations, self._model.types, case_id=case.case_id
