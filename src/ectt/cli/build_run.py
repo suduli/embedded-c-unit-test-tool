@@ -71,7 +71,7 @@ from ectt.exh.runner import (
 )
 from ectt.gen.harness import STATIC_EXPOSURE_INCLUDE_MARKER
 from ectt.gen.harness_run import case_section_is_intact
-from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME
+from ectt.rep.tree import INPUTS_NAME, INPUTS_VERSION, JOURNAL_NAME, PROGRESS_VERSION
 from ectt.tcm.datacases import load_test_cases_file
 
 __all__ = [
@@ -179,11 +179,21 @@ def _report(stdout: TextIO, outcome: str, diagnostics: Sequence[str], run: Execu
 
 def _progress(event: str, **facts: object) -> None:
     """One JSON line on stderr for ``--progress``; stdout stays the single report."""
-    print(json.dumps({"ectt_progress": {"event": event, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
+    print(json.dumps({"ectt_progress": {"event": event, "v": PROGRESS_VERSION, **facts}}, sort_keys=True), file=sys.stderr, flush=True)
 
 
 def _test_progress(event: str, index: int, total: int, test_id: str, outcome: str) -> None:
     _progress(event, index=index, total=total, test=test_id, **({"outcome": outcome} if outcome else {}))
+
+
+def _stub_types_clash(harness: Path, unit_header: Path, diagnostics: Sequence[str]) -> bool:
+    """The known build failure of a unit with no header whose stubs share a type with it (#543).
+
+    The harness then declares the type from the analysis, and ``ectt_stubs.h`` includes the file that defines it.
+    """
+    if unit_header.is_file() or not (harness / "ectt_stubs.h").is_file():
+        return False
+    return any("redefinition of" in line or "conflicting types for" in line for line in diagnostics)
 
 
 class _Unpublished(Exception):
@@ -329,6 +339,10 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             )
         except HostBuildError as exc:
             diagnostics = exc.diagnostics
+            header = unit.with_suffix(".h")
+            if _stub_types_clash(harness_dir, header, diagnostics):
+                hint = text_for("cli.build_run.stub_type_clash", unit=args.unit, header=relative(header))
+                print(hint, file=sys.stderr, flush=True)
             run = build_failed_run(record_build_failure(attempt, diagnostics))
         else:
             run = run_isolated(

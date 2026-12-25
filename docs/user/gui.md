@@ -15,7 +15,7 @@ terminal cannot do. The Console tab shows each command.
 - **Project tree** at the left: the open project with each node's state, the search, and **Run tests**.
 - **Work area** in the middle: Start, Run, Project, Scope, Build, Test cases, Coverage and Operations.
 - **Output** below: Results and Console.
-- **Toolbar** at the top: Run, Cancel, Build, Coverage, Open report, Theme and Reduce motion.
+- **Toolbar** at the top: Run, Cancel, Build, Coverage, Generate report, Theme and Reduce motion.
 - **Status bar** at the bottom: the run state in words, the last message (hover for the earlier ones), the progress of a
   run, and the environment.
 
@@ -29,12 +29,16 @@ in your user settings file, never in the project. The window needs at least 1024
 | --- | --- |
 | `F5` / `Shift+F5` | Run the selected tests (all when nothing is selected) / cancel |
 | `F7` | Build with the values on the Build tab |
+| `F9` | Generate report for the unit chosen on the Coverage tab |
 | `F8` / `Shift+F8` | Next / previous problem: failed tests first, then the last build's diagnostics |
 | `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Go to the tree, the work area, the output |
 | `Ctrl+F` | Search the tree |
 | `Alt+Home` | Start page |
 | `Ctrl+O` | Open a project |
 | `F1` | This list, in the window |
+
+The path from scope to report needs no mouse: `Ctrl+2` and the arrow keys pick the Scope tab, `Tab` and `Space` choose
+the analysis, tick units and save; `F5` runs and `F9` makes the report. `Tab` walks every panel in reading order.
 
 ### Messages
 
@@ -92,8 +96,11 @@ number of tests passed out of all; make the panel wider to see every column. [`p
 - **Run tests** runs the selected nodes (Ctrl+click or Shift+click for several): every test of the units under a
   project, environment or unit, and only its own tests for a function or a case, each once. Only highlighted rows run: a row that a search or filter hides is no longer selected. A bar shows the tests done
   out of the total, and the line under it the test now running or that a build is in progress. It runs `generate-harness` and then `build-run`, one unit at a time, and reloads the
-  tree. Only environments with a host target and the `gcc` toolchain can be run. A unit that needs stubs must have its
-  harness generated once on the command line with `--stubs`; the window reuses them afterwards. When generating
+  tree. Only environments with a host target and the `gcc` toolchain can be run. When a unit calls functions that
+  are not in it and its stubs were never made, the window lists them and asks whether to generate them
+  (`generate-harness --stubs auto`, which needs the analysis file); later runs reuse them. A `stubs.c` you wrote
+  yourself is never replaced. A unit with no header of its own whose own functions and stubs share a struct by value
+  does not build, and the window says so: add the header, or write `stubs.c` by hand. When generating
   again is refused, the harness that is there is built, and the console says so. A unit whose cases are
   spread over several `.tests` files, or share a file with another unit, is not run. A unit with no tests that cannot be
   built does not count against a run; the run output names it. A run of whole units is not called a success while a `.tests` file
@@ -105,6 +112,12 @@ number of tests passed out of all; make the panel wider to see every column. [`p
   output** beside it holds what the commands printed.
 - **Edit tests** opens the cases of a function, or of a generated case, on the Test cases tab.
 - **Save report** writes the node, with everything under it, as JSON.
+
+## Errors and console lines
+
+An error from the engine is shown as three lines: what happened, why (the engine's message and reason code), and one
+next step. A console or output line that names a file and a line (`file:line:col`) is underlined: double-click it, or
+put the cursor on it and press Enter, to open the source there.
 
 ## Test cases tab
 
@@ -147,7 +160,13 @@ threshold of your project.
 WP-COV-09. A unit whose coverage was measured before its source changed shows no lines at all, with the reason.
 
 **Open HTML report…** opens a report you have already made (for example with `coverage-run --html`) in the system
-browser. A file that is not there is reported, not opened; the window does not generate reports itself.
+browser. A file that is not there is reported, not opened.
+
+**Generate report** (toolbar, File menu and this tab) runs `coverage-run --html` on the coverage that the last run of
+the chosen unit published, writes `<environment>/reports/<unit>.html` under the output folder and opens it. When it is
+off, the tab and its tool tip say why: no unit, no coverage, a later run that published none, a source changed since
+the measurement, or a command still running. **Cancel** stops it. An analysis path typed or pasted into the run
+settings is taken when you run or generate; **Load tree** is not needed.
 
 ## Console tab
 

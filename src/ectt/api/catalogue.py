@@ -186,6 +186,7 @@ _COVERAGE_RUN_ARGUMENTS = (
     Argument("--source", required=True, help=text_for("cli.arg.coverage_run.source")),
     Argument("--gcov", help=text_for("cli.arg.coverage_run.gcov")),
     Argument("--analysis", help=text_for("cli.arg.coverage_run.analysis")),
+    Argument("--root", help=text_for("cli.arg.coverage_run.root")),
     Argument("--version-text", help=text_for("cli.arg.coverage_run.version_text")),
     Argument("--probe-evidence", help=text_for("cli.arg.coverage_run.probe_evidence")),
     Argument(

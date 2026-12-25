@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from ectt.rep.tree import OUTCOMES, Node
+from ectt.rep.tree import OUTCOMES, PROGRESS_VERSION, Node
 
 __all__ = ["FinishedTest", "ResultRow", "RunOutcome", "RunProgress", "result_rows"]
 
@@ -124,6 +124,8 @@ class RunProgress:
             return False
         try:
             data = json.loads(line)["ectt_progress"]
+            if data.get("v", PROGRESS_VERSION) != PROGRESS_VERSION:
+                return False  # a format this window does not know: show the line as it is
             event = data["event"]
             if event == "build":
                 self.building = True
