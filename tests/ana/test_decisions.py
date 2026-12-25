@@ -136,3 +136,19 @@ def test_a_1_5_document_still_reads_with_no_inventory() -> None:
     for unit in document["units"]:
         unit.pop("decisions")
     assert read_analysis_model(document).units[0].decisions is None
+
+
+def test_a_relative_source_path_keeps_its_texts_wherever_analyze_is_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """verifies: TOOL-COV-070 - a relative path is read in the parse's working directory, not the current one."""
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / "a.c").write_text("int f(int a, int b) { if (a && b) return 1; return 0; }\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)  # not the project
+
+    unit = extract(parse("a.c", working_directory=tmp_path / "project"))
+
+    (decision,) = unit.decisions
+    assert decision.expression == "a && b"
+    assert [c.expression for c in decision.conditions] == ["a", "b"]
+    assert unit.decisions_complete

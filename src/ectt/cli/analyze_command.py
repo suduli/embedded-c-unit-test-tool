@@ -45,7 +45,10 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
     database = load_compdb(args.compdb, project_root=root)
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, []))
     includes = probe_system_include_dirs(args.system_headers_from) if args.system_headers_from else ()
-    cache = AnalysisCache(output, root, [tool_version(), get_libclang_version(), SCHEMA_VERSION_CURRENT])
+    # The last entry drops units cached without their decision texts (a relative path read from the wrong place).
+    cache = AnalysisCache(
+        output, root, [tool_version(), get_libclang_version(), SCHEMA_VERSION_CURRENT, "decision-text-2"]
+    )
     jobs = min(os.cpu_count() or 1, _MAX_JOBS) if len(database) >= _PARALLEL_FROM else 1
     run = analyze_database(database, root, system_include_dirs=includes, cache=cache, jobs=jobs)
     model = assemble_analysis_model(run.units, clock=SystemClock(), source_root=root)

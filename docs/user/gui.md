@@ -201,6 +201,13 @@ off, the tab and its tool tip say why: no unit, no coverage, a later run that pu
 the measurement, or a command still running. **Cancel** stops it. An analysis path typed or pasted into the run
 settings is taken when you run or generate; **Load tree** is not needed.
 
+**Condition detail...** lists, for each partly covered decision of the unit, every condition with whether it has been
+shown to decide the outcome when true and when false (masking MC/DC, GCC 14 or later). The figures are those of the
+last run that published coverage, as in the generated report, so they can be lower than the merged line figures beside
+them. **NOT shown** does not mean the condition never had that value: it may have been masked. Independence pairs are
+not listed, because GCC records no test vectors. Without an analysis file on the Tree tab the decisions have no names
+and the missing outcome reads **unknown**. Decisions the compiler recorded nothing for are listed with the reason.
+
 ## Console tab
 
 The **Console** tab lists every engine command the window runs, in order: each action on every tab, including

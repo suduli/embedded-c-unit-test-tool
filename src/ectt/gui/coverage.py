@@ -110,11 +110,11 @@ def _inputs_changed(root: str, document: Path) -> bool:
         return True
 
 
-def report_argv(root: str, analysis: str, unit: str, document: Path, html: Path) -> list[str]:
-    """``coverage-run`` arguments that turn ``document`` into the HTML report of ``unit``."""
+def report_argv(root: str, analysis: str, unit: str, document: Path, html: Path | None = None) -> list[str]:
+    """``coverage-run`` arguments that measure ``document``; with ``html``, also into the report of ``unit``."""
     values: dict[str, str | bool] = {
         "--source": unit, "--root": root, "--config": "gcc", "--gcov": str(document),
-        "--analysis": analysis, "--html": str(html),
+        "--analysis": analysis, "--html": str(html) if html else "",
     }
     # MC/DC is only reported for a named compiler version: the one the document records. A document that
     # cannot be read is left to coverage-run, which says what is wrong with it.
