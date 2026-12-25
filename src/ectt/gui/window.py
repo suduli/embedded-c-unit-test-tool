@@ -45,8 +45,9 @@ from PySide6.QtWidgets import (
 )
 
 from ectt.api.catalogue import Catalogue, Operation, default_catalogue
+from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
-from ectt.gui import icons, motion, settings, theme
+from ectt.gui import consolelinks, icons, motion, settings, theme
 from ectt.gui.buildpanel import BuildPanel
 from ectt.gui.caseeditorpanel import CaseEditorPanel
 from ectt.gui.commandline import (
@@ -65,10 +66,11 @@ from ectt.gui.commandlog import (
 )
 from ectt.gui.consolepane import ConsolePane
 from ectt.gui.coveragepanel import CoveragePanel
+from ectt.gui.errors import ErrorReader, ask_for_error_fields, ended, explain_fields
 from ectt.gui.feedback import RunChip, ToastHost
 from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.results import FinishedTest, RunOutcome
-from ectt.gui.resultspanel import FAILED, ResultsPanel
+from ectt.gui.resultspanel import FAILED, ResultsPanel, show_source
 from ectt.gui.runview import ElidedLabel, RunView
 from ectt.gui.scopepanel import ScopePanel
 from ectt.gui.startpage import Facts, StartPage
@@ -132,6 +134,8 @@ class MainWindow(QMainWindow):
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
         self.console.setAccessibleName(text_for("gui.console.label"))
+        consolelinks.attach(self.console, self._open_location)
+        self._reader, self._partial = ErrorReader(), ""
 
         right = QWidget()
         layout = QVBoxLayout(right)
@@ -809,6 +813,8 @@ class MainWindow(QMainWindow):
         process.readyReadStandardOutput.connect(self._read_output)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._failed)
+        ask_for_error_fields(process)
+        self._reader, self._partial = ErrorReader(), ""
         self._process = process
         self.run_button.setEnabled(False)
         process.start(program, arguments)
@@ -823,10 +829,19 @@ class MainWindow(QMainWindow):
         self.run_bar.setValue(0)
         self.run_bar.setVisible(on)
 
-    def _read_output(self) -> None:
+    def _read_output(self, last: bool = False) -> None:
         if self._process is not None:
             data = bytes(self._process.readAllStandardOutput().data())
-            self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
+            lines = (self._partial + data.decode("utf-8", errors="replace")).split("\n")
+            self._partial = "" if last else lines.pop()
+            shown = [kept for line in lines if (kept := self._reader.feed(line.rstrip("\r"))) is not None]
+            if text := "\n".join(shown).rstrip("\n"):
+                self.console.appendPlainText(text)
+
+    def _open_location(self, found: BuildDiagnostic) -> None:
+        self._show(self.results)
+        root = str(self.values().get("--root") or self.project.session.root)
+        show_source(self.results.source, root, found.file, found.line)
 
     def _stop_operation(self) -> None:
         """Stop the Operations tab's command, and what it started, and wait."""
@@ -857,7 +872,7 @@ class MainWindow(QMainWindow):
         if error != QProcess.ProcessError.FailedToStart or self._process is None:
             return
         self._record(failed_outcome())
-        self.console.appendPlainText(self._process.errorString())
+        self.console.appendPlainText(explain_fields({"category": "internal", "message": self._process.errorString()}))
         self._process.deleteLater()
         self._process = None
         self.refresh_command()
@@ -865,9 +880,11 @@ class MainWindow(QMainWindow):
         self._refresh_actions()
 
     def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
-        self._read_output()
+        self._read_output(last=True)
         self._record(exit_outcome(code, crashed=status == QProcess.ExitStatus.CrashExit))
-        self.console.appendPlainText(text_for("gui.exit", code=code))
+        if explanation := self._reader.finish():
+            self.console.appendPlainText(explanation)
+        self.console.appendPlainText(ended(code))
         if self._process is not None:
             self._process.deleteLater()
         self._process = None

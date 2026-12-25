@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -49,8 +50,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
-from ectt.gui import theme
+from ectt.gui import consolelinks, theme
+from ectt.gui.build import parse_report
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
 from ectt.gui.commandlog import (
     LOG,
@@ -63,6 +66,7 @@ from ectt.gui.coverage import percent
 from ectt.gui.engine import EngineResult
 from ectt.gui.enginerun import EngineRun
 from ectt.gui.environments import ProjectSession
+from ectt.gui.errors import ErrorReader, ask_for_error_fields, ended, explain_fields
 from ectt.gui.feedback import MessageLabel
 from ectt.gui.results import FinishedTest, RunOutcome, RunProgress
 from ectt.gui.resultspanel import show_source
@@ -140,10 +144,13 @@ class TreePanel(QWidget):
         self._queue: list[list[str]] = []
         self._plan: list[list[list[str]]] = []
         self._process: QProcess | None = None
+        self._complaints: list[str] = []  # what the running command itself said went wrong
         self._loading: EngineRun | None = None
         self._after: list[Callable[[], None]] = []  # what waits for the load under way
         self._entry: LogEntry | None = None
         self._cancelled = False
+        #: Asks whether to generate stubs for the listed units; a test replaces it.
+        self.confirm_stubs: Callable[[list[str]], bool] = self._ask_stubs
         self.progress: RunProgress | None = None
         self._errors = ""
         self._units: tuple[tuple[str, str], ...] = ()  # (environment, unit) of each planned unit
@@ -195,6 +202,7 @@ class TreePanel(QWidget):
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
         self.console.setAccessibleName(text_for("gui.console.label"))
+        consolelinks.attach(self.console, self._open_location)
 
         def button(name: str) -> QPushButton:
             push = QPushButton(text_for(f"gui.tree.{name}"))
@@ -553,6 +561,10 @@ class TreePanel(QWidget):
             return not show_source(self.details, self.tree.root, node.source_file, node.source_line)
         return not show_source(self.details, self.tree.root, node.file, node.line)
 
+    def _open_location(self, found: BuildDiagnostic) -> None:
+        self.lower_tabs.setCurrentWidget(self.details)
+        show_source(self.details, self.tree.root if self.tree is not None else "", found.file, found.line)
+
     def request_edit(self) -> None:
         node = self.selected()
         if node is not None:
@@ -591,6 +603,12 @@ class TreePanel(QWidget):
         if self.tree is not None:
             self._run([self.tree.node.id])
 
+    def _ask_stubs(self, units: list[str]) -> bool:
+        answer = QMessageBox.question(
+            self, text_for("gui.tree.stubs_title"), text_for("gui.tree.stubs_ask", units="\n".join(units))
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
     def _run(self, ids: list[str]) -> None:
         if self.tree is None or self._process is not None or self.loading:
             return
@@ -602,7 +620,14 @@ class TreePanel(QWidget):
         untested: list[str] = []  # refusals of units without a test: they cost the run nothing
         planned: list[int] = []
         units: list[tuple[str, str]] = []
+        missing = {(u.environment, u.unit): names for u in runs if (names := u.missing_stubs(self.tree))}
+        asked_for = [text_for("gui.tree.stubs_item", unit=unit, names=", ".join(names))
+                     for (_env, unit), names in missing.items()]
+        generate = bool(missing) and self.confirm_stubs(list(dict.fromkeys(asked_for)))
         for unit_run in runs:
+            key = (unit_run.environment, unit_run.unit)
+            if generate and key in missing:
+                unit_run = replace(unit_run, make_stubs=True)  # noqa: PLW2901
             commands, refusal = unit_run.commands(self.tree, self.cflags.text())
             if refusal:
                 self.console.appendPlainText(refusal)
@@ -681,8 +706,11 @@ class TreePanel(QWidget):
         process.readyReadStandardError.connect(self._read_errors)
         process.finished.connect(self._step_finished)
         process.errorOccurred.connect(self._step_failed)
+        ask_for_error_fields(process)
         self._process = process
+        self._reader = ErrorReader()
         self._errors = ""
+        self._complaints = []
         self._selected()
         self._show_progress()
         process.start(program, arguments)
@@ -699,14 +727,22 @@ class TreePanel(QWidget):
                 self._show_progress()
                 if self.progress.finished is not None:
                     self.test_finished.emit(FinishedTest(*self._units[self.progress.unit], *self.progress.finished))
-            elif line:
-                self.console.appendPlainText(line)
+            elif line and (kept := self._reader.feed(line)) is not None:
+                self.console.appendPlainText(kept)
+                if kept.startswith("ectt: "):
+                    self._complaints.append(kept.removeprefix("ectt: "))
 
     def _take_output(self) -> None:
         if self._process is not None:
             self._read_errors(last=True)
             data = bytes(self._process.readAllStandardOutput().data())
-            self.console.appendPlainText(data.decode("utf-8", errors="replace").rstrip("\n"))
+            output = data.decode("utf-8", errors="replace").rstrip("\n")
+            self.console.appendPlainText(output)
+            if (report := parse_report(output)) is not None and report.outcome == "build_failed":
+                self.console.appendPlainText("\n".join(report.raw))  # as lines, so their places can be opened
+            if explanation := self._reader.finish():
+                self.console.appendPlainText(explanation)
+                self._complaints.append(explanation)  # its error line was held back from the complaints
             self._process.deleteLater()
             self._process = None
 
@@ -717,7 +753,7 @@ class TreePanel(QWidget):
     def _step_failed(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart and self._process is not None:
             self._record(failed_outcome())
-            problem = self._process.errorString()
+            problem = explain_fields({"category": "internal", "message": self._process.errorString()})
             self.console.appendPlainText(problem)
             self._process = None
             self._queue, self._plan = [], []
@@ -728,7 +764,9 @@ class TreePanel(QWidget):
         command = self._process.arguments()[2] if self._process is not None else ""
         self._record(exit_outcome(code, crashed=status == QProcess.ExitStatus.CrashExit))
         self._take_output()
-        self.console.appendPlainText(text_for("gui.exit", code=code))
+        self.console.appendPlainText(ended(code))
+        if code and self._complaints and not self._cancelled:
+            self.refused.emit("\n".join(self._complaints))
         if code and command == "generate-harness" and not self._cancelled:
             if self._queue and can_build_anyway(self._queue[0]):
                 self.console.appendPlainText(text_for("gui.tree.harness_kept"))

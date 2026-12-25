@@ -8,6 +8,7 @@ import os
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
+from ectt.cli.errors import ERROR_FIELDS_ENV
 from ectt.gui.commandline import kill_process_tree, process_command
 from ectt.gui.commandlog import (
     LOG,
@@ -17,6 +18,7 @@ from ectt.gui.commandlog import (
     failed_outcome,
 )
 from ectt.gui.engine import EngineResult
+from ectt.gui.errors import explain, explain_fields
 
 __all__ = ["EngineRun"]
 
@@ -41,6 +43,7 @@ class EngineRun(QObject):
         process = self._process = QProcess(self)
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("PYTHONIOENCODING", "utf-8")  # a pipe otherwise takes the locale's code page on Windows
+        environment.insert(ERROR_FIELDS_ENV, "1")
         process.setProcessEnvironment(environment)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._failed)
@@ -64,7 +67,7 @@ class EngineRun(QObject):
     def _failed(self, error: QProcess.ProcessError) -> None:
         if error != QProcess.ProcessError.FailedToStart or self._process is None:
             return
-        problem, self._process = self._process.errorString(), None
+        problem, self._process = explain_fields({"category": "internal", "message": self._process.errorString()}), None
         if self._entry is not None:
             LOG.finish(self._entry, failed_outcome())
         self.done.emit([*self._results, EngineResult(-1, None, problem)])
@@ -84,7 +87,7 @@ class EngineRun(QObject):
             data = None
         if status == QProcess.ExitStatus.CrashExit:
             code = code or -1
-        self._results.append(EngineResult(code, data, err.strip()))
+        self._results.append(EngineResult(code, data, explain(err.strip())))
         if code or len(self._results) == len(self._commands):
             self.done.emit(self._results)
         else:
