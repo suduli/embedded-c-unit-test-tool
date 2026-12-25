@@ -7,8 +7,8 @@ pip install "ectt[gui]"
 python -m ectt.gui
 ```
 
-Everything the window does, it does by running the same commands as the command line, so nothing can be done here that a
-terminal cannot do. The Console tab shows each command.
+Apart from expanding ranges (Test cases tab), everything the window does, it does by running the same commands as the
+command line, so nothing else can be done here that a terminal cannot do. The Console tab shows each command.
 
 ## The window
 
@@ -128,9 +128,18 @@ put the cursor on it and press Enter, to open the source there.
 The **Test cases** tab shows one row per case of the function chosen with **Edit tests**: its parameters, the initial
 value of each global the function accesses, the expected return value and the expected final globals. Columns and
 types come from the analysis file given in the tree's **Run settings**; without one, only the values the cases already hold have
-columns. Some values cannot be changed here (hover for the reason): a member or element, a structured return or a
+columns. Some values cannot be changed here (hover for the reason): a structured return or a
 global the harness cannot use. A float result can be edited only where the case already has a tolerance for it, and no
-case is added to a function with a struct or union parameter, or without an analysis file when it has no case yet.
+case is added to a function with a parameter the editor cannot give, or without an analysis file when it has no case yet.
+
+A struct, union or array has one column; choosing its cell opens its members and elements in a tree under the table,
+to any depth. Enumerations are chosen by name, and a number outside its type, or text that is no number where one is
+needed, is refused with the reason; a name or C expression is accepted and judged by the compiler. Giving a value to
+one member of a union drops the others. In the tree, Enter or F2 edits the value and the arrow keys open and close
+nodes. An array, struct or union parameter with no member given can instead be typed in its cell as one C expression,
+such as the name of a global. Unnamed members, a structured return and output parameters are not offered. A pointer
+parameter, or a pointer member of a parameter, is typed as a C expression; a pointer or `long double` member of a global
+cannot be set or checked. The first 1024 elements of an array are shown.
 **Reload** reads the file again. A blank cell means "not given". The **Notes** column names a parameter with no value.
 
 **Add** and **Copy** create a case with an id the tool picks; a copy keeps the stubs, requirements and suites.
@@ -139,7 +148,14 @@ else since it was loaded is not overwritten, and a file with comments is written
 Opening another function or closing the window with unsaved edits asks first. A unit with no `.tests` file gets
 `tests/<unit key>.tests` on the first save. The tab does nothing the commands
 [`test-case-form`](commands.md#test-case-form), [`test-case-show`](commands.md#test-case-show) and
-[`test-case-save`](commands.md#test-case-save) cannot do. Static functions, type checks, stubs and ranges are not
+[`test-case-save`](commands.md#test-case-save) cannot do, except **Ranges**, which only the window offers. It makes several cases from the current one. Give a lowest and highest value (and a step) for one or more
+integer inputs; every combination becomes a case, as ranged inputs do in the engine, and each expects what the base
+case expects. **Boundary values only** gives lowest, lowest + 1, the middle, highest - 1 and highest instead, one input
+at a time or in every combination, optionally with the values just outside the range marked as robustness cases; their
+expected results are left blank. A case saved without expected results does not check them (stub call expectations are still checked), so give them before you save; a float global saved blank also loses its tolerance, which only the `.tests` file can give back. The dialog says how many cases will be created before it creates them, and refuses more
+than 1000. Nothing reaches the file until **Save**. Members of structured inputs and float inputs take no range.
+
+Static functions and stubs are not
 offered yet.
 
 ## C source tab
