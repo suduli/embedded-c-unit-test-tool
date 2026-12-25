@@ -352,3 +352,36 @@ def test_a_file_that_turns_out_to_be_a_unit_is_not_saved(tmp_path: Path) -> None
 
     assert not panel.save()
     assert path.read_bytes() == b"int a;\n" and panel.dirty and panel.message.text()
+
+
+def test_shift_enter_and_a_pasted_line_separator_save_as_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "test_a.c"
+    path.write_bytes(b"int a;\r\n")
+    panel = _panel(tmp_path)
+    assert panel.open_path(path)
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    QTest.keyClick(panel.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    assert panel.editor.document().blockCount() == 3  # a real line, so it is numbered
+    _type_at_end(panel, "int b;\u2028int c;")
+
+    assert panel.save()
+
+    assert path.read_bytes() == b"int a;\r\n\r\nint b;\r\nint c;"
+
+
+def test_save_as_onto_its_own_file_still_asks_about_another_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "test_a.c"
+    path.write_bytes(b"int a;\n")
+    panel = _panel(tmp_path)
+    assert panel.open_path(path)
+    _type_at_end(panel, "x")
+    path.write_bytes(b"theirs\n")
+    asked = _answer(monkeypatch, _Buttons.Cancel)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(path), ""))
+
+    assert not panel.save_as()
+
+    assert path.read_bytes() == b"theirs\n"
+    assert len(asked) == 1

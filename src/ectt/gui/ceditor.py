@@ -49,11 +49,15 @@ class _CodeEdit(SourceView):
 
     def text(self) -> str:
         # Not toPlainText(): that turns a no-break space into a space.
-        return self.document().toRawText().replace("\u2029", "\n")
+        return self.document().toRawText().replace("\u2029", "\n").replace("\u2028", "\n")
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:  # Tab types a tab here, so this is the way out by keyboard
             QWidget.focusNextPrevChild(self, True)  # the view's own version refuses
+            return
+        if event.matches(QKeySequence.StandardKey.InsertLineSeparator):  # Shift+Enter: a real line
+            if not self.isReadOnly():
+                self.textCursor().insertBlock()
             return
         super().keyPressEvent(event)
 
@@ -213,8 +217,10 @@ class CEditorPanel(QWidget):
         path = Path(chosen)
         if self._is_unit(path):
             return self._refuse_unit(path)
+        if self._path is not None and path.exists() and self._path.exists() and path.samefile(self._path):
+            return self.save()  # its own file: the other-writer check applies
         form = self._file
-        if path.exists() and path != self._path:
+        if path.exists():
             if not self._ask("gui.csource.replace", path):
                 return False
             there, _why = read_source(path)
