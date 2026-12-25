@@ -7,8 +7,8 @@ pip install "ectt[gui]"
 python -m ectt.gui
 ```
 
-Everything the window does, it does by running the same commands as the command line, and apart from expanding ranges
-(Test cases tab) nothing can be done here that a terminal cannot do. The Console tab shows each command.
+Apart from expanding ranges (Test cases tab), everything the window does, it does by running the same commands as the
+command line, so nothing else can be done here that a terminal cannot do. The Console tab shows each command.
 
 ## The window
 
