@@ -78,5 +78,7 @@ it because they compared the document with my own reading of the schema, not wit
 - **Vendoring the schema:** the OMG `reqif.xsd` is not in the repository (redistribution is the
   owner's call), so the conformance test below is optional and skips without a local copy.
 - **Interchange with a live external tool** (opening the file in one) has not been done.
-- **Re-import of traceability links** (relations back into associations) is not part of
-  TOOL-TRC-070 and is not implemented; only requirements round-trip.
+- **Re-import of traceability links** is implemented (`import_reqif_with_associations`) and
+  tested by `tests/trc/test_reqif_associations.py` and `tests/trc/test_property_roundtrip.py`:
+  export then import gives back the same requirement-to-test pairs. An earlier version of this
+  note said it was not implemented.
