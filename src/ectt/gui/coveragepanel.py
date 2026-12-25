@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEvent, Qt, QUrl
+from PySide6.QtCore import QEvent, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
@@ -42,7 +42,10 @@ _TONE = {"covered": "pass_", "partial": "timeout", "uncovered": "fail", "justifi
 
 
 class CoveragePanel(QWidget):
-    """Choose an environment and a unit of the loaded tree; read its lines; open a report."""
+    """Choose an environment and a unit of the loaded tree; read its lines; make or open a report."""
+
+    #: The chosen unit, or what is known of it, changed.
+    unit_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -71,6 +74,9 @@ class CoveragePanel(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(text_for("gui.tab.coverage"))
         self.report = QPushButton(text_for("gui.coverage.open_report"))
+        self.generate = QPushButton(text_for("gui.action.generate_report"))
+        self.generate.setEnabled(False)
+        self.why = MessageLabel()  # why no report can be generated
         self.message = MessageLabel()
 
         overview = QScrollArea()
@@ -96,8 +102,10 @@ class CoveragePanel(QWidget):
         split.setStretchFactor(1, 3)
         layout = QVBoxLayout(self)
         layout.addWidget(split, 1)
+        layout.addWidget(self.why)
         last = QHBoxLayout()
         last.addWidget(self.message, 1)
+        last.addWidget(self.generate)
         last.addWidget(self.report)
         layout.addLayout(last)
 
@@ -127,6 +135,10 @@ class CoveragePanel(QWidget):
         self._show()
 
     def _show(self) -> None:
+        self._read()
+        self.unit_changed.emit()
+
+    def _read(self) -> None:
         if self._tree is None or not self.environment.currentText() or not self.unit.currentText():
             self.show_annotation(None)
             return
