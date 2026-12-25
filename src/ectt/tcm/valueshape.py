@@ -36,8 +36,10 @@ _INTEGER = re.compile(r"^([+-]?)\s*(0[xX][0-9a-fA-F]+|0[bB][01]+|0[0-7]*|[1-9][0
 _FLOATING = re.compile(
     r"^[+-]?\s*((\d+\.\d*|\.\d+)([eE][+-]?\d+)?|\d+[eE][+-]?\d+|0[xX][0-9a-fA-F.]+[pP][+-]?\d+)[fFlL]?$"
 )
-#: A token that starts with a digit, which therefore has to be a number.
-_NUMBER_TOKEN = re.compile(r"(?<![\w.])\d[\w.]*")
+#: A token that starts like a number, which therefore has to be one, its signed exponent with it.
+_NUMBER_TOKEN = re.compile(
+    r"(?<![\w.])(?:0[xX][0-9a-fA-F.]*(?:[pP][+-]?\d+)?|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)[\w.]*"
+)
 
 
 def shape_of(type_ref: str, types: Mapping[str, TypeModel], name: str = "") -> Shape:
@@ -81,7 +83,8 @@ def _shape(ref: str, types: Mapping[str, TypeModel], alias: str, seen: tuple[str
     if model.kind in ("pointer", "function_pointer"):
         return {"kind": "pointer", "type": alias or "pointer"}
     if model.kind == "enum":
-        spelled = alias or (f"enum {model.name}" if model.name else "enum")
+        # An enumeration with no name at all is an int to the generator, which has to class it.
+        spelled = alias or (f"enum {model.name}" if model.name else "int")
         values = {e.name: e.value for e in model.enumerators}
         return {"kind": "enum", "type": spelled, "names": [e.name for e in model.enumerators], "values": values}
     if model.kind == "array":
@@ -147,7 +150,8 @@ def value_problem(shape: Shape, text: str) -> str:
         return refuse
     if kind == "float":
         numbers = _NUMBER_TOKEN.findall(text)
-        return "" if all(_integer(n) is not None or _FLOATING.match(n) for n in numbers) else refuse
+        good = _FLOATING.match(text) or all(_integer(n) is not None or _FLOATING.match(n) for n in numbers)
+        return "" if good else refuse
     number = _integer(text)
     if number is None:
         if _FLOATING.match(text) or any(_integer(n) is None for n in _NUMBER_TOKEN.findall(text)):

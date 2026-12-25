@@ -101,6 +101,9 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
     for p in function.parameters:
         shape = shape_of(p.type, types)
         spelled = spell_type(p.type, types) or "?"
+        model = types.get(p.type.removeprefix("ref:"))
+        if model is not None and model.kind == "array" and not model.size:
+            shape = {"kind": "pointer", "type": spelled}  # ``a[]`` is a pointer to C: an expression
         parameters.append(
             {"name": p.name, "type": spelled, "usable": shape["kind"] != "unsupported", "shape": shape}
         )

@@ -179,9 +179,11 @@ class CaseEditorPanel(QWidget):
         assert session is not None
         why = session.why_not(case_id, column)
         text = session.value(case_id, column)
-        if column.composite:
-            # Given member by member in the tree; the cell only sums them up.
-            text = text or ", ".join(f"{path.lstrip('.')}={value}" for path, value in session.leaves(case_id, column).items())
+        leaves = session.leaves(case_id, column) if column.composite else {}
+        if column.composite and (leaves or column.section != "parameters"):
+            # Given member by member in the tree; the cell only sums them up. A parameter
+            # with none can still be given as one expression.
+            text = text or ", ".join(f"{path.lstrip('.')}={value}" for path, value in leaves.items())
             why = why or text_for("gui.cases.why.tree")
         return self._cell(text, column.editable and not why, why)
 
@@ -272,6 +274,8 @@ class CaseEditorPanel(QWidget):
         self.table.blockSignals(True)
         item.setText(session.value(case_id, column))
         self.table.blockSignals(False)
+        if column.composite and not self.values.isHidden():
+            self.values.refresh()
         self._note(item.row(), case_id)
         self._buttons()
 

@@ -318,6 +318,7 @@ _DEFAULT_MESSAGES = {
     'gui.cases.why.unknown': 'not a parameter of the function now; blank it to drop it',
     'gui.cases.no_value': 'no value for {name}',
     'gui.cases.why.structured': 'the function takes a type here that the editor cannot give',
+    'gui.cases.why.leaf': 'the harness cannot set or check a member of this type of a global',
     'gui.cases.why.tree': 'a structured value; edit it in the tree below',
     'gui.values.table': 'Members and elements of the selected value',
     'gui.values.field': 'Member',

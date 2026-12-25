@@ -112,8 +112,6 @@ class ValueTree(QTreeWidget):
             item.setData(0, _SHAPE, child)
             if child["kind"] in COMPOSITE:
                 item.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
-            elif child["kind"] != "unsupported":
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             self._value(item)
         self.blockSignals(False)
 
@@ -130,7 +128,11 @@ class ValueTree(QTreeWidget):
             item.setText(1, str(given) if given else "")
             return
         item.setText(1, session.value(self._case, column, path))
-        item.setToolTip(1, session.why_not(self._case, column, path))
+        why = session.why_not(self._case, column, path)
+        item.setToolTip(1, why)
+        editable = not why and shape["kind"] != "unsupported"
+        flag = Qt.ItemFlag.ItemIsEditable
+        item.setFlags(item.flags() | flag if editable else item.flags() & ~flag)
 
     def refresh(self) -> None:
         """Show the values the session holds now."""

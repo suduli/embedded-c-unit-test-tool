@@ -243,6 +243,8 @@ class CaseEditSession:
         needs = (column.section, column.name) in self._tolerance
         if path and column.shape is not None:
             leaf = leaf_shape(column.shape, _split(column.name + path)[1])
+            if column.section != "parameters" and (leaf is None or leaf["kind"] in ("pointer", "other", "unsupported")):
+                return text_for("gui.cases.why.leaf")
             needs = column.section == "expected_globals" and leaf is not None and leaf["kind"] == "float"
         if needs:
             case = self._cases.get(self._new.get(case_id, case_id))
@@ -265,6 +267,10 @@ class CaseEditSession:
             return text_for("gui.values.refused", name=column.name + path, problem=problem)
         if text and path and column.shape is not None:
             self._leave_one_member(case_id, column, steps)
+        if text and column.composite and column.section == "parameters":
+            # A parameter is given whole or member by member, never both.
+            for other in ("",) if path else self.leaves(case_id, column):
+                self._change(case_id, column, other, "")
         self._change(case_id, column, path, text)
         return ""
 
