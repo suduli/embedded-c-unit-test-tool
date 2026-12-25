@@ -9,6 +9,10 @@ invalidated when the associated source changes), plus the recorded PLAN-001
 justification invalidates it, and the next report shows the construct as
 uncovered rather than justified.
 
+A justification is for a range of lines, or for one condition of a decision
+(``condition``, with the decision's ``expression``); the second never makes a
+line ``justified``.
+
 Binding granularity is deliberately the whole source file: a justification
 records the source digest at acceptance time; when the current digest of that
 file differs, the justification evaluates ``invalidated``. This is
@@ -18,6 +22,7 @@ justification is never shown as valid.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import re
 from collections.abc import Mapping, Sequence
@@ -73,6 +78,10 @@ class Justification:
     date: str
     rationale: str
     source_digest: str
+    #: Set together for a condition justification: which condition (0-based, as measured) of which decision.
+    condition: int | None = None
+    expression: str = ""
+    function: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id or any(char.isspace() for char in self.id):
@@ -102,7 +111,7 @@ class Justification:
                     f"justification '{self.id}' requires a non-empty {field_name} (TOOL-COV-150)",
                     reason="missing_justification_field",
                 )
-        if not isinstance(self.date, str) or not _DATE_RE.match(self.date):
+        if not isinstance(self.date, str) or not _DATE_RE.match(self.date) or not _is_date(self.date):
             raise CoverageError(
                 f"justification '{self.id}' date must be an ISO YYYY-MM-DD string, got {self.date!r}",
                 reason="invalid_justification_date",
@@ -112,13 +121,25 @@ class Justification:
                 f"justification '{self.id}' source_digest must be a 64-hex sha256 digest",
                 reason="invalid_source_digest",
             )
+        if self.condition is None:
+            return
+        if not isinstance(self.condition, int) or isinstance(self.condition, bool) or self.condition < 0:
+            raise CoverageError(
+                f"justification '{self.id}' condition must be a condition index from 0",
+                reason="invalid_condition",
+            )
+        if not self.expression or self.start_line != self.end_line:
+            raise CoverageError(
+                f"justification '{self.id}' of a condition names its decision's expression and one line",
+                reason="invalid_condition",
+            )
 
     def covers_line(self, line_number: int) -> bool:
-        """True when the line number lies inside the justified region."""
-        return self.start_line <= line_number <= self.end_line
+        """True when the line number lies inside the justified region; a condition justifies no line."""
+        return self.condition is None and self.start_line <= line_number <= self.end_line
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        record: dict[str, Any] = {
             "author": self.author,
             "date": self.date,
             "end_line": self.end_line,
@@ -128,6 +149,21 @@ class Justification:
             "source_digest": self.source_digest,
             "start_line": self.start_line,
         }
+        return record | self.condition_fields()
+
+    def condition_fields(self) -> dict[str, Any]:
+        """What names the condition; empty for a justification of lines."""
+        if self.condition is None:
+            return {}
+        return {"condition": self.condition, "expression": self.expression, "function": self.function}
+
+
+def _is_date(text: str) -> bool:
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def evaluate_justification(justification: Justification, current_digest: str) -> str:

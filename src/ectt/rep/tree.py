@@ -38,6 +38,7 @@ from ectt.bld.hostcoverage import PUBLISHED
 from ectt.core.errors import EcttError
 from ectt.cov import read_gcov_document
 from ectt.cov.justification import AnnotatedLine, annotate_coverage
+from ectt.cov.justification_store import load_justifications, source_digest
 from ectt.cov.merge import _merge_files
 from ectt.cov.metrics import branch_coverage, function_coverage
 from ectt.cov.model import GcovDocument, GcovFile, GcovFunction, GcovLine
@@ -61,6 +62,7 @@ __all__ = [
     "filter_tree",
     "find_node",
     "output_root_of",
+    "unit_coverage",
     "unit_key",
 ]
 
@@ -874,6 +876,10 @@ class UnitAnnotation:
     stale: bool
     lines: tuple[AnnotatedLine, ...]
     problems: tuple[str, ...]
+    #: Something is recorded as justified for this unit, lines or conditions, valid or not.
+    justified: bool = False
+    #: The ids of the unit's justifications that no longer apply: the source changed since.
+    invalidated: tuple[str, ...] = ()
 
 
 def environment_units(project: Project, name: str) -> list[str] | None:
@@ -886,15 +892,41 @@ def environment_units(project: Project, name: str) -> list[str] | None:
 
 
 def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:
-    """Per-line status of ``unit`` in ``environment``: covered, partial or uncovered.
+    """Per-line status of ``unit`` in ``environment``: covered, partial, uncovered or justified.
 
-    ``justified`` is not produced: the justification ledger is WP-COV-09, so no line can be justified yet.
+    A line no test ran is ``justified`` when a recorded justification of this source covers it; the tree's
+    counts do not change, so justified is never counted as covered. A damaged store is an error.
     The lines come from the loader the tree's counts use, so the two agree.
     """
     problems: list[str] = []
+    records = tuple(record for record in load_justifications(project) if record.file == unit)
+    digest = (source_digest(project, unit) or "") if records else ""  # no store, no extra file checks
+    justified = bool(records)
+    stale = tuple(sorted(record.id for record in records if record.source_digest != digest))
+
+    def answer(
+        file: str, reason: str, outdated: bool, lines: tuple[AnnotatedLine, ...] = ()
+    ) -> UnitAnnotation:
+        return UnitAnnotation(
+            environment, unit, file, not reason, reason, outdated, lines, tuple(problems), justified, stale
+        )
+
     if not (project.root / unit).is_file():
         # The tree marks such a unit stale; so does this, rather than measuring against a file that is gone.
-        return UnitAnnotation(environment, unit, "", False, "source_missing", False, (), tuple(problems))
+        return answer("", "source_missing", False)
+    coverage = unit_coverage(project, environment, unit, problems)
+    if not coverage.lines:
+        return answer("", "stale" if coverage.outdated else "no_coverage_data", coverage.outdated)
+    numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
+    document = GcovDocument(
+        format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
+    )
+    annotated = annotate_coverage(document, records, {unit: digest})
+    return answer(coverage.file, "", coverage.outdated, annotated.files[0].lines)
+
+
+def unit_coverage(project: Project, environment: str, unit: str, problems: list[str]) -> UnitCoverage:
+    """``unit``'s current coverage in ``environment``, merged over its runs as the tree merges it."""
     results_dir = output_root_of(project) / environment / "results"
     ran = _load_results(results_dir, problems)
     sources = [unit, *sorted(ran[unit].sources if unit in ran else ())]
@@ -902,17 +934,7 @@ def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnota
     coverage = _load_unit_coverage(results_dir, project, {unit: sources}, problems, superseded)[unit]
     if coverage.outdated:
         problems.append("coverage measured before the source changed is left out")
-    if not coverage.lines:
-        reason = "stale" if coverage.outdated else "no_coverage_data"
-        return UnitAnnotation(environment, unit, "", False, reason, coverage.outdated, (), tuple(problems))
-    numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
-    document = GcovDocument(
-        format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
-    )
-    annotated = annotate_coverage(document, (), {})
-    return UnitAnnotation(
-        environment, unit, coverage.file, True, "", coverage.outdated, annotated.files[0].lines, tuple(problems)
-    )
+    return coverage
 
 
 def find_node(root: Node, node_id: str) -> Node | None:

@@ -1,0 +1,488 @@
+# implements: TOOL-COV-140, TOOL-COV-150, TOOL-UIX-290
+"""Recording a coverage-by-analysis justification: the project store and ``justification-add``.
+
+The end-to-end tests run the real commands over a real C unit built with the host GCC, and read the
+real outputs back: ``coverage-annotate``, ``project-tree`` and the HTML report of ``coverage-run``.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ectt.cli.dispatch import run
+from ectt.cov.errors import CoverageError
+from ectt.cov.justification import Justification, compute_source_digest
+from ectt.cov.justification_store import STORE, add_justification, load_justifications
+from ectt.prj.environments import (
+    ENVIRONMENT_FRAMEWORKS,
+    Environment,
+    create_environment,
+)
+from ectt.prj.errors import CommentPreservationError
+from ectt.prj.project import Project
+from ectt.rep.tree import unit_key
+from ectt.tcm.datacases import (
+    DataDrivenTestCase,
+    TestCaseExpected,
+    TestCaseInputs,
+    TestCasesFile,
+    refresh_digest,
+    save_test_cases_file,
+)
+
+UNIT = "src/calc.c"
+SIGN = """\
+int sign(int a)
+{
+    if (a < 0) {
+        return -1;
+    }
+    return 1;
+}
+"""
+BOTH = """\
+int both(int a, int b)
+{
+    if (a > 0 && b > 0) {
+        return 1;
+    }
+    return 0;
+}
+"""
+
+
+def _gcc_major() -> int:
+    if shutil.which("gcc") is None or shutil.which("gcov") is None:
+        return 0
+    version = subprocess.run(["gcc", "-dumpversion"], capture_output=True, text=True, check=False).stdout
+    return int(version.split(".")[0] or 0)
+
+
+needs_gcc = pytest.mark.skipif(not _gcc_major(), reason="needs gcc and gcov")
+needs_gcc14 = pytest.mark.skipif(_gcc_major() < 14, reason="needs GCC 14 (-fcondition-coverage)")
+
+
+def _record(**overrides: Any) -> Justification:
+    values: dict[str, Any] = {
+        "id": "J-1", "file": UNIT, "start_line": 4, "end_line": 4, "author": "A. Reviewer",
+        "date": "2026-12-25", "rationale": "unreachable: the caller checks the sign\nsee the safety case",
+        "source_digest": compute_source_digest(SIGN),
+    }
+    values.update(overrides)
+    return Justification(**values)
+
+
+def _plain_project(tmp_path: Path) -> Project:
+    (tmp_path / "src").mkdir(parents=True)
+    (tmp_path / UNIT).write_text(SIGN, encoding="utf-8", newline="\n")
+    return Project.create(tmp_path, name="Demo")
+
+
+# -- the store -------------------------------------------------------------------
+
+
+def test_a_project_without_a_store_has_no_justifications(tmp_path: Path) -> None:
+    project = _plain_project(tmp_path)
+
+    assert load_justifications(project) == ()
+    assert not (tmp_path / STORE).exists()
+
+
+def test_a_record_is_read_back_as_written_with_lf_line_ends(tmp_path: Path) -> None:
+    project = _plain_project(tmp_path)
+    line = _record()
+    condition = _record(id="J-2", expression="a > 0 && b > 0", condition=1, function="both")
+
+    add_justification(project, line)
+    add_justification(project, condition)
+
+    assert load_justifications(project) == (line, condition)
+    assert b"\r" not in (tmp_path / STORE).read_bytes()
+
+
+def test_a_rationale_that_looks_like_yaml_survives_and_does_not_block_the_next_record(tmp_path: Path) -> None:
+    """A ``#`` in the text is not a comment in the file: the store stays writable."""
+    project = _plain_project(tmp_path)
+    awkward = (
+        'see #142: x # y, "quoted" \'single\' C:\\path é - { [ & * ! | > % @ `\n\n# not a comment\n'
+        + "a very long sentence " * 20
+        + "\n\tend # of it"
+    )
+    first = _record(rationale=awkward, author="# A: B")
+    second = _record(id="J-2", rationale="#")
+
+    add_justification(project, first)
+    add_justification(project, second)
+    add_justification(project, _record(id="J-3"))
+
+    assert load_justifications(project)[:2] == (first, second)
+
+
+def test_the_same_record_twice_is_refused_and_the_store_is_unchanged(tmp_path: Path) -> None:
+    project = _plain_project(tmp_path)
+    add_justification(project, _record())
+    before = (tmp_path / STORE).read_bytes()
+
+    with pytest.raises(CoverageError) as refused:
+        add_justification(project, _record(rationale="again"))
+
+    assert refused.value.reason == "already_justified"
+    assert (tmp_path / STORE).read_bytes() == before
+
+
+_GOOD = (
+    'schema_version: "1"\njustifications:\n- id: "J-1"\n  file: "src/calc.c"\n  start_line: "4"\n  end_line: "4"\n'
+    '  author: "a"\n  date: "2026-12-25"\n  rationale: "r"\n  source_digest: "' + "0" * 64 + '"\n'
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "not a mapping\n",
+        'schema_version: "1"\n',
+        'schema_version: "2"\njustifications: []\n',
+        'schema_version: "1"\njustifications: "none"\n',
+        'schema_version: "1"\njustifications: []\nother: "x"\n',
+        _GOOD.replace('  author: "a"\n', ""),
+        _GOOD.replace('  author: "a"\n', '  author: "a"\n  extra: "x"\n'),
+        _GOOD.replace('start_line: "4"', 'start_line: "four"'),
+        _GOOD.replace('start_line: "4"', 'start_line: "-4"'),
+        _GOOD.replace('"2026-12-25"', '"2026-13-45"'),
+        _GOOD.replace('"src/calc.c"', '"../outside.c"'),
+        _GOOD + _GOOD.split("justifications:\n")[1],
+        _GOOD + "  - {",
+    ],
+    ids=[
+        "empty", "scalar", "no-list", "newer", "not-a-list", "unknown-key", "missing-field", "unknown-field",
+        "word-line", "negative-line", "no-such-date", "outside-the-project", "duplicate-id", "bad-yaml",
+    ],
+)
+def test_a_malformed_store_is_an_error_and_is_left_as_it_is(tmp_path: Path, text: str) -> None:
+    """verifies: TOOL-COV-150 - a damaged store is never read as an empty one, and never overwritten."""
+    project = _plain_project(tmp_path)
+    (tmp_path / "coverage").mkdir()
+    (tmp_path / STORE).write_text(text, encoding="utf-8", newline="\n")
+    before = (tmp_path / STORE).read_bytes()
+
+    with pytest.raises(Exception) as loading:
+        load_justifications(project)
+    with pytest.raises(Exception):  # noqa: B017 - whatever refused to read it refuses to add to it
+        add_justification(project, _record(id="J-9"))
+
+    from ectt.core.errors import EcttError
+
+    assert isinstance(loading.value, EcttError)
+    assert (tmp_path / STORE).read_bytes() == before
+
+
+def test_the_good_store_of_the_cases_above_loads(tmp_path: Path) -> None:
+    project = _plain_project(tmp_path)
+    (tmp_path / "coverage").mkdir()
+    (tmp_path / STORE).write_text(_GOOD, encoding="utf-8", newline="\n")
+
+    assert [j.id for j in load_justifications(project)] == ["J-1"]
+
+
+def test_a_write_that_fails_leaves_the_old_store_and_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _plain_project(tmp_path)
+    add_justification(project, _record())
+    before = (tmp_path / STORE).read_bytes()
+
+    def fail(source: object, target: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        add_justification(project, _record(id="J-2"))
+
+    assert (tmp_path / STORE).read_bytes() == before
+    assert [p.name for p in (tmp_path / "coverage").iterdir()] == ["justifications.yaml"]
+
+
+def test_a_comment_in_the_store_is_not_silently_lost(tmp_path: Path) -> None:
+    project = _plain_project(tmp_path)
+    add_justification(project, _record())
+    store = tmp_path / STORE
+    store.write_text("# reviewed by the safety team\n" + store.read_text(encoding="utf-8"), encoding="utf-8")
+
+    with pytest.raises(CommentPreservationError):
+        add_justification(project, _record(id="J-2"))
+
+
+# -- end to end ------------------------------------------------------------------
+
+
+def _cli(*argv: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    code = run(list(argv), stdout=out, stderr=err)
+    return code, out.getvalue(), err.getvalue()
+
+
+def _ok(*argv: str) -> Any:
+    code, out, err = _cli(*argv)
+    assert code == 0, err + out
+    return json.loads(out) if out.strip().startswith("{") else out
+
+
+class _Made:
+    """A project whose path has a space, one unit and its cases; ``measure`` builds and runs it with coverage."""
+
+    def __init__(self, tmp_path: Path, source: str, function: str, inputs: list[tuple[dict[str, str], str]]) -> None:
+        self.base = tmp_path
+        self.root = tmp_path / "my project é"
+        (self.root / "src").mkdir(parents=True)
+        self.write(source)
+        project = Project.create(self.root, name="Demo", source_roots=["src"])
+        create_environment(
+            project, Environment("host", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(UNIT,))
+        )
+        cases = tuple(
+            refresh_digest(DataDrivenTestCase(
+                case_id=f"c.{number}", unit=UNIT, function=function, inputs=TestCaseInputs(parameters=given),
+                expected=TestCaseExpected(return_value=expected), stubs=(), content_digest="",
+            ))
+            for number, (given, expected) in enumerate(inputs)
+        )
+        (self.root / "tests").mkdir()
+        save_test_cases_file(TestCasesFile("1", cases), self.root / "tests" / "calc.tests")
+
+    def write(self, source: str) -> None:
+        (self.root / UNIT).write_text(source, encoding="utf-8", newline="\n")
+
+    @property
+    def analysis(self) -> str:
+        return str(self.base / "ana" / "analysis.json")
+
+    @property
+    def gcov(self) -> str:
+        return str(self.root / "build/ectt/host/results" / unit_key(UNIT) / "ectt-coverage.gcov.json")
+
+    def measure(self) -> None:
+        compdb = [{"directory": str(self.root), "file": UNIT, "arguments": ["gcc", "-c", UNIT]}]
+        (self.base / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+        _ok("analyze", "--compdb", str(self.base / "compile_commands.json"), "--root", str(self.root),
+            "--output", str(self.base / "ana"), "--system-headers-from", "gcc")
+        generated = self.root / "build/ectt/host/generated"
+        cases = str(self.root / "tests" / "calc.tests")
+        _ok("generate-harness", "--analysis", self.analysis, "--unit", UNIT, "--output", str(generated),
+            "--test-cases", cases)
+        _ok("build-run", "--root", str(self.root), "--unit", UNIT, "--harness", str(generated / "calc"),
+            "--output", str(Path(self.gcov).parent), "--test-cases", cases, "--coverage")
+
+    def annotate(self) -> dict[str, Any]:
+        return _ok("coverage-annotate", "--root", str(self.root), "--environment", "host", "--unit", UNIT)
+
+    def status(self, line: int) -> str:
+        return next(entry["status"] for entry in self.annotate()["lines"] if entry["line_number"] == line)
+
+    def counts(self) -> tuple[int, int]:
+        tree = _ok("project-tree", "--root", str(self.root), "--node", f"env:host/unit:{UNIT}")
+        node = tree.get("tree", tree)
+        return node["coverage"]["covered"], node["coverage"]["total"]
+
+    def add(self, *extra: str, line: int = 4, author: str = "A. Reviewer",
+            rationale: str = "the caller never passes <0 & that is checked") -> tuple[int, str, str]:
+        return _cli("justification-add", "--root", str(self.root), "--environment", "host", "--unit", UNIT,
+                    "--line", str(line), f"--author={author}", "--date", "2026-12-25",
+                    f"--rationale={rationale}", *extra)
+
+    def report(self) -> tuple[dict[str, Any], str]:
+        html = self.base / "report.html"
+        view = _ok("coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(self.root),
+                   "--gcov", self.gcov, "--analysis", self.analysis, "--version-text", f"gcc {_gcc_major()}.1.0",
+                   "--html", str(html))
+        return view, html.read_text(encoding="utf-8")
+
+
+def _rows(html: str) -> list[str]:
+    """The coverage figure rows of the report."""
+    return re.findall(r"<tr><td>src/calc\.c</td><td>[^<]+</td><td>\d+</td><td>[^<]+</td><td>[^<]+</td></tr>", html)
+
+
+@needs_gcc
+def test_a_justified_line_is_shown_as_justified_never_counted_and_stale_after_an_edit(tmp_path: Path) -> None:
+    """verifies: TOOL-COV-140, TOOL-COV-150, TOOL-UIX-290 - real build, real reports."""
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    assert made.status(4) == "uncovered"
+    counts = made.counts()
+    _view, plain = made.report()
+    assert "Justifications" not in plain
+
+    code, out, err = made.add()
+    assert code == 0, err
+    written = json.loads(out)["justification"]
+    assert written["source_digest"] == compute_source_digest(SIGN)
+
+    answer = made.annotate()
+    (line,) = [entry for entry in answer["lines"] if entry["line_number"] == 4]
+    assert (line["status"], line["justification_id"], line["count"]) == ("justified", written["id"], 0)
+    assert answer["justifications"] == "recorded" and answer["invalidated"] == []
+    assert made.counts() == counts  # justified is not covered: the tree's figure does not move
+    view, html = made.report()
+    assert _rows(html) and _rows(html) == _rows(plain)
+    assert f'<span class="justified" title="{written["id"]}">' in html
+    assert "A. Reviewer" in html and "&lt;0 &amp; that is checked" in html and "2026-12-25" in html
+    assert [(entry["id"], entry["state"]) for entry in view["justifications"]] == [(written["id"], "valid")]
+
+    again = made.add()
+    assert again[0] != 0 and "already" in again[2]
+
+    made.write(SIGN.replace("return 1;", "return 1; /* changed */"))
+    stale = made.annotate()
+    assert (stale["reason"], stale["invalidated"]) == ("stale", [written["id"]])
+    made.measure()
+    assert made.status(4) == "uncovered"
+    assert made.annotate()["invalidated"] == [written["id"]]
+    view, html = made.report()
+    assert 'class="justified"' not in html and "no longer applies" in html
+    assert [(entry["id"], entry["state"]) for entry in view["justifications"]] == [(written["id"], "invalidated")]
+
+    code, _out, err = made.add()  # the changed source can be justified afresh
+    assert code == 0, err
+    assert made.status(4) == "justified"
+
+
+@needs_gcc
+def test_covered_wins_over_a_justification(tmp_path: Path) -> None:
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    assert made.add()[0] == 0
+    cases = made.root / "tests" / "calc.tests"
+    negative = refresh_digest(DataDrivenTestCase(
+        case_id="c.neg", unit=UNIT, function="sign", inputs=TestCaseInputs(parameters={"a": "-1"}),
+        expected=TestCaseExpected(return_value="-1"), stubs=(), content_digest="",
+    ))
+    save_test_cases_file(TestCasesFile("1", (negative,)), cases)
+
+    made.measure()
+
+    assert made.status(4) == "covered"
+    assert 'class="justified"' not in made.report()[1]
+
+
+@needs_gcc
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"line": 6}, "not uncovered"),
+        ({"line": 2}, "not in the coverage"),
+        ({"line": 400}, "not in the coverage"),
+        ({"line": 0}, "positive"),
+        ({"author": "  "}, "author"),
+        ({"rationale": ""}, "rationale"),
+    ],
+    ids=["covered", "not-instrumented", "past-the-end", "line-zero", "blank-author", "blank-rationale"],
+)
+def test_what_is_not_an_uncovered_construct_or_is_blank_is_refused_and_nothing_is_written(
+    tmp_path: Path, options: dict[str, Any], message: str
+) -> None:
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+
+    code, _out, err = made.add(**options)
+
+    assert code != 0 and message in err
+    assert not (made.root / STORE).exists()
+
+
+@needs_gcc
+def test_a_unit_without_current_coverage_cannot_be_justified(tmp_path: Path) -> None:
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+
+    code, _out, err = made.add()
+
+    assert code != 0 and "no_coverage_data" in err
+    assert not (made.root / STORE).exists()
+
+
+@needs_gcc14
+def test_a_condition_is_justified_by_its_expression_and_index(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-290 - one unshown condition of a decision, on a line that itself ran."""
+    made = _Made(tmp_path, BOTH, "both", [({"a": "1", "b": "2"}, "1"), ({"a": "0", "b": "2"}, "0")])
+    made.measure()
+    decision = "a > 0 && b > 0"
+    view, plain = made.report()
+    (measured,) = view["measurement"]["decisions"]
+    shown = [(c["seen_true"], c["seen_false"]) for c in measured["conditions"]]
+    assert shown == [(True, True), (True, False)]
+
+    def add(index: int, expression: str = decision, *, analysis: str = made.analysis) -> tuple[int, str, str]:
+        options = ["--condition", str(index), "--expression", expression]
+        return made.add(*options, *(["--analysis", analysis] if analysis else []), line=3)
+
+    for refused, message in (
+        (add(0), "not uncovered"),
+        (add(2), "not in the coverage"),
+        (add(1, "b > 0"), "not in the coverage"),
+        (add(1, analysis=""), "--analysis"),
+        (made.add("--condition", "1", line=3), "--expression"),
+    ):
+        assert refused[0] != 0 and message in refused[2], refused[2]
+    assert not (made.root / STORE).exists()
+
+    code, out, err = add(1)
+    assert code == 0, err
+    written = json.loads(out)["justification"]
+    assert (written["condition"], written["expression"], written["function"]) == (1, decision, "both")
+
+    answer = made.annotate()
+    assert all(entry["status"] != "justified" for entry in answer["lines"])  # the line itself ran
+    assert answer["justifications"] == "recorded"
+    view, html = made.report()
+    assert view["measurement"]["covered"] == 3 and view["measurement"]["total"] == 4
+    assert [entry["state"] for entry in view["justifications"]] == ["valid"]
+    assert _rows(html) == _rows(plain)
+    assert "b &gt; 0 [justified]</td>" in html and "a &gt; 0 [justified]" not in html
+    assert add(1)[0] != 0
+
+    made.write(BOTH + "/* changed */\n")
+    made.measure()
+    view, html = made.report()
+    assert [entry["state"] for entry in view["justifications"]] == ["invalidated"]
+    assert "[justified]</td>" not in html
+
+
+@needs_gcc
+def test_an_analysis_of_other_source_is_refused_for_a_condition(tmp_path: Path) -> None:
+    made = _Made(tmp_path, BOTH, "both", [({"a": "1", "b": "2"}, "1")])
+    made.measure()
+    old = made.base / "old.json"
+    shutil.copy(made.analysis, old)
+    made.write(BOTH + "/* changed */\n")
+    made.measure()
+
+    code, _out, err = made.add(
+        "--condition", "0", "--expression", "a > 0 && b > 0", "--analysis", str(old), line=3
+    )
+
+    assert code != 0 and "source changed since" in err
+    assert not (made.root / STORE).exists()
+
+
+@needs_gcc
+def test_a_damaged_store_stops_the_annotation_and_the_report(tmp_path: Path) -> None:
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    (made.root / "coverage").mkdir()
+    (made.root / STORE).write_text('schema_version: "1"\n', encoding="utf-8")
+
+    for argv in (
+        ["coverage-annotate", "--root", str(made.root), "--environment", "host", "--unit", UNIT],
+        ["coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(made.root), "--gcov", made.gcov],
+    ):
+        code, out, err = _cli(*argv)
+        assert code != 0 and not out and "justifications.yaml" in err, err
