@@ -18,6 +18,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtPdf import QPdfDocument
 
 from ectt.cli.dispatch import run
+from ectt.gui.reportspanel import _why_partial
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
     TestCaseExpected,
@@ -185,6 +186,12 @@ def test_the_panel_generates_shows_and_lists_each_kind(made, monkeypatch) -> Non
     _choose(panel.unit, UNIT)
     _generate(window, "text")
     assert "TEST c.pass pass" in panel.browser.toPlainText() and panel.recent.count() == 7
+
+
+def test_a_partial_report_says_why_without_listing_every_reason() -> None:
+    said = _why_partial([f"note {number}" for number in range(8)])
+    assert "note 4" in said and "note 5" not in said and "3 more" in said
+    assert "current result" in _why_partial([])
 
 
 def test_a_report_that_is_refused_shows_nothing_old(made) -> None:  # type: ignore[no-untyped-def]  # noqa: F811

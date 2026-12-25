@@ -57,6 +57,14 @@ def _for_qt(report: str) -> str:
     return report.replace(sheet[0], f"<style>{rules}</style>", 1)
 
 
+def _why_partial(notes: list[str]) -> str:
+    """The first few reasons: a large project can have one for every test, too many to lay out."""
+    why = "; ".join(notes[:5]) or text_for("gui.reports.not_all_run")
+    if len(notes) > 5:
+        why += " " + text_for("gui.reports.more", count=len(notes) - 5)
+    return text_for("gui.reports.partial", why=why)
+
+
 class _Browser(QTextBrowser):
     """Shows the text of a report and nothing else: it loads no file or address the report names."""
 
@@ -213,14 +221,14 @@ class ReportsPanel(QWidget):
         if not self.show_report(Path(result.data["report"])):
             return
         self._list()
-        self.message.setText(
-            text_for("gui.reports.partial", why="; ".join(result.data["notes"]) or text_for("gui.reports.not_all_run"))
-            if result.data["partial"] else str(self.shown)
-        )
+        self.message.setText(_why_partial(result.data["notes"]) if result.data["partial"] else str(self.shown))
 
     def show_report(self, path: Path | None) -> bool:
         """Show the report at ``path``, or nothing; False when it cannot be read."""
         self.document.close()
+        if self._buffer is not None:  # the document is done with it
+            self._buffer.deleteLater()
+            self._buffer = None
         self.browser.clear()
         self.shown = None
         self.open_outside.setEnabled(False)

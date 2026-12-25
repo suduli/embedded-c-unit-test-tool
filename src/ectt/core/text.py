@@ -444,6 +444,7 @@ _DEFAULT_MESSAGES = {
     'gui.reports.cancelled': 'The report was cancelled.',
     'gui.reports.partial': 'This report is partial: {why}',
     'gui.reports.not_all_run': 'not every test has a current result',
+    'gui.reports.more': '(and {count} more, which report-generate prints)',
     'gui.reports.unreadable': '{path} cannot be read: {why}',
     'gui.reports.open_failed': '{path} could not be opened.',
     'gui.reports.kind.html': 'HTML',
