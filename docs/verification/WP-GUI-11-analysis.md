@@ -22,7 +22,8 @@ the file would have stopped the unit's build.
 ## Limits
 
 - Not offered: unnamed members (bit padding, C11 anonymous struct or union members), composite return values, output
-  parameters, the pointee of a pointer (a pointer is typed as a C expression).
+  parameters, the pointee of a pointer (a pointer parameter or pointer member of a parameter is typed as a C
+  expression), pointer and `long double` members of globals.
 - Integer ranges are the widest a type can have (`long` is taken as 64 bits); the generated read-back check catches a
   value the target's type cannot hold. A float member of a parameter has no read-back check.
 - A float member of a global can be expected only where the case already has a tolerance for that path.

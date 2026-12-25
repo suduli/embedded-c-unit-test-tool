@@ -37,19 +37,24 @@ from ectt.tcm.datacases import (
     refresh_digest,
     save_test_cases_file,
 )
+from ectt.tcm.valueshape import value_problem
 from tests.rep.test_tree import _project
 
 HEADER = """typedef enum { MODE_IDLE, MODE_ACTIVE, MODE_FAULT } Mode_t;
 typedef union { unsigned int raw; struct { unsigned char r, g; } ch; } Pixel_t;
 typedef struct { Mode_t mode; Pixel_t pixel; int samples[3]; const int id; float gain; } Actuator_t;
-typedef struct { Actuator_t act[2]; } Frame_t;
+typedef struct { Actuator_t act[2]; int *ptr; long double wide; enum { ON, OFF } flag; } Frame_t;
 extern Frame_t g_frame;
-int use(Frame_t fr, int buf[4], Mode_t md);
+extern int g_data[2];
+int use(Frame_t fr, int buf[4], Mode_t md, int data[], float scale);
 """
 SOURCE = """#include "calc.h"
 Frame_t g_frame;
-int use(Frame_t fr, int buf[4], Mode_t md)
+int g_data[2] = {0, 0};
+int use(Frame_t fr, int buf[4], Mode_t md, int data[], float scale)
 {
+    (void)data;
+    (void)scale;
     g_frame.act[1].samples[2] = fr.act[1].samples[2] + buf[3];
     g_frame.act[0].mode = md;
     return (int)fr.act[0].pixel.ch.g + fr.act[0].id;
@@ -190,8 +195,11 @@ def test_what_is_saved_builds_runs_and_passes(app_instance: QApplication, projec
         if panel.table.horizontalHeaderItem(i).text().startswith(start)
     )
     cell("md").setText("MODE_FAULT")
+    cell("data").setText("g_data")
+    cell("scale").setText("1e-3")
     cell("returns").setText("42")
     select(panel, "g_frame after")
+    put(panel, "ON", "flag")
     put(panel, "42", "act", "[1]", "samples", "[2]")
     put(panel, "MODE_FAULT", "act", "[0]", "mode")
     assert panel.save(), panel.message.text()
@@ -207,6 +215,8 @@ def test_what_is_saved_builds_runs_and_passes(app_instance: QApplication, projec
         "fr.act[1].samples[2]": "40",
         "buf[3]": "2",
         "md": "MODE_FAULT",
+        "data": "g_data",
+        "scale": "1e-3",
     }
     built = root.parent / f"{root.name}-build"
     code, out, err = _ectt(
@@ -239,11 +249,11 @@ def test_a_stored_path_is_shown_in_its_tree_again(app_instance: QApplication, pr
 
     session = CaseEditSession.open(str(root), str(analysis), "src/calc.c", "use")
     titles = [column.name for column in session.columns if column.section == "parameters"]
-    assert titles == ["fr", "buf", "md"]
+    assert titles == ["fr", "buf", "md", "data", "scale"]
     fr = session.columns[0]
     (case_id,) = session.rows()
     assert session.value(case_id, fr, ".act[1].samples[0]") == "7"
-    assert session.problems(case_id) == []
+    assert [p for p in session.problems(case_id) if "data" not in p and "scale" not in p] == []
 
 
 @pytest.mark.parametrize(
@@ -261,7 +271,7 @@ def test_the_generator_refuses_a_path_it_cannot_carry_out(
 ) -> None:
     root, analysis = project
     case = DataDrivenTestCase(
-        "use.1", "src/calc.c", "use", TestCaseInputs({"buf[0]": "1", "md": "MODE_IDLE", **parameters}, {}),
+        "use.1", "src/calc.c", "use", TestCaseInputs({"buf[0]": "1", "md": "MODE_IDLE", "data": "g_data", "scale": "1", **parameters}, {}),
         TestCaseExpected(), (),
     )
     save_test_cases_file(TestCasesFile(1, (refresh_digest(case),)), root / FILE)
@@ -270,3 +280,60 @@ def test_the_generator_refuses_a_path_it_cannot_carry_out(
         "--output", str(root.parent / f"{root.name}-refused"), "--test-cases", str(root / FILE),
     )
     assert code != 0 and named in out + err, out + err
+
+
+@pytest.mark.parametrize("value", ["1e-3", "-1.5e+3", "0x1p-3", "2 * 1e-3", ".5f", "3", "F_MAX"])
+def test_ordinary_float_literals_are_accepted(value: str) -> None:
+    assert value_problem({"kind": "float", "type": "float"}, value) == ""
+
+
+@pytest.mark.parametrize("value", ["1.2.3", "1e", "12abc"])
+def test_a_broken_float_literal_is_refused(value: str) -> None:
+    assert value_problem({"kind": "float", "type": "float"}, value)
+
+
+@pytest.mark.parametrize("member", ["ptr", "wide"])
+def test_a_global_member_the_harness_cannot_carry_is_not_editable(
+    app_instance: QApplication, project: tuple[Path, Path], member: str
+) -> None:
+    panel = opened(project)
+    for title in ("g_frame before", "g_frame after"):
+        if not any(panel.table.horizontalHeaderItem(i).text().startswith(title) for i in range(panel.table.columnCount())):
+            continue
+        select(panel, title)
+        assert not node(panel, member).flags() & Qt.ItemFlag.ItemIsEditable
+    assert panel.session is not None
+    column = next(c for c in panel.session.columns if c.name == "g_frame")
+    assert panel.session.set_value(panel.session.rows()[0], column, "0", f".{member}")
+    assert not panel.session.value(panel.session.rows()[0], column, f".{member}")
+
+
+def cell_named(panel: CaseEditorPanel, start: str):  # type: ignore[no-untyped-def]
+    table = panel.table
+    return next(
+        table.item(0, i) for i in range(table.columnCount()) if table.horizontalHeaderItem(i).text().startswith(start)
+    )
+
+
+def test_an_array_parameter_still_takes_a_whole_expression(
+    app_instance: QApplication, project: tuple[Path, Path]
+) -> None:
+    panel = opened(project)  # ``opened`` asserts that Add is offered, unsized array and all
+    assert cell_named(panel, "data").flags() & Qt.ItemFlag.ItemIsEditable
+    assert cell_named(panel, "buf").flags() & Qt.ItemFlag.ItemIsEditable
+    session = panel.session
+    assert session is not None
+    (case_id,) = session.rows()
+    buf = next(c for c in session.columns if c.name == "buf")
+    cell_named(panel, "buf").setText("g_data")
+    assert session.value(case_id, buf) == "g_data"
+    select(panel, "buf")
+    put(panel, "2", "[0]")
+    assert session.value(case_id, buf) == "" and session.leaves(case_id, buf) == {"[0]": "2"}
+    assert not cell_named(panel, "buf").flags() & Qt.ItemFlag.ItemIsEditable  # a summary is no value
+    put(panel, "", "[0]")
+    cell_named(panel, "buf").setText("g_data")
+    assert session.value(case_id, buf) == "g_data"
+    session.set_value(case_id, buf, "1", "[1]")
+    session.set_value(case_id, buf, "g_data")
+    assert session.leaves(case_id, buf) == {}

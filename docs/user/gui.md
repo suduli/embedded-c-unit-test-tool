@@ -136,8 +136,10 @@ A struct, union or array has one column; choosing its cell opens its members and
 to any depth. Enumerations are chosen by name, and a number outside its type, or text that is no number where one is
 needed, is refused with the reason; a name or C expression is accepted and judged by the compiler. Giving a value to
 one member of a union drops the others. In the tree, Enter or F2 edits the value and the arrow keys open and close
-nodes. Unnamed members, a structured return and output parameters are not offered; a pointer is typed as a C
-expression; the first 1024 elements of an array are shown.
+nodes. An array, struct or union parameter with no member given can instead be typed in its cell as one C expression,
+such as the name of a global. Unnamed members, a structured return and output parameters are not offered. A pointer
+parameter, or a pointer member of a parameter, is typed as a C expression; a pointer or `long double` member of a global
+cannot be set or checked. The first 1024 elements of an array are shown.
 **Reload** reads the file again. A blank cell means "not given". The **Notes** column names a parameter with no value.
 
 **Add** and **Copy** create a case with an id the tool picks; a copy keeps the stubs, requirements and suites.
