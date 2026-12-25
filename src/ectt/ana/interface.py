@@ -26,6 +26,7 @@ from ectt.ana.model import (
     GlobalVariableModel,
     ParameterModel,
     ParsedTranslationUnit,
+    PrototypeModel,
     SourceLocation,
     UnsupportedConstructModel,
 )
@@ -294,6 +295,46 @@ def _extract_global_variables(
     return tuple(recorded)
 
 
+def _spelled(type_obj: Any) -> str | None:
+    """``type_obj`` as a C type that can stand before a name, or None when it cannot."""
+    if type_obj.kind in (TypeKind.CONSTANTARRAY, TypeKind.INCOMPLETEARRAY, TypeKind.VARIABLEARRAY):
+        element = _spelled(type_obj.get_array_element_type())  # a parameter array is a pointer
+        return None if element is None else f"{element} *"
+    spelling = str(type_obj.spelling)
+    return None if "(" in spelling or "[" in spelling else spelling
+
+
+def _prototype(
+    decl: Any,
+    norm_source_path: str,
+    working_directory: str | Path | None,
+    include_dirs: Sequence[str | Path],
+) -> PrototypeModel:
+    """What a stub of the external callee ``decl`` has to look like."""
+    header = None
+    where = decl.location.file
+    if where is not None and not _is_in_main_file(decl.location, norm_source_path, working_directory):
+        path, origin = resolve_source_location_path(where.name, working_directory, include_dirs=include_dirs)
+        header = Path(path).name if origin == "external" else path  # never a path of this machine
+    unsupported = "variadic" if decl.type.kind == TypeKind.FUNCTIONPROTO and decl.type.is_function_variadic() else None
+    result = _spelled(decl.result_type)
+    parameters: list[tuple[str, str]] = []
+    for index, argument in enumerate(decl.get_arguments()):
+        spelled = _spelled(argument.type)
+        if spelled is None:
+            unsupported = unsupported or "function pointer or array of arrays in the signature"
+        parameters.append((spelled or str(argument.type.spelling), argument.spelling or f"p{index}"))
+    if result is None:
+        unsupported = unsupported or "function pointer or array of arrays in the signature"
+    return PrototypeModel(
+        name=decl.spelling,
+        return_type=result or str(decl.result_type.spelling),
+        parameters=tuple(parameters),
+        header=header,
+        unsupported=unsupported,
+    )
+
+
 def extract_interfaces(
     parsed_tu: ParsedTranslationUnit,
     *,
@@ -335,6 +376,11 @@ def extract_interfaces(
     decisions: list[DecisionModel] = []
     decisions_complete = True
     unsupported: dict[str, UnsupportedConstructModel] = {}
+    prototypes: dict[str, PrototypeModel] = {}
+
+    def record_prototype(decl: Any) -> None:
+        if decl.spelling not in prototypes:
+            prototypes[decl.spelling] = _prototype(decl, norm_source_path, working_directory, include_dirs or ())
 
     global_variables = _extract_global_variables(
         tu_handle, norm_source_path, working_directory, include_dirs, type_builder
@@ -412,6 +458,7 @@ def extract_interfaces(
             calls = extract_calls(
                 child,
                 lambda loc: _is_in_main_file(loc, norm_source_path, working_directory),
+                record_prototype,
             )
 
             found, walked = extract_function_decisions(child, working_directory)
@@ -444,6 +491,7 @@ def extract_interfaces(
         global_variables=global_variables,
         decisions=tuple(decisions),
         decisions_complete=decisions_complete,
+        external_prototypes=tuple(prototypes[name] for name in sorted(prototypes)),
     )
 
 

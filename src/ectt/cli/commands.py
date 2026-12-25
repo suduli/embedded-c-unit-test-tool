@@ -42,6 +42,7 @@ from ectt.cbt.diffmap import (
 from ectt.cbt.minimize import minimize_suite
 from ectt.cbt.reexecute import load_suite_record, reexecute_subset
 from ectt.cbt.reexecute import load_suite_record as _load_suite_record
+from ectt.cli.errors import print_error
 from ectt.cli.exit_codes import EXIT_TEST_FAILURE, exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.cli.hostprep import prepare_and_run_host_suite
@@ -288,8 +289,8 @@ def run_cbt_commands(
     try:
         return handler(namespace, out)
     except EcttError as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category("api")

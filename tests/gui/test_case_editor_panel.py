@@ -208,6 +208,7 @@ def test_a_case_made_in_the_editor_builds_and_runs(app: QApplication, tmp_path: 
     assert window.editor.save(), window.editor.message.text()
 
     def run_tree() -> tuple[int, int]:
+        window.tree.wait_loaded()
         window.tree.view.setCurrentIndex(node_named(window, "add"))
         window.tree.view.selectionModel().select(
             node_named(window, "add"),
@@ -218,6 +219,7 @@ def test_a_case_made_in_the_editor_builds_and_runs(app: QApplication, tmp_path: 
         while time.monotonic() < deadline and window.tree.progress is not None:
             app.processEvents()
             time.sleep(0.02)
+        window.tree.wait_loaded()
         node = window.tree.selected()
         assert node is not None, window.tree.console.toPlainText()
         assert node.counts["pass"] + node.counts["fail"] == 1, window.tree.console.toPlainText()
@@ -236,7 +238,7 @@ def test_after_a_refused_save_reload_reads_the_file_again(
     window = opened(tmp_path)
     cell(window, "c.1", "a").setText("7")
     save_test_cases_file(TestCasesFile(1, (_case("c.1", "add", a="8"),)), tmp_path / FILE)
-    window.tabs.setCurrentWidget(window.tree)
+    window._show(window.start_page)
     answer(monkeypatch, Buttons.Save)
     assert not window.close() and window.tabs.currentWidget() is window.editor
     answer(monkeypatch, Buttons.Discard)

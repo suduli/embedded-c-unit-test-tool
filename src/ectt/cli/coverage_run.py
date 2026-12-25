@@ -42,6 +42,7 @@ from ectt.api.catalogue import default_catalogue
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.bld.crossbuild import plan_cross_build
 from ectt.bld.plan import ArtifactSpec
+from ectt.cli.errors import print_error
 from ectt.cli.exit_codes import exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.core.errors import EcttError
@@ -111,7 +112,8 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     except EcttError as exc:
         raise ValueError(text_for("cli.coverage_run.unknown_toolchain_configuration", config=args.config)) from exc
 
-    source_path = Path(args.source)
+    # A relative --source is under --root; the report still names it as it was given.
+    source_path = Path(args.root or "") / args.source
     if not source_path.is_file():
         raise ValueError(text_for("cli.coverage_run.source_does_not_name_an", source=args.source))
     spec = ArtifactSpec(
@@ -138,7 +140,7 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
 
     document = read_gcov_document(Path(args.gcov).read_bytes()) if args.gcov else None
     file_name = (
-        map_unit_path_to_gcov_file(args.source, document) if document is not None else args.source
+        map_unit_path_to_gcov_file(args.source, document, root=args.root) if document is not None else args.source
     )
     decisions = _unit_decisions(Path(args.analysis), args.source) if args.analysis else None
     measurement = measure_mcdc(
@@ -299,8 +301,8 @@ def run_coverage_commands(
     try:
         return run_coverage_run_command(namespace, out)
     except EcttError as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category("api")
