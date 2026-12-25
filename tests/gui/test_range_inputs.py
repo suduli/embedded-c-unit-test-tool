@@ -16,7 +16,15 @@ from ectt.gui.caseeditorpanel import CaseEditorPanel
 from ectt.gui.rangedialog import RangeDialog
 from ectt.gui.rangeplan import MOST_CASES, RangeEntry, plan
 from ectt.gui.treemodel import Tree
-from ectt.tcm.datacases import load_test_cases_file
+from ectt.tcm.datacases import (
+    DataDrivenTestCase,
+    TestCaseExpected,
+    TestCaseInputs,
+    TestCasesFile,
+    load_test_cases_file,
+    refresh_digest,
+    save_test_cases_file,
+)
 from tests.gui.test_nested_editor import _ectt, project  # noqa: F401  (a fixture)
 
 U8 = {"kind": "int", "type": "unsigned char", "min": 0, "max": 255}
@@ -181,3 +189,31 @@ def test_a_copy_of_an_unsaved_robustness_case_keeps_the_mark(
     session.copy(base)
     assert panel.save(), panel.message.text()
     assert [c.robustness for c in load_test_cases_file(adder[0] / session.file).cases] == [True, True]
+
+
+def test_boundary_cases_keep_no_expected_value_without_an_editable_column(
+    app_instance: QApplication, adder: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An expected element of a global the function does not access has no editable column."""
+    root = adder[0]
+    base = DataDrivenTestCase(
+        "add.1", "src/calc.c", "add", TestCaseInputs({"a": "1", "b": "2"}),
+        TestCaseExpected("3", {"g_data[0]": "1"}), (),
+    )
+    saved = root / "tests" / "calc.tests"
+    save_test_cases_file(TestCasesFile("1", (refresh_digest(base),)), saved)
+    panel = panel_on(adder)
+    panel.table.setCurrentCell(0, 1)
+
+    def accept(dialog: RangeDialog) -> int:
+        dialog.boundary.setChecked(True)
+        fill(dialog, "b ", "10", "20")
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(RangeDialog, "exec", accept)
+    panel.ranges_button.click()
+    assert panel.save(), panel.message.text()
+
+    stored, *made = load_test_cases_file(saved).cases
+    assert stored.expected.global_finals == {"g_data[0]": "1"}  # the base case is not touched
+    assert made and all(c.expected.global_finals == {} and c.expected.return_value is None for c in made)

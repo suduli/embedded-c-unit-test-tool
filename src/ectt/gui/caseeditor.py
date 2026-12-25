@@ -322,11 +322,13 @@ class CaseEditSession:
             self._robust.add(case_id)
 
     def clear_expected(self, case_id: str) -> None:
-        for column in self.columns:
-            if column.section in ("return", "expected_globals"):
-                for path in self.leaves(case_id, column) if column.composite else ():
-                    self.set_value(case_id, column, "", path)
-                self.set_value(case_id, column, "")
+        """Blank every expected value, also one that no column lets a person edit."""
+        case = self._cases.get(self._new.get(case_id, case_id))
+        names = set(case["expected_globals"]) if case else set()
+        names |= {name for section, name in self._changes.get(case_id, {}) if section == "expected_globals"}
+        for name in sorted(names):
+            self._change(case_id, Column("expected_globals", "", ""), name, "")
+        self._change(case_id, Column("return", "", ""), "", "")
 
     def remove(self, case_id: str) -> None:
         self._changes.pop(case_id, None)
