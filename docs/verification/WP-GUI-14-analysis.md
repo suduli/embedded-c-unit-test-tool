@@ -13,7 +13,7 @@ PLAN-001 records none for this package; these are taken from the requirement and
 | 2 | A saved file keeps its encoding and line ending | `test_a_saved_file_keeps_its_line_endings_and_encoding` |
 | 3 | No file is overwritten without agreement | `test_a_file_changed_on_disk_is_not_overwritten_without_a_yes`, `test_a_new_file_is_saved_under_a_chosen_name_and_replaces_another_only_on_a_yes` |
 | 4 | Unsaved edits are not lost without a question | `test_unsaved_edits_are_asked_about_and_discard_reads_the_file_again`, `test_the_window_asks_before_closing_over_unsaved_source` |
-| 5 | A unit under test is not written (TOOL-NFR-070) | `test_a_unit_under_test_is_shown_read_only` |
+| 5 | A unit under test is not written (TOOL-NFR-070) | `test_a_unit_under_test_is_shown_read_only`, `test_a_unit_that_is_gone_does_not_unprotect_the_others`, `test_a_file_that_turns_out_to_be_a_unit_is_not_saved` |
 | 6 | Usable with the keyboard | `test_escape_leaves_the_editor`, Ctrl+S |
 | 7 | A hand-written test is edited and the edit is what runs | `test_a_hand_written_test_is_edited_at_its_line_and_the_edit_is_what_runs` (real GCC) |
 

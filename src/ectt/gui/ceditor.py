@@ -112,10 +112,13 @@ class CEditorPanel(QWidget):
 
     def _is_unit(self, path: Path) -> bool:
         root = Path(self._root())
-        try:
-            return any(path.samefile(root / unit) for unit in self._units())
-        except OSError:  # not there yet, so not a unit of this tree
-            return False
+        for unit in self._units():
+            try:
+                if path.samefile(root / unit):
+                    return True
+            except OSError:  # one of the two is not there; the other units still count
+                continue
+        return False
 
     def _show(self, path: Path | None, file: SourceFile, line: int) -> None:
         self._path, self._file = path, file
@@ -209,8 +212,7 @@ class CEditorPanel(QWidget):
             return False
         path = Path(chosen)
         if self._is_unit(path):
-            self.message.setText(text_for("gui.csource.not_over_unit", path=chosen))
-            return False
+            return self._refuse_unit(path)
         form = self._file
         if path.exists() and path != self._path:
             if not self._ask("gui.csource.replace", path):
@@ -219,7 +221,13 @@ class CEditorPanel(QWidget):
             form = there or form  # the replaced file keeps its own encoding and line ending
         return self._write(path, form)
 
+    def _refuse_unit(self, path: Path) -> bool:
+        self.message.setText(text_for("gui.csource.not_over_unit", path=str(path)))
+        return False
+
     def _write(self, path: Path, form: SourceFile) -> bool:
+        if self._is_unit(path):  # the tree may have loaded since the file was opened
+            return self._refuse_unit(path)
         text = self.editor.text()
         try:
             data = encode(text, form.encoding, form.eol)

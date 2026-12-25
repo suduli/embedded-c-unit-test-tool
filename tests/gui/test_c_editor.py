@@ -329,3 +329,26 @@ def _select(window: MainWindow, name: str) -> None:
     index = find(QModelIndex())
     assert index is not None, name
     window.tree.view.setCurrentIndex(index)
+
+
+def test_a_unit_that_is_gone_does_not_unprotect_the_others(tmp_path: Path) -> None:
+    path = tmp_path / "unit.c"
+    path.write_bytes(b"int a;\n")
+    panel = _panel(tmp_path, ("gone.c", "unit.c"))
+
+    assert panel.open_path(path)
+    assert panel.editor.isReadOnly()
+
+
+def test_a_file_that_turns_out_to_be_a_unit_is_not_saved(tmp_path: Path) -> None:
+    """The tree may finish loading after the file was opened."""
+    path = tmp_path / "unit.c"
+    path.write_bytes(b"int a;\n")
+    units: list[str] = []
+    panel = CEditorPanel(lambda: str(tmp_path), lambda: units)
+    assert panel.open_path(path)
+    _type_at_end(panel, "x")
+    units.append("unit.c")
+
+    assert not panel.save()
+    assert path.read_bytes() == b"int a;\n" and panel.dirty and panel.message.text()
