@@ -175,3 +175,16 @@ def test_without_coverage_the_detail_says_why(made: tuple[Any, Path, str]) -> No
     dialog.read(window.tree.tree, "host", UNIT)
 
     assert not dialog.busy and "no coverage" in dialog.summary.text().lower()
+
+
+def test_closing_the_window_stops_a_read_still_running(app_instance: QApplication) -> None:
+    from ectt.gui.window import MainWindow
+
+    window = MainWindow()
+    stopped: list[bool] = []
+    dialog = window.coverage.detail = McdcDetail(window.coverage)
+    dialog.finished.connect(lambda _result: stopped.append(True))  # finishing cancels its process
+
+    assert window.close()
+
+    assert stopped and window.coverage.detail is None

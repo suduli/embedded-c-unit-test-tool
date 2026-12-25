@@ -943,6 +943,7 @@ class MainWindow(QMainWindow):
         self.tree.stop()
         self.build.stop()
         self._stop_operation()
+        self.coverage.stop()
         self._save_layout()
         super().closeEvent(event)
 

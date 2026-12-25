@@ -155,6 +155,10 @@ class CoveragePanel(QWidget):
             self.detail.deleteLater()
             self.detail = None
 
+    def stop(self) -> None:
+        """End anything still reading, for a window that is closing."""
+        self._close_detail()
+
     def _show(self) -> None:
         self._close_detail()
         self._read()

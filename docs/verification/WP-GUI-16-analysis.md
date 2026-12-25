@@ -21,7 +21,7 @@ in `tests/gui/test_mcdc_detail.py` unless named otherwise.
   outcomes and no test vectors. The requirement does not ask for pairs.
 - The detail is of the newest published coverage document (one run), not the merge of all runs that the line table
   and the tree show.
-- An analysis made before the decision-text fix, or cached from it, has empty texts until the unit is analysed afresh
-  (a changed file, or the cache removed).
+- An analysis file made before the decision-text fix has empty texts until `analyze` is run again (cached units from
+  before the fix are not reused).
 - An analysis older than the source is flagged by file time only; contents are not compared.
 - Rendered offscreen only; not driven by hand.
