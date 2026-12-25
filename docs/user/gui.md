@@ -107,6 +107,12 @@ number of tests passed out of all; make the panel wider to see every column. [`p
 - **Edit tests** opens the cases of a function, or of a generated case, on the Test cases tab.
 - **Save report** writes the node, with everything under it, as JSON.
 
+## Errors and console lines
+
+An error from the engine is shown as three lines: what happened, why (the engine's message and reason code), and one
+next step. A console or output line that names a file and a line (`file:line:col`) is underlined: double-click it, or
+put the cursor on it and press Enter, to open the source there.
+
 ## Test cases tab
 
 The **Test cases** tab shows one row per case of the function chosen with **Edit tests**: its parameters, the initial

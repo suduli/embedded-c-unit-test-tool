@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 from ectt.api.catalogue import default_catalogue
 from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
-from ectt.gui import theme
+from ectt.gui import consolelinks, theme
 from ectt.gui.build import (
     BuildReport,
     build_command,
@@ -45,7 +45,9 @@ from ectt.gui.commandlog import (
     exit_outcome,
     failed_outcome,
 )
+from ectt.gui.errors import ask_for_error_fields, explain, explain_fields
 from ectt.gui.feedback import MessageLabel
+from ectt.gui.resultspanel import show_source
 from ectt.gui.sourceview import SourceView
 
 __all__ = ["BuildPanel"]
@@ -114,6 +116,7 @@ class BuildPanel(QWidget):
         self.source = SourceView()
         self.source.setAccessibleName(text_for("gui.build.source"))
         self.output = QPlainTextEdit()
+        consolelinks.attach(self.output, self._open_location)
         self.output.setReadOnly(True)
         self.output.setAccessibleName(text_for("gui.build.output"))
 
@@ -170,6 +173,7 @@ class BuildPanel(QWidget):
         self.output.setPlainText("$ " + show_command(argv))
         self._entry = LOG.begin(argv, os.getcwd())
         process = QProcess(self)
+        ask_for_error_fields(process)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._failed)
         self._process = process
@@ -204,8 +208,10 @@ class BuildPanel(QWidget):
             LOG.finish(self._entry, outcome)
 
     def _failed(self, error: QProcess.ProcessError) -> None:
-        if error == QProcess.ProcessError.FailedToStart:
+        if error == QProcess.ProcessError.FailedToStart and self._process is not None:
             self._record(failed_outcome())
+            message = self._process.errorString()
+            self.output.appendPlainText(explain_fields({"category": "internal", "message": message}))
             self._finished(-1, QProcess.ExitStatus.CrashExit)
 
     def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
@@ -236,14 +242,15 @@ class BuildPanel(QWidget):
         """Fill the table and the output from a finished ``build-run``."""
         self.report = parse_report(out)
         self.table.setRowCount(0)
-        if err.strip():
-            self.output.appendPlainText(err.rstrip("\n"))
+        said = explain(err.rstrip("\n"))
+        if said:
+            self.output.appendPlainText(said)
         if cancelled:
             self.status.setText(text_for("gui.build.cancelled"))
             return
         if self.report is None:
             key = "gui.build.crashed" if crashed else "gui.build.refused"
-            self.status.setText(text_for(key, code=code))
+            self.status.setText(text_for(key))
             return
         self.output.appendPlainText("\n".join(self.report.raw))
         for diagnostic in self.report.diagnostics:
@@ -257,6 +264,9 @@ class BuildPanel(QWidget):
         where = f"{diagnostic.file}:{diagnostic.line}" if diagnostic.line else diagnostic.file
         for column, text in enumerate((diagnostic.severity, where, diagnostic.message)):
             self.table.setItem(row, column, QTableWidgetItem(text))
+
+    def _open_location(self, found: BuildDiagnostic) -> None:
+        show_source(self.source, self._root, found.file, found.line)
 
     def open_diagnostic(self, row: int) -> bool:
         """Show the file of the diagnostic in ``row`` with its line highlighted."""

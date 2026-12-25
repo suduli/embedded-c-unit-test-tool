@@ -74,4 +74,4 @@ def test_ticked_subset_is_checked_by_the_engine_and_a_bad_one_refuses_all(tmp_pa
 def test_engine_call_reports_a_refusal_without_raising() -> None:
     """verifies: TOOL-UIX-010"""
     result = call(["project-show", "--root", "no-such-dir-for-ectt-test"])
-    assert not result.ok and result.data is None and result.error.startswith("ectt: error:")
+    assert not result.ok and result.data is None and result.error.startswith("The project could not be used.")

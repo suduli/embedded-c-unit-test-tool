@@ -25,6 +25,7 @@ from typing import Any, TextIO
 from ectt.ana.model import AnalysisModel
 from ectt.ana.persist import read_analysis_model
 from ectt.api.catalogue import default_catalogue
+from ectt.cli.errors import print_error
 from ectt.cli.exit_codes import EXIT_SUCCESS, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import add_operation_arguments
 from ectt.cli.output_roots import protected_roots
@@ -148,10 +149,10 @@ def run_generate_harness_command(
     try:
         return execute_generate_harness(namespace, out)
     except EcttError as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category(exc.category)
     except (ValueError, OSError) as exc:
-        print(text_for("cli.error_line", exc=exc), file=err)
+        print_error(exc, err)
         return exit_code_for_category("api")
 
 
