@@ -556,9 +556,10 @@ class TreePanel(QWidget):
         self.run_button.setEnabled(bool(self.selected_ids()) and not running and not self.loading)
         self.open_button.setEnabled(node is not None and bool(node.file))
         self.report_button.setEnabled(node is not None)
-        # A case that is not in a .tests file is hand-written C.
+        # A case that is not in a .tests file is hand-written C; its harness is known once it has run.
         self.edit_button.setEnabled(
-            node is not None and (node.kind == "function" or (node.kind == "case" and node.file.endswith(".tests")))
+            node is not None and (node.kind == "function" or (node.kind == "case" and (
+                node.file.endswith(".tests") or node.source_file.endswith(".c"))))
         )
         self.load_button.setEnabled(not running)
         self.cancel_button.setEnabled(running or self.loading)

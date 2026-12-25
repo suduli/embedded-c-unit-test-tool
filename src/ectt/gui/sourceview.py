@@ -149,6 +149,13 @@ class SourceView(QPlainTextEdit):
         self.setPlainText(text)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
 
+    def recolour(self, text: str) -> None:
+        """Colour ``text``, which the view now holds after an edit."""
+        if text != self._text:  # colouring is itself reported as a change of text
+            self._text = text
+            self._highlighter.ranges = _colour_ranges(text, self.path or "new.c")
+            self._highlighter.rehighlight()
+
     def setPlainText(self, text: str) -> None:
         self._forget()
         super().setPlainText(text)
