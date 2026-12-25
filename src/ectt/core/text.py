@@ -335,7 +335,7 @@ _DEFAULT_MESSAGES = {
     'gui.ranges.make': 'Create {count} case(s)',
     'gui.ranges.nothing': 'No range given yet.',
     'gui.ranges.same_expected': 'Each case expects the same results as the base case. Nothing is written until Save.',
-    'gui.ranges.blank_expected': 'The expected results are left blank: give them before running. Nothing is written until Save.',
+    'gui.ranges.blank_expected': 'The expected results are left blank, and a case without them passes when run. Give them before you save: a saved float global loses its tolerance. Nothing is written until Save.',
     'gui.ranges.left_out': '{count} value(s) outside a range are left out: the type cannot hold them.',
     'gui.ranges.not_a_number': '{name}: give whole numbers in decimal',
     'gui.ranges.reversed': '{name}: the lowest value is above the highest',

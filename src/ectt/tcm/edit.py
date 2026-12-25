@@ -70,9 +70,9 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
     old = case.expected
     finals = _merged(old.global_finals, edit.global_finals)
     returns = edit.return_value if edit.set_return else old.return_value
+    # The return keeps its tolerance when blanked: the generator accepts one without a value,
+    # and nothing else can add it back. A global's it refuses.
     gone = {name for name in old.global_finals if name not in finals}
-    if old.return_value is not None and returns is None:
-        gone.add("return")
     return replace(
         case,
         robustness=case.robustness or edit.robustness,

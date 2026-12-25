@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QDialog
 
+from ectt.gen.datacase import _unsupported
 from ectt.gui.caseeditorpanel import CaseEditorPanel
 from ectt.gui.rangedialog import RangeDialog
 from ectt.gui.rangeplan import MOST_CASES, RangeEntry, plan
@@ -217,3 +218,63 @@ def test_boundary_cases_keep_no_expected_value_without_an_editable_column(
     stored, *made = load_test_cases_file(saved).cases
     assert stored.expected.global_finals == {"g_data[0]": "1"}  # the base case is not touched
     assert made and all(c.expected.global_finals == {} and c.expected.return_value is None for c in made)
+
+
+def test_a_saved_boundary_case_still_takes_a_float_expected_value(
+    app_instance: QApplication, project: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    """Blanking the expected value must keep its tolerance, which no column can add back."""
+    root, analysis = project
+    (root / "src" / "calc.h").write_text(
+        "extern float g_last;\nfloat half(int a);\n", encoding="utf-8", newline="\n"
+    )
+    (root / "src" / "calc.c").write_text(
+        '#include "calc.h"\nfloat g_last;\nfloat half(int a) { g_last = a; return a * 0.5f; }\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    code, _, err = _ectt(
+        "analyze", "--compdb", str(root / "compile_commands.json"), "--root", str(root), "--output", str(analysis.parent)
+    )
+    assert code == 0, err
+    spec = {"absolute": "0.001"}
+    base = DataDrivenTestCase(
+        "half.1", "src/calc.c", "half", TestCaseInputs({"a": "2"}),
+        TestCaseExpected("1.0", {"g_last": "2.0"}, comparison={"return": spec, "g_last": spec}), (),
+    )
+    saved = root / "tests" / "calc.tests"
+    save_test_cases_file(TestCasesFile("1", (refresh_digest(base),)), saved)
+
+    def open_panel() -> CaseEditorPanel:
+        panel = CaseEditorPanel()
+        panel.open_function(Tree(str(root), str(analysis), None, (), root), "src/calc.c", "half")  # type: ignore[arg-type]
+        return panel
+
+    def accept(dialog: RangeDialog) -> int:
+        dialog.boundary.setChecked(True)
+        fill(dialog, "a ", "0", "10")
+        return QDialog.DialogCode.Accepted
+
+    panel = open_panel()
+    panel.table.setCurrentCell(0, 1)
+    monkeypatch.setattr(RangeDialog, "exec", accept)
+    panel.ranges_button.click()
+    session = panel.session
+    assert session is not None
+    first = session.rows()[1]
+    (g_last,) = [c for c in session.columns if c.section == "expected_globals"]
+    assert session.set_value(first, g_last, "0.0") == ""  # a float global is given before the save
+    assert panel.save(), panel.message.text()
+    made = load_test_cases_file(saved).cases[1:]
+    assert made[0].expected.global_finals == {"g_last": "0.0"} and made[0].expected.comparison["g_last"] == spec
+    assert made and all(_unsupported(case) == [] for case in made)  # the blank case still builds
+
+    panel = open_panel()
+    session = panel.session
+    assert session is not None
+    case_id = made[1].case_id
+    (returns,) = [c for c in session.columns if c.section == "return"]
+    assert session.set_value(case_id, returns, "0.5") == ""
+    assert panel.save(), panel.message.text()
+    stored = next(c for c in load_test_cases_file(saved).cases if c.case_id == case_id)
+    assert stored.expected.return_value == "0.5" and stored.expected.comparison == {"return": spec}
