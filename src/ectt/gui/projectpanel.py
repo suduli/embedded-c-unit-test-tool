@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -55,6 +56,9 @@ class EnvironmentDialog(QDialog):
             combo.setAccessibleName(key)
             self.combos[key] = combo
             layout.addRow(text_for(f"gui.env.{key}"), combo)
+        self.sanitize = QCheckBox(text_for("gui.env.sanitize"))
+        self.sanitize.setChecked(form.sanitize)
+        layout.addRow(self.sanitize)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -63,6 +67,7 @@ class EnvironmentDialog(QDialog):
     def form(self) -> EnvironmentForm:
         return EnvironmentForm(
             name=self.name.text(), scope=self.scope.text(), sources_text=self.sources.toPlainText(),
+            sanitize=self.sanitize.isChecked(),
             **{key: combo.currentText() for key, combo in self.combos.items()},
         )
 

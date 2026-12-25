@@ -47,6 +47,7 @@ class Tree:
     #: Environments ``build-run`` can execute: host target, GCC.
     runnable: frozenset[str] = field(default_factory=frozenset)
     coverage_enabled: frozenset[str] = field(default_factory=frozenset)
+    sanitize_enabled: frozenset[str] = field(default_factory=frozenset)
 
 
 def _node(data: dict[str, Any]) -> Node:
@@ -113,6 +114,10 @@ def build_tree(analysis: str, results: Sequence[EngineResult]) -> tuple[Tree | N
         coverage_enabled=frozenset(
             entry["name"] for entry in environments.data["environments"]
             if entry["name"] in runnable and entry["environment"]["coverage"] != "none"
+        ),
+        sanitize_enabled=frozenset(
+            entry["name"] for entry in environments.data["environments"]
+            if entry["name"] in runnable and entry["environment"]["sanitize"]
         ),
     ), ""
 
@@ -195,6 +200,8 @@ class RunUnit:
                  "--output", str(results), *cases, *select]
         if self.environment in tree.coverage_enabled:
             build.append("--coverage")
+        if self.environment in tree.sanitize_enabled:
+            build += ["--sanitize", "address,undefined"]
         if cflags.strip():
             build += ["--cflags", cflags.strip()]
         commands.append(build)

@@ -116,6 +116,7 @@ _DEFAULT_MESSAGES = {
     "rep.html.mcdc_line.complete": "MC/DC complete: {covered}/{total}",
     "rep.html.mcdc_line.unmeasured": "MC/DC unmeasured; recorded outcomes: {covered}/{total}",
     "cli.arg.build_run.coverage": "instrument the host run and collect fresh gcov JSON",
+    "cli.arg.build_run.sanitize": "comma list of address and undefined; a sanitizer report fails the test",
     "app.title": "ECTT - Embedded-C Unit-Test Tool",
     "untrusted_project.warning": (
         "Warning: project '{project}' has not been opened with this tool "
@@ -182,6 +183,7 @@ _DEFAULT_MESSAGES = {
     'cli.arg.environment.coverage': 'none, line, branch or mcdc (default none)',
     'cli.arg.environment.scope': 'test scope name (instead of --sources)',
     'cli.arg.environment.sources': 'JSON list of project-relative source files (instead of --scope)',
+    'cli.arg.environment.sanitize': 'build the run with the address and undefined sanitizers (host gcc only)',
     'cli.arg.environment.names': 'JSON list of environment names to select; any unusable one refuses the whole selection',
     'cli.op.environment-create.summary': 'create an environment: sources or scope, toolchain, target, coverage, framework',
     'cli.op.environment-update.summary': 'replace the definition of an existing environment',
@@ -283,6 +285,7 @@ _DEFAULT_MESSAGES = {
     'gui.env.target': 'Target',
     'gui.env.coverage': 'Coverage',
     'gui.env.framework': 'Test framework',
+    'gui.env.sanitize': 'Address and undefined-behaviour sanitizers (host gcc only)',
     'gui.env.list': 'Environments',
     'gui.env.unusable': '{name} (unusable: {problem})',
     'gui.env.saved': 'Environment {name} saved.',

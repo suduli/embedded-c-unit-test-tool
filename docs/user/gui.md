@@ -105,7 +105,9 @@ number of tests passed out of all; make the panel wider to see every column. [`p
   spread over several `.tests` files, or share a file with another unit, is not run. A unit with no tests that cannot be
   built does not count against a run; the run output names it. A run of whole units is not called a success while a `.tests` file
   of the project cannot be read, because its tests are missing from the run. **Cancel** stops the run, as does
-  closing the window. Coverage is measured when the environment asks for it.
+  closing the window. Coverage is measured when the environment asks for it. When its **sanitizers** box is ticked
+  (host `gcc` only), the run is built with the address and undefined-behaviour sanitizers and a report fails the
+  test; the compiler needs the sanitizer libraries, which MinGW on Windows does not have.
 - **Open file** shows the node's source or `.tests` file, read only, on the **Details** tab under the tree. **Run
   output** beside it holds what the commands printed.
 - **Edit tests** opens the cases of a function, or of a generated case, on the Test cases tab.

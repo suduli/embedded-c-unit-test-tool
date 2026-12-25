@@ -92,3 +92,25 @@ def test_update_can_discard_comments_when_asked(tmp_path: Path) -> None:
     path.write_text(path.read_text(encoding="utf-8") + "# note\n", encoding="utf-8")
     assert _ectt("environment-update", *_env_args(root, "a.host"))[0] != EXIT_SUCCESS
     assert _ectt("environment-update", *_env_args(root, "a.host", "--discard-comments"))[0] == EXIT_SUCCESS
+
+
+def test_the_sanitizers_are_saved_and_an_environment_without_them_reads_as_before(tmp_path: Path) -> None:
+    """Plan 4.6 (#505): the choice is kept in the environment file, and only when it is on."""
+    root = tmp_path / "p"
+    _ectt("project-create", "--root", str(root), "--source-roots", '["src"]')
+    assert _ectt("environment-create", *_env_args(root, "a"))[0] == EXIT_SUCCESS
+    path = root / "environments" / "a.env"
+    assert "sanitize" not in path.read_text(encoding="utf-8")
+
+    assert _ectt("environment-update", *_env_args(root, "a", "--sanitize"))[0] == EXIT_SUCCESS
+    assert '"sanitize": "true"' in path.read_text(encoding="utf-8")
+    (entry,) = json.loads(_ectt("environment-list", "--root", str(root))[1])["environments"]
+    assert entry["environment"]["sanitize"] is True
+
+    code, _, err = _ectt("environment-create", "--root", str(root), "--name", "m", "--toolchain", "msvc",
+                         "--target", "host", "--framework", "unity", "--sources", '["src/a.c"]', "--sanitize")
+    assert code != EXIT_SUCCESS and "sanitize_needs_host_gcc" in err
+
+    path.write_text(path.read_text(encoding="utf-8").replace('"sanitize": "true"', '"sanitize": "yes"'), encoding="utf-8")
+    (entry,) = json.loads(_ectt("environment-list", "--root", str(root))[1])["environments"]
+    assert entry["problem"] == "invalid_sanitize"

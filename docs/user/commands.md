@@ -168,6 +168,7 @@ on the command line. Cross compilers are also **not yet available**.
 | `--sources` | no | JSON list of further C sources, relative to the root |
 | `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
 | `--cflags` | no | JSON list of extra compiler flags |
+| `--sanitize` | no | `address`, `undefined` or `address,undefined`: build and link with those GCC sanitizers. A report fails the test (`sanitizer:<name>`). The toolchain needs the sanitizer libraries: MinGW on Windows has none, so the run ends `build_failed` |
 | `--coverage` | no | collect host GCC/gcov line, branch and function coverage beside results; GCC 14+ also records MC/DC outcomes. Requires matching GCC/gcov versions on PATH. |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 | `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
@@ -365,6 +366,7 @@ Create an environment; one that exists is refused.
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--sanitize` | no | build the run with the address and undefined sanitizers (host gcc only) |
 
 ## `environment-update`
 
@@ -381,6 +383,7 @@ definition leaves the file as it was.
 | `--coverage` | no | none, line, branch or mcdc (default none) |
 | `--scope` | no | test scope name (instead of --sources) |
 | `--sources` | no | JSON list of project-relative source files (instead of --scope) |
+| `--sanitize` | no | build the run with the address and undefined sanitizers (host gcc only) |
 | `--discard-comments` | no | overwrite a file that has YAML comments (the comments are lost) |
 
 ## `environment-delete`
