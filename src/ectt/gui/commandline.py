@@ -17,7 +17,7 @@ from pathlib import Path
 
 from ectt.api.catalogue import Argument, Operation
 
-__all__ = ["build_argv", "missing_required", "show_command"]
+__all__ = ["ask_system", "build_argv", "missing_required", "show_command"]
 
 
 def missing_required(operation: Operation, values: Mapping[str, str | bool]) -> list[str]:
@@ -56,6 +56,14 @@ def show_command(argv: list[str]) -> str:
 def process_command(argv: list[str]) -> tuple[str, list[str]]:
     """Program and arguments that run ``argv`` with the interpreter running the GUI."""
     return sys.executable, ["-m", "ectt.cli", *argv]
+
+
+def ask_system(argv: list[str]) -> str:
+    """What a short system query prints, or "" when it cannot be asked. Not an engine command, so it is not logged."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=1, check=False).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def _parents() -> dict[int, int]:

@@ -36,7 +36,9 @@ def test_stylesheet_uses_only_palette_colours_and_the_spacing_scale() -> None:
         allowed = {value.lower() for value in vars(palette).values()} | {"transparent"}
         for colour in re.findall(r"#[0-9a-fA-F]{6}", sheet):
             assert colour.lower() in allowed, (scheme, colour)
-        scale = {theme.SPACE_1, theme.SPACE_2, theme.SPACE_3, theme.SPACE_4, theme.SPACE_4 + theme.SPACE_2, 4, 2, 1}
+        steps = {theme.SPACE_1, theme.SPACE_2, theme.SPACE_3, theme.SPACE_4, theme.SPACE_4 + theme.SPACE_2}
+        # A focus ring is one pixel wider than the border it replaces, so its padding is one pixel less.
+        scale = steps | {step - 1 for step in steps} | {0, 1, 2}
         for pixels in re.findall(r"(\d+)px", sheet):
             assert int(pixels) in scale, (scheme, pixels)
 
@@ -66,7 +68,7 @@ def test_applying_a_scheme_sets_the_palette_and_the_window_follows_a_change() ->
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_borders_reach_three_to_one_against_the_surfaces_they_separate(scheme: str) -> None:
     palette = theme.palette_for(scheme)
-    for background in (palette.window, palette.surface, palette.surface_alt):
+    for background in (palette.window, palette.surface, palette.surface_alt, palette.surface_raised):
         assert theme.contrast(palette.border, background) >= 3.0, (scheme, background)
 
 
@@ -119,3 +121,50 @@ def test_cell_colours_follow_a_scheme_change_without_a_reload(tmp_path: Path) ->
     cell = window.tree.model.invisibleRootItem().child(0, 1)
     assert cell is not None and cell.foreground().color() == QColor(theme.LIGHT.pass_)
     theme.apply(app, "dark")
+
+
+def test_every_tone_a_label_can_take_is_in_the_contrast_check() -> None:
+    """verifies: TOOL-UIX-340"""
+    for field in theme.TONES.values():
+        assert {(field, surface) for surface in ("window", "surface", "surface_alt", "surface_raised", "line_mark")} <= set(
+            theme.TEXT_PAIRS
+        )
+
+
+def test_durations_are_whole_milliseconds_and_a_message_stays_long_enough_to_read() -> None:
+    assert all(isinstance(value, int) and value >= 0 for value in theme.MOTION.values())
+    assert theme.MOTION["toast"] >= 4000
+
+
+def test_a_theme_choice_is_kept_and_an_unknown_one_means_the_system() -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from ectt.gui import settings
+
+    app = QApplication.instance() or QApplication([])
+    assert theme.preference() == "system"
+    for choice, palette in (("light", theme.LIGHT), ("dark", theme.DARK)):
+        theme.set_preference(app, choice)
+        assert theme.preference() == choice and theme.current() is palette
+    theme._follow(app)  # the system changed: a chosen theme does not
+    assert theme.current() is theme.DARK
+    settings.store().setValue("theme", "sepia")
+    assert theme.preference() == "system"
+    theme.set_preference(app, "sepia")
+    assert settings.store().value("theme") == "system"
+    theme.apply(app, "dark")
+
+
+def test_the_bundled_fonts_load_and_missing_ones_are_no_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance() or QApplication([])
+    assert theme.load_fonts()
+    assert {theme.UI_FONT, theme.MONO_FONT} <= set(QFontDatabase.families())
+    monkeypatch.setattr(theme, "_ASSETS", tmp_path)
+    assert not theme.load_fonts()
+    (tmp_path / "broken.ttf").write_bytes(b"not a font")
+    assert not theme.load_fonts()

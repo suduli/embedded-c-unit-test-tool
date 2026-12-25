@@ -120,3 +120,13 @@ def test_the_default_reader_finds_this_tool() -> None:
     assert len(ectt) == 1
     assert ectt[0].version
     assert all(p.name for p in packages)
+
+
+def test_the_default_readers_output_feeds_the_generator() -> None:
+    """verifies: WP-SEC-01 AC-5 — the real reader's output is accepted by the
+    generator, with the tool described as the application (#540)."""
+    packages = read_installed_packages()
+    result = generate_sbom(packages)
+    tool = result.document["metadata"]["component"]
+    assert (tool["name"], tool["type"]) == ("ectt", "application")
+    assert len(result.document["components"]) == len(packages) - 1

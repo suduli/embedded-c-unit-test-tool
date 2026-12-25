@@ -9,7 +9,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from ectt.core.text import message as text_for
 from ectt.gui.environments import ProjectSession
+from ectt.gui.feedback import MessageLabel
 from ectt.gui.scopes import ScopeSession, render_preview
 
 __all__ = ["ScopePanel"]
@@ -43,9 +43,9 @@ class ScopePanel(QWidget):
         self.save_button = QPushButton(text_for("gui.scope.save"))
         self.save_button.clicked.connect(self.save)
         choose = QPushButton(text_for("gui.scope.choose"))
+        choose.setObjectName("scope-choose")
         choose.clicked.connect(self.choose_analysis)
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
+        self.status = MessageLabel()
         top = QHBoxLayout()
         top.addWidget(choose)
         top.addWidget(self.name, 1)
