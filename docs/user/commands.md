@@ -171,7 +171,7 @@ on the command line. Cross compilers are also **not yet available**.
 | `--coverage` | no | collect host GCC/gcov line, branch and function coverage beside results; GCC 14+ also records MC/DC outcomes. Requires matching GCC/gcov versions on PATH. |
 | `--timeout` | no | per-test timeout in seconds (default 30) |
 | `--select` | no | JSON list of test names or case ids to run; all of them when omitted |
-| `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build"}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome` |
+| `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build", "v": 1}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome`. `v` is the version of this line format; it changes when a field is renamed, removed or changes meaning, not when one is added |
 
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and

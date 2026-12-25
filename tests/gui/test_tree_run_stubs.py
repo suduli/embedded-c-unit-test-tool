@@ -75,7 +75,7 @@ def _run(
     while time.monotonic() < deadline and panel.running:
         app.processEvents()
         time.sleep(0.02)
-    assert not panel.running
+    assert not panel.running and panel.wait_loaded()
     return window, asked
 
 
@@ -102,7 +102,7 @@ def test_a_unit_that_needs_stubs_is_generated_after_asking_and_runs(
     # The second run does not ask again: the harness records its stubs.
     window.tree.run_all()
     deadline = time.monotonic() + 120
-    while time.monotonic() < deadline and window.tree.running:
+    while time.monotonic() < deadline and (window.tree.running or window.tree.loading):
         app_instance.processEvents()
         time.sleep(0.02)
     assert len(asked) == 1

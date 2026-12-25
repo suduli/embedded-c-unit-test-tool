@@ -52,6 +52,7 @@ from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 __all__ = [
     "INPUTS_NAME",
     "INPUTS_VERSION",
+    "PROGRESS_VERSION",
     "OUTCOMES",
     "RESULTS_NAME",
     "JOURNAL_NAME",
@@ -70,6 +71,8 @@ JOURNAL_NAME = "results.partial.jsonl"
 INPUTS_NAME = "inputs.json"
 #: ``inputs.json``, written by ``build-run`` beside the results it describes (SDD-003 §5).
 INPUTS_VERSION = "1"
+#: Of the ``ectt_progress`` lines ``build-run --progress`` writes.
+PROGRESS_VERSION = 1
 
 _MAX_BYTES = 32 * 1024 * 1024
 _MAX_FILES = 20_000
