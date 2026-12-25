@@ -164,6 +164,7 @@ class CEditorPanel(QWidget):
             return False
         if not self.confirm_leave():
             return False
+        file = read_source(path)[0] or file  # the save just asked for may have written it
         self._show(path, file, line)
         return True
 

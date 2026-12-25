@@ -385,3 +385,18 @@ def test_save_as_onto_its_own_file_still_asks_about_another_writer(
 
     assert path.read_bytes() == b"theirs\n"
     assert len(asked) == 1
+
+
+def test_a_file_written_by_the_save_asked_on_open_is_shown_as_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "test_a.c"
+    path.write_bytes(b"old\n")
+    panel = _panel(tmp_path)
+    _type_at_end(panel, "new text\n")
+    _answer(monkeypatch, _Buttons.Save)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(path), ""))
+
+    assert panel.open_path(path)  # the unsaved new file is saved over the one being opened
+
+    assert panel.editor.text() == path.read_text() == "new text\n"
