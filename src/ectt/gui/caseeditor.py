@@ -309,6 +309,8 @@ class CaseEditSession:
 
     def copy(self, case_id: str) -> str:
         new = self._new_id()
+        if case_id in self._robust:
+            self._robust.add(new)
         # A copy of an unsaved case starts where that one started, with the same edits.
         self._new[new] = self._new.get(case_id, case_id)
         if case_id in self._changes:

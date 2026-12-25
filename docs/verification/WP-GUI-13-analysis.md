@@ -15,7 +15,8 @@ PLAN-001 records none for this package. These follow the criteria proposed on #1
 | 4 | A wrong range is refused with its reason | `test_a_wrong_range_is_said_and_makes_nothing` |
 | 5 | An enormous expansion is counted without being made, and refused above 1000 | `test_an_enormous_expansion_is_counted_without_being_made` |
 
-The cases are saved by `test-case-save` as copies of the base case, so a terminal can make the same ones.
+The cases are saved by `test-case-save` as copies of the base case. There is no command that expands or counts a
+range, though: that step exists only in the window, over the engine's functions.
 
 ## Choices
 
@@ -26,6 +27,9 @@ The cases are saved by `test-case-save` as copies of the base case, so a termina
 
 ## Limits
 
+- No CLI or API operation expands or counts ranges (a terminal can only save cases already worked out).
+- Creating and saving run on the window thread. At the 1000-case cap, measured offscreen on the development machine:
+  0.67 s to create and 0.93 s to save.
 - Integer and `_Bool` parameters and globals only; not members of structured values, floats or enumerations.
 - Equivalence classes and classification trees are not offered.
 - The expanded cases are stored one by one; the range itself is not kept.

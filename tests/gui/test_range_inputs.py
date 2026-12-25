@@ -167,3 +167,17 @@ def test_as_many_cases_are_saved_as_were_shown(
     else:
         assert [c.inputs.parameters["b"] for c in made] == ["10", "11", "12"]
         assert all(c.expected.return_value == "3" for c in made)
+
+
+def test_a_copy_of_an_unsaved_robustness_case_keeps_the_mark(
+    app_instance: QApplication, adder: tuple[Path, Path]
+) -> None:
+    panel = panel_on(adder)
+    base_case(panel)
+    session = panel.session
+    assert session is not None
+    (base,) = session.rows()
+    session.mark_robust(base)
+    session.copy(base)
+    assert panel.save(), panel.message.text()
+    assert [c.robustness for c in load_test_cases_file(adder[0] / session.file).cases] == [True, True]
