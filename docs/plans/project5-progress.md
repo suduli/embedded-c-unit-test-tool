@@ -48,6 +48,12 @@
 | 3.2 | #136 | feature/136-ranged-inputs | 557 | merged; TOOL-UIX-010 not met (no CLI for ranges); a float global saved blank loses its tolerance | |
 | 3.4 | #137 | feature/137-c-test-editor | 554 | merged; a separate .c test file can be edited but not built | |
 | 3.5 | #139 | feature/139-mcdc-detail | 556 | merged; no independence pairs (GCC records none) | |
+| 3.3 | #135 | feature/135-stub-view | 558 | draft, CI green; a return value offered for a struct-returning dependency stops the unit build; no enable/disable, argument checks or call order | review |
+| 3.6 | #140 | | | blocked: no control-flow-graph provider (TOOL-PAR-070 deferred, #28) | answer the question below |
+| 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a header or build-flag change does not lapse a justification; project tree, summary and certification reports ignore them | review |
+| 3.8 | #144 #118 | feature/144-trace-matrix | 561 | draft; refuses the matrix while a failure could be missing; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | review |
+| 3.9 | #138 | feature/138-debugger-launch | 560 | draft, CI green; lldb, the console window and launch.json in VS Code not tried | review |
+| 3.10 | #143 | feature/143-report-panel | 562 | draft, CI green; a unit with no test makes every report partial; REP-060/110/120/140/150 not met | confirm the partial rule |
 
 ## Waiting on the owner
 
@@ -60,6 +66,15 @@
 - #50: CBMC needs one value per parameter, so struct parameters need a change to the test case format.
 - TASKING and Green Hills compiler options need the vendors' current manuals.
 - #152, #161 and #182 wait on you.
+- #140: may a builder over libclang's C syntax tree be the control-flow-graph provider (DSN-ANA-040)?
+
+## Found on main during the Phase 3 reviews, not fixed
+
+- Run a selected case on a never fully run unit, then Run all: refused with `unmarked_output_root`, and the tree
+  keeps the selected run's counts.
+- Windows: coverage fails for a source file name with a non-ASCII letter ("gcov document is not valid UTF-8 JSON").
+- Windows: `test-case-show` and `test-case-save` fail on redirected output for text outside the code page; save has
+  already written the file.
 
 ## Merge check
 
@@ -109,7 +124,7 @@ Resolutions needed:
 
 ## Merging Phase 3 batch 1
 
-Done on 2026-12-25 at e5faea6; its tree is the one checked below. Batch 2 (3.3, 3.6 to 3.10) is in progress.
+Done on 2026-12-25 at e5faea6; its tree is the one checked below. Batch 2 is below.
 
 A local `--no-ff` merge of 555, 557, 554 and 556 into main at df18251 had no conflicts and passed: 6045
 passed, 13 skipped, coverage 96 % (tree 2e4f1e1), ruff, mypy, plan_check, trace_check and licence_check clean.
@@ -119,3 +134,20 @@ Order: 555, 557, then 554 and 556. Squash-merging 555 makes 557 conflict in `doc
 `core/text.py` and `gui/caseeditorpanel.py`: merge main into its branch and, if 557 goes in right after
 555, keep the #136 side of all three. Leave the sentence "the window does nothing a terminal cannot"
 (commit f6e8a1f) out of the squash message: it is false.
+
+## Merging Phase 3 batch 2
+
+Not merged. Tested locally in the order 558, 560, 562, 559, 561 on main at e5faea6: 6177 passed,
+15 skipped, coverage 96 % (tree f7b322d), ruff, mypy, plan_check, trace_check and licence_check clean. Heads: 2aae663,
+37b5a65, 0b843b8, 10700e2, 80e71b5. Nothing was tried on a real desktop.
+
+1. 558, 560 and 562 merge without conflicts.
+2. **559** conflicts in `docs/user/commands.md`, `api/catalogue.py`, `cli/dispatch.py`, `cli/test_case_commands.py`
+   and `core/text.py`; keep both sides. `catalogue.py` needs the first argument tuple closed with `)` before the
+   second. In `test_case_commands.py` keep `_EDIT_KEYS` with `stubs` and 559's `_NOT_IN_A_VALUE`, then remove the
+   unused `Mapping` import.
+3. **561** conflicts in `docs/user/gui.md`, `core/text.py`, `gui/window.py` and `rep/tree.py`. Keep both gui.md
+   sections, both sets of messages, both tabs in `window.py` (panel, tab list, spacing, tree listeners) and both new
+   fields in `tree.py` (`execution` and `lost`).
+
+After each squash merge, merge main into the next branch before merging it.

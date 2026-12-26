@@ -25,3 +25,6 @@
 | 2026-12-24 | #149 | AI provenance is an append-only JSON Lines file; a request is recorded before it is sent | an unrecorded send must be impossible |
 | 2026-12-24 | #149 | AI case ids start `ai.`; `resolve()` needs `allow_remote` for a remote provider | AI cases must not read as generated ones; off by default |
 | 2026-12-24 | #154 #155 | Nothing expected is taken from a reply; a stub body with control characters or unbalanced braces is refused | the reply is untrusted input |
+| 2026-12-26 | #144 | `trace-matrix` gives no matrix while a result could be missing, rather than lowering a verdict | a verdict is the worst outcome of the executed tests, so a dropped failure can leave `pass` |
+| 2026-12-26 | #143 | A unit with no test makes a report partial | an untested unit must not read as covered by a complete report |
+| 2026-12-26 | #140 | No control-flow view without a graph provider | TOOL-PAR-070 is deferred; an invented graph would mislead |
