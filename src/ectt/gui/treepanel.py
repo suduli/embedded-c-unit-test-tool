@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 
 from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
-from ectt.gui import consolelinks, theme
+from ectt.gui import consolelinks, debuglaunch, theme
 from ectt.gui.build import parse_report
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
 from ectt.gui.commandlog import (
@@ -146,6 +146,9 @@ class TreePanel(QWidget):
         self._process: QProcess | None = None
         self._complaints: list[str] = []  # what the running command itself said went wrong
         self._loading: EngineRun | None = None
+        self._debug: EngineRun | None = None  # building a test for the debugger
+        self._debug_commands: list[list[str]] = []
+        self._debug_said = ""  # of a command refused on the way, kept above the result
         self._after: list[Callable[[], None]] = []  # what waits for the load under way
         self._entry: LogEntry | None = None
         self._cancelled = False
@@ -216,6 +219,7 @@ class TreePanel(QWidget):
         self.open_button = button("open")
         self.report_button = button("report")
         self.edit_button = button("edit")
+        self.debug_button = button("debug")
 
         theme.primary(self.run_button)
         self.cancel_button.setMinimumHeight(theme.TARGET)
@@ -225,6 +229,7 @@ class TreePanel(QWidget):
         filters.addWidget(self.below, 1)
         run_row = QHBoxLayout()
         run_row.addWidget(self.run_button, 2)
+        run_row.addWidget(self.debug_button, 1)  # not a fourth in the row below: too wide for the narrowest window
         run_row.addWidget(self.cancel_button, 1)
         actions = QHBoxLayout()
         for action in (self.open_button, self.edit_button, self.report_button):
@@ -280,6 +285,7 @@ class TreePanel(QWidget):
         self.open_button.clicked.connect(self.open_file)
         self.report_button.clicked.connect(self.save_report)
         self.edit_button.clicked.connect(self.request_edit)
+        self.debug_button.clicked.connect(lambda _checked=False: self.debug())
 
     # -- showing -------------------------------------------------------------
 
@@ -553,7 +559,12 @@ class TreePanel(QWidget):
     def _selected(self, *_args: object) -> None:
         node = self.selected()
         running = self._process is not None
-        self.run_button.setEnabled(bool(self.selected_ids()) and not running and not self.loading)
+        busy = running or self.loading or self.debugging
+        self.run_button.setEnabled(bool(self.selected_ids()) and not busy)
+        self.debug_button.setEnabled(
+            not busy and node is not None and node.kind == "case" and len(self.selected_ids()) == 1
+            and self.tree is not None and node.environment in self.tree.runnable
+        )
         self.open_button.setEnabled(node is not None and bool(node.file))
         self.report_button.setEnabled(node is not None)
         # A case that is not in a .tests file is hand-written C; its harness is known once it has run.
@@ -562,7 +573,7 @@ class TreePanel(QWidget):
                 node.file.endswith(".tests") or node.source_file.endswith(".c"))))
         )
         self.load_button.setEnabled(not running)
-        self.cancel_button.setEnabled(running or self.loading)
+        self.cancel_button.setEnabled(running or self.loading or self.debugging)
         if node is not None:
             self.details.show_message("\n".join([node.id, *node.notes]))
 
@@ -606,6 +617,65 @@ class TreePanel(QWidget):
         return not error
 
     @property
+    def debugging(self) -> bool:
+        return self._debug is not None
+
+    def debug(self) -> None:
+        """Build the selected test for a debugger and open one on it in a console (TOOL-UIX-230)."""
+        if self.running or self.loading or self.debugging or not self.take_analysis():
+            return
+        node = self.selected()
+        if node is None or self.tree is None or node.kind != "case":
+            return
+        runs, why = plan_runs(self.tree, node.id)
+        commands: list[list[str]] = []
+        if runs:
+            unit_run = runs[0]
+            if names := unit_run.missing_stubs(self.tree):
+                asked = text_for("gui.tree.stubs_item", unit=unit_run.unit, names=", ".join(names))
+                unit_run = replace(unit_run, make_stubs=self.confirm_stubs([asked]))
+            commands, why = unit_run.debug_commands(self.tree, self.cflags.text())
+        if not commands:
+            self._tell(why)
+            return
+        self._tell(text_for("gui.debug.preparing", test=node.test_id))
+        self._start_debug(commands)
+
+    def _start_debug(self, commands: list[list[str]], said: str = "") -> None:
+        self._debug_commands, self._debug_said = commands, said
+        self._debug = EngineRun(commands, self)
+        self._debug.done.connect(self._debug_prepared)
+        self._selected()
+        self._debug.start()
+
+    def _debug_prepared(self, results: list[EngineResult] | None) -> None:
+        self._debug = None
+        self._selected()
+        if results is None:
+            self._tell(text_for("gui.debug.cancelled"))
+            return
+        last = results[-1]
+        view = last.data or {}
+        if len(results) < len(self._debug_commands) and can_build_anyway(self._debug_commands[-1]):
+            # As Run does: a harness that is not generated again is built as it is.
+            self._start_debug(self._debug_commands[-1:], f"{last.error}\n{text_for('gui.tree.harness_kept')}")
+            return
+        self.lower_tabs.setCurrentWidget(self.console)
+        if last.code or "argv" not in view:
+            said = [self._debug_said, *view.get("diagnostics", []), last.error]
+            self.console.setPlainText("\n".join(said).strip())
+            self._tell(text_for("gui.debug.failed"))
+            return
+        where = (text_for("gui.debug.launch_json", path=view["launch_json"])
+                 if view["launch_json"] else view["launch_json_kept"])
+        self.console.setPlainText("\n".join(filter(None, [self._debug_said, where])))
+        opened = "gui.debug.opened" if view["stops_at"] == "function" else "gui.debug.opened_test"
+        self._tell(
+            debuglaunch.open_console(view["argv"], view["cwd"])
+            or text_for(opened, test=view["test"], function=view["breakpoint"])
+        )
+
+    @property
     def running(self) -> bool:
         return self._process is not None
 
@@ -627,7 +697,8 @@ class TreePanel(QWidget):
         return answer == QMessageBox.StandardButton.Yes
 
     def _run(self, ids: list[str]) -> None:
-        if self.tree is None or self._process is not None or self.loading or not self.take_analysis():
+        if (self.tree is None or self._process is not None or self.loading or self.debugging
+                or not self.take_analysis()):
             return
         runs, why = plan_runs(self.tree, ids)
         self._whole_units = any(not unit_run.select for unit_run in runs)
@@ -828,7 +899,9 @@ class TreePanel(QWidget):
             ))
 
     def cancel(self) -> None:
-        if self._process is None:
+        if self._debug is not None:
+            self._debug.cancel()
+        elif self._process is None:
             self.cancel_load()
         else:
             self._cancelled = True
@@ -841,6 +914,8 @@ class TreePanel(QWidget):
     def stop(self) -> None:
         """Stop a run or a load and wait, when the window closes."""
         self._after = []
+        if self._debug is not None:
+            self._debug.cancel(wait=True)
         self._drop_load(wait=True)
         process = self._process
         if process is not None:

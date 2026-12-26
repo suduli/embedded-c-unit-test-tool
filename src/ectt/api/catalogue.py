@@ -225,6 +225,19 @@ _BUILD_RUN_ARGUMENTS = (
     Argument("--sanitize", help=text_for("cli.arg.build_run.sanitize")),
 )
 
+_DEBUG_PREPARE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
+    Argument("--unit", required=True, help=text_for("cli.arg.build_run.unit")),
+    Argument("--harness", required=True, help=text_for("cli.arg.build_run.harness")),
+    Argument("--output", required=True, help=text_for("cli.arg.debug_prepare.output")),
+    Argument("--test", required=True, help=text_for("cli.arg.debug_prepare.test")),
+    Argument("--sources", help=text_for("cli.arg.build_run.sources")),
+    Argument("--test-cases", help=text_for("cli.arg.build_run.test_cases")),
+    Argument("--cflags", help=text_for("cli.arg.build_run.cflags")),
+    Argument("--function", help=text_for("cli.arg.debug_prepare.function")),
+    Argument("--debugger", help=text_for("cli.arg.debug_prepare.debugger")),
+)
+
 _PROJECT_TREE_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
     Argument("--analysis", help=text_for("cli.arg.tree.analysis")),
@@ -404,6 +417,14 @@ def default_catalogue() -> Catalogue:
             summary=text_for("cli.op.build-run.summary"),
             cli_equivalent="ectt build-run",
             arguments=_BUILD_RUN_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
+            name="debug-prepare",
+            summary=text_for("cli.op.debug-prepare.summary"),
+            cli_equivalent="ectt debug-prepare",
+            arguments=_DEBUG_PREPARE_ARGUMENTS,
         )
     )
     catalogue.register(

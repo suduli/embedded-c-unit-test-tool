@@ -53,6 +53,14 @@ def show_command(argv: list[str]) -> str:
     return " ".join(["ectt", *(shlex.quote(part) for part in argv)])
 
 
+def start_in_console(argv: list[str], cwd: str) -> None:
+    """Start ``argv`` without waiting for it, in a console of its own on Windows. The caller logs it."""
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.CREATE_NEW_CONSOLE
+    subprocess.Popen(argv, cwd=cwd, creationflags=flags)
+
+
 def process_command(argv: list[str]) -> tuple[str, list[str]]:
     """Program and arguments that run ``argv`` with the interpreter running the GUI."""
     return sys.executable, ["-m", "ectt.cli", *argv]

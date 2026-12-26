@@ -97,6 +97,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         compiler_check_command,
         coverage_annotate,
         coverage_run,
+        debug_prepare,
         environment_check_command,
         generate_harness,
         project_commands,
@@ -120,6 +121,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         **coverage_annotate.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,
         build_run.BUILD_RUN_COMMAND: build_run.run_build_run_command,
+        debug_prepare.DEBUG_PREPARE_COMMAND: debug_prepare.run_debug_prepare_command,
         generate_harness.GENERATE_HARNESS_COMMAND: generate_harness.execute_generate_harness,
     }
     dispatcher = Dispatcher()
