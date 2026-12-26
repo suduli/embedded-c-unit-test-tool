@@ -28,3 +28,5 @@
 | 2026-12-26 | #144 | `trace-matrix` gives no matrix while a result could be missing, rather than lowering a verdict | a verdict is the worst outcome of the executed tests, so a dropped failure can leave `pass` |
 | 2026-12-26 | #143 | A unit with no test makes a report partial | an untested unit must not read as covered by a complete report |
 | 2026-12-26 | #140 | No control-flow view without a graph provider | TOOL-PAR-070 is deferred; an invented graph would mislead |
+| 2026-12-26 | #135 | `.tests` gains optional `stubs.<name>.expect_args` and `expected.call_order`; `schema_version` stays 1 | plan 3.3 asks for both; left out when empty, so existing files and digests do not change; older versions refuse the new keys |
+| 2026-12-26 | #142 | A justification binds to what the unit was compiled from, not to its source file alone | code compiled differently must not stay justified |

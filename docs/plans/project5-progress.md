@@ -2,20 +2,20 @@
 
 | Task | Issue | Branch | PR | State | Next step |
 |---|---|---|---|---|---|
-| 0.1 | | | | #479 (PR 490) and #494 (PR 509) are not merged | Phases 2, 3 and 7.1 are blocked |
+| 0.1 |  |  |  | #479 (PR 490) and #494 (PR 509) are merged |  |
 | 0.2 | | main | | 5466 passed, 11 skipped, 1 failed: `test_a_killed_run_keeps_the_results_of_finished_tests` (passes alone); Python 3.11, GCC 14.2 | |
 | 1.1 | #508 | docs/508-readme-status | 510 | draft, CI green | review |
 | 1.3 | #211 #212 | docs/211-licence-wording | 511 | draft, CI green | review |
 | 1.5 | #496 #332 | test/496-tree-coverage | 512 | draft, CI green; both confirmed | review |
-| 4.1 | #498 | feature/498-analysis-cache | 513 | draft | review |
-| 4.2 | #499 | feature/499-parallel-parse | 514 | draft, stacked on 513 | merge after 513 |
+| 4.1 | #498 | feature/498-analysis-cache | 513 | merged |  |
+| 4.2 | #499 | feature/499-parallel-parse | 514 | merged |  |
 | 1.4 | #376 | chore/376-board-proposal | 515 | this branch | run the script |
 | 1.2 | #304 | docs/304-verification-notes | 516 | draft; GUI-02..08, COV-06, COV-10 | review the PARTIAL calls |
 | 4.3 | #17 | perf/17-nfr040-measure | 518 | draft; NFR-040 met (2.6 s) | accept or drop the SRS commit |
 | 4.4 | #500 | spike/500-reparse | 521 | draft; not wired in | review |
-| 4.5 | #501 | feature/501-fallback-navigation | 523 | draft; window part waits on 509 | conflicts slightly with 514 |
+| 4.5 | #501 | feature/501-fallback-navigation | 523 | merged; the Scope tab lists fallback functions |  |
 | 4.5 | #502 | | | tried: PyPI has no libclang above 18.1.1, pin unchanged; suite 5469 passed | close or wait for a wheel |
-| 4.6 | #505 | feature/505-build-run-sanitize | 520 | draft; checkbox waits on 509 | review |
+| 4.6 | #505 | feature/505-build-run-sanitize | 520 | merged, checkbox included |  |
 | 4.7 | #503 #504 | | | skipped: NFR-040 is met | |
 | 4.8 | #506 | feature/506-clang-mcdc | 522 | draft; reader only | decide on the host config |
 | 4.9 | #388 | feature/388-mcdc-text-pdf | 519 | draft | confirm D10 |
@@ -27,7 +27,6 @@
 | 6.5 | #44 #121 #122 | feature/44-toolchain-image | 526 | draft; image and workflow never run | run docker build once |
 | 6.6 | #45 | feature/45-proprietary-templates | 527 | draft; untested templates, no Green Hills | try on a licensed compiler |
 | 6.7 | #77 #78 | docs/77-ext-human-checks | 533 | draft; also changes `sec/untrusted.py` | run the checklists (needs 525) |
-| 7.1 | #175 | | | blocked on PR 509 | |
 | 7.2 | #176 | feature/176-optional-components | 530 | draft | review |
 | 7.3 7.4 | #12 #169 #177 | feature/169-portable-build | 535 | draft; build script never run, no Nuitka comparison | decide the build tool licence |
 | 7.4 | #169 | fix/169-package-data | 536 | draft; found while reviewing | review |
@@ -38,19 +37,19 @@
 | 8.4 | #153-#158 | feature/153-ai-features | 538 | draft, stacked on 537; no window or CLI, fake provider | merge after 537 |
 | 8.5 | #507 | feature/507-ai-benchmark | 539 | draft, stacked on 538; no model run; acceptance criteria not approved | approve criteria |
 | 9.1 | #183 #187 #188 #189 | feature/183-no-overclaim | 529 | draft; classification left OPEN | review |
-| 2.1 | #497 | feature/497-gui-stubs | 549 | draft; changes analysis schema 1.8 to 1.9 | approve, merge |
-| 2.2 | #484 | feature/484-generate-report | 548 | draft; one unit per report | merge |
-| 2.3 | #132 | feature/132-actionable-errors | 551 | draft; Console still prints exit codes | merge after 549 |
-| 2.4 | #141 | feature/141-non-blocking | 553 | draft; scope preview and reports still run in the window process | merge after 551 |
-| 2.5 | #145 | feature/145-keyboard | 550 | draft, stacked on 548 | merge after 548 |
-| 7.1 | #175 | feature/175-licence-policy | 552 | draft; replaces the blocked row above | merge |
+| 2.1 | #497 | feature/497-gui-stubs | 549 | merged; analysis schema is now 1.9 |  |
+| 2.2 | #484 | feature/484-generate-report | 548 | merged; one unit per report |  |
+| 2.3 | #132 | feature/132-actionable-errors | 551 | merged; Console still prints exit codes |  |
+| 2.4 | #141 | feature/141-non-blocking | 553 | merged; scope preview and reports still run in the window process |  |
+| 2.5 | #145 | feature/145-keyboard | 550 | merged |  |
+| 7.1 | #175 | feature/175-licence-policy | 552 | merged |  |
 | 3.1 | #134 | feature/134-nested-editor | 555 | merged; also changes the engine for member and element paths | |
 | 3.2 | #136 | feature/136-ranged-inputs | 557 | merged; TOOL-UIX-010 not met (no CLI for ranges); a float global saved blank loses its tolerance | |
 | 3.4 | #137 | feature/137-c-test-editor | 554 | merged; a separate .c test file can be edited but not built | |
 | 3.5 | #139 | feature/139-mcdc-detail | 556 | merged; no independence pairs (GCC records none) | |
-| 3.3 | #135 | feature/135-stub-view | 558 | draft, CI green; a return value offered for a struct-returning dependency stops the unit build; no enable/disable, argument checks or call order | review |
+| 3.3 | #135 | feature/135-stub-view | 558 | draft, CI green; argument and call-order checks added; stubbing cannot be switched off per function; only integer and enum arguments are compared | review |
 | 3.6 | #140 | | | blocked: no control-flow-graph provider (TOOL-PAR-070 deferred, #28) | answer the question below |
-| 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a header or build-flag change does not lapse a justification; project tree, summary and certification reports ignore them | review |
+| 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a justification lapses when the build differs; project tree, summary and certification reports ignore justifications | review |
 | 3.8 | #144 #118 | feature/144-trace-matrix | 561 | draft, CI green; refuses the matrix on unreadable or left-out results, but after a source rename it can read `pass` until every environment is rerun; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | review |
 | 3.9 | #138 | feature/138-debugger-launch | 560 | draft, CI green; lldb, the console window and launch.json in VS Code not tried | review |
 | 3.10 | #143 | feature/143-report-panel | 562 | draft, CI green; a unit with no test makes every report partial; REP-060/110/120/140/150 not met | confirm the partial rule |
@@ -66,6 +65,8 @@
 - #50: CBMC needs one value per parameter, so struct parameters need a change to the test case format.
 - TASKING and Green Hills compiler options need the vendors' current manuals.
 - #152, #161 and #182 wait on you.
+- #142: `design/SDD-003-data-model.md` binds a justification to the justified source region; PR 559 binds it to
+  what the unit was compiled from. Approve the amendment or say which you want.
 - #140: may a builder over libclang's C syntax tree be the control-flow-graph provider (DSN-ANA-040)?
 
 ## Found on main during the Phase 3 reviews, not fixed
@@ -75,11 +76,14 @@
 - Windows: coverage fails for a source file name with a non-ASCII letter ("gcov document is not valid UTF-8 JSON").
 - Windows: `test-case-show` and `test-case-save` fail on redirected output for text outside the code page; save has
   already written the file.
+- A test whose expected return is written as `ectt_actual_value`, the harness's own name, compares the result with
+  itself and passes.
 
 ## Merge check
 
 A throwaway merge of 490 and 509-539, never pushed, passed: 5915 passed, 14 skipped, coverage 96.00 %,
-ruff, mypy, plan_check and trace_check clean. It predates the last 538/539 fix.
+ruff, mypy, plan_check and trace_check clean. It predates the last 538/539 fix and everything merged since,
+so the drafts still open from that range have not been checked against the current main.
 Conflicts, each resolved by keeping both sides: 523 with 513/514 (`cli/analyze_command.py` imports),
 531 and 536 with 509 (`pyproject.toml`). Stacks: 514 on 513; 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
 
@@ -137,17 +141,18 @@ Order: 555, 557, then 554 and 556. Squash-merging 555 makes 557 conflict in `doc
 
 ## Merging Phase 3 batch 2
 
-Not merged. Tested locally in the order 558, 560, 562, 559, 561 on main at e5faea6: 6177 passed,
-15 skipped, coverage 96 % (tree f7b322d), ruff, mypy, plan_check, trace_check and licence_check clean. Heads: 2aae663,
-37b5a65, 0b843b8, 10700e2, 80e71b5. Nothing was tried on a real desktop.
+Not merged. Tested locally in the order 558, 560, 562, 559, 561 on main at e5faea6: 6258 passed,
+15 skipped, coverage 96 % (tree 64a493a), ruff, mypy, plan_check, trace_check and licence_check clean (a first run failed one load-sensitive timing
+test, `test_reexecute_isolated_reports_a_hang_as_a_timeout`; the rerun was clean).
+Heads: 8c5098f, 37b5a65, 0b843b8, d39d40d, 80e71b5. Nothing was tried on a real desktop.
 
 1. 558, 560 and 562 merge without conflicts.
 2. **559** conflicts in `docs/user/commands.md`, `api/catalogue.py`, `cli/dispatch.py`, `cli/test_case_commands.py`
    and `core/text.py`; keep both sides. `catalogue.py` needs the first argument tuple closed with `)` before the
-   second. In `test_case_commands.py` keep `_EDIT_KEYS` with `stubs` and 559's `_NOT_IN_A_VALUE`, then remove the
-   unused `Mapping` import.
+   second. In `test_case_commands.py` keep `import re`, `_EDIT_KEYS` with `stubs` and `call_order`, and
+   `_NOT_IN_A_VALUE`; drop the unused `Mapping` import.
 3. **561** conflicts in `docs/user/gui.md`, `core/text.py`, `gui/window.py` and `rep/tree.py`. Keep both gui.md
    sections, both sets of messages, both tabs in `window.py` (panel, tab list, spacing, tree listeners) and both new
-   fields in `tree.py` (`execution` and `lost`).
+   fields in `tree.py` (`execution` and `lost`). Join its two `collections.abc` imports into one line.
 
 After each squash merge, merge main into the next branch before merging it.
