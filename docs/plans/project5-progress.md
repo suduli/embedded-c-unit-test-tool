@@ -49,10 +49,10 @@
 | 3.5 | #139 | feature/139-mcdc-detail | 556 | merged; no independence pairs (GCC records none) | |
 | 3.3 | #135 | feature/135-stub-view | 558 | draft, CI green; argument and call-order checks added; stubbing cannot be switched off per function; only integer and enum arguments are compared | review |
 | 3.6 | #140 | | | blocked: no control-flow-graph provider (TOOL-PAR-070 deferred, #28) | answer the question below |
-| 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a justification lapses when the build differs; project tree, summary and certification reports ignore justifications | review |
+| 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a justification lapses when the build differs; project tree, summary, certification and (with 562) `report-generate` reports ignore justifications | review |
 | 3.8 | #144 #118 | feature/144-trace-matrix | 561 | draft, CI green; refuses the matrix on unreadable or left-out results, but after a source rename it can read `pass` until every environment is rerun; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | review |
-| 3.9 | #138 | feature/138-debugger-launch | 560 | draft, CI green; lldb, the console window and launch.json in VS Code not tried | review |
-| 3.10 | #143 | feature/143-report-panel | 562 | draft, CI green; a unit with no test makes every report partial; REP-060/110/120/140/150 not met | confirm the partial rule |
+| 3.9 | #138 | feature/138-debugger-launch | 560 | draft, CI green; lldb, the console window and launch.json in VS Code not tried; Debug can leave earlier results stale | review |
+| 3.10 | #143 | feature/143-report-panel | 562 | draft, CI green; a unit with no test makes a report that covers it partial; a case whose unit is in no environment is left out and the report still says `partial: no`; REP-060/110/120/140/150 not met, REP-070 partly | confirm the partial rule |
 
 ## Waiting on the owner
 
@@ -66,29 +66,33 @@
 - TASKING and Green Hills compiler options need the vendors' current manuals.
 - #152, #161 and #182 wait on you.
 - #142: `design/SDD-003-data-model.md` binds a justification to the justified source region; PR 559 binds it to
-  what the unit was compiled from. Approve the amendment or say which you want.
+  what the unit was compiled from. Proposed wording: "a justification is bound to the digest of what the unit is
+  compiled from: flags, defines, the project files it includes and the argument files". Approve it or say which you want.
 - #140: may a builder over libclang's C syntax tree be the control-flow-graph provider (DSN-ANA-040)?
 
 ## Found on main during the Phase 3 reviews, not fixed
 
 - Run a selected case on a never fully run unit, then Run all: refused with `unmarked_output_root`, and the tree
-  keeps the selected run's counts.
-- Windows: coverage fails for a source file name with a non-ASCII letter ("gcov document is not valid UTF-8 JSON").
+  keeps the selected run's counts (the status line still says the run finished).
+- Windows: coverage fails for a source file name with a non-ASCII letter such as ö ("gcov document is not valid
+  UTF-8 JSON").
 - Windows: `test-case-show` and `test-case-save` fail on redirected output for text outside the code page; save has
-  already written the file.
+  already written the file. `analyze` fails the same way for such a unit name.
 - A test whose expected return is written as `ectt_actual_value`, the harness's own name, compares the result with
-  itself and passes.
+  itself and passes. PR 558's argument checks use the same comparison.
+- A flag changed inside an `@file` passed to `--cflags` leaves the tree's results current and passing until the unit
+  is run again.
+- `docs/user/gui.md` says the window does nothing a terminal cannot; the ranged inputs of 3.2 have no command.
 
 ## Merge check
 
 A throwaway merge of 490 and 509-539, never pushed, passed: 5915 passed, 14 skipped, coverage 96.00 %,
 ruff, mypy, plan_check and trace_check clean. It predates the last 538/539 fix and everything merged since,
 so the drafts still open from that range have not been checked against the current main.
-Conflicts, each resolved by keeping both sides: 523 with 513/514 (`cli/analyze_command.py` imports),
-531 and 536 with 509 (`pyproject.toml`). Stacks: 514 on 513; 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
+Stacks still open: 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
 
-Merge the stacks (513, 514) and (532, 537, 538, 539) with a merge commit, not squash, and check that
-each child PR's base is `main` before merging it. 533 already targets `main`.
+Merge the stack (532, 537, 538, 539) with a merge commit, not squash, and check that each child PR's base is
+`main` before merging it. 533 already targets `main`.
 
 ## Merging Phase 2
 
@@ -156,3 +160,7 @@ Heads: 8c5098f, 37b5a65, 0b843b8, d39d40d, 80e71b5. Nothing was tried on a real 
    fields in `tree.py` (`execution` and `lost`). Join its two `collections.abc` imports into one line.
 
 After each squash merge, merge main into the next branch before merging it.
+
+After all five are merged, one follow-up is needed for two clashes no single branch can fix: `report-generate`
+ignores justifications that `coverage-annotate` shows, and a report reads `partial: no` over a mis-cased unit while
+`trace-matrix` refuses.
