@@ -2,7 +2,7 @@
 """The stub view: what one test case says about each external dependency of the environment.
 
 It only shows and sets what the ``.tests`` format holds (behaviour, return values, output values,
-expected calls); ``test-case-save`` writes it (TOOL-UIX-010). The dependencies of the case's own unit
+expected calls and argument values, and the case's call order); ``test-case-save`` writes it (TOOL-UIX-010). The dependencies of the case's own unit
 come from ``test-case-form``, those of the environment's other units from ``scope-preview``.
 
 Satisfies: TOOL-UIX-180.
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QLineEdit,
     QPlainTextEdit,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -62,8 +63,28 @@ def _summary(spec: dict[str, Any] | None) -> str:
         ", ".join(spec.get("returns", [])),
         *(text_for("gui.stubs.output", name=n, value=v) for n, v in sorted(spec.get("out_parameters", {}).items())),
         text_for("gui.stubs.calls", count=spec["expect_calls"]) if "expect_calls" in spec else "",
+        *(
+            text_for("gui.stubs.args", name=n, values=", ".join(v or "-" for v in values))
+            for n, values in sorted(spec.get("expect_args", {}).items())
+        ),
     ]
     return "; ".join(filter(None, parts))
+
+
+def _lines(text: str) -> list[str]:
+    """One value per line, blank lines kept (line n is call n), without the trailing ones."""
+    lines = [line.strip() for line in text.split("\n")]
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
+
+
+def _text_field(name: str) -> QPlainTextEdit:
+    field = QPlainTextEdit()
+    field.setTabChangesFocus(True)
+    field.setAccessibleName(name)
+    field.setFixedHeight(4 * field.fontMetrics().lineSpacing() + 10)
+    return field
 
 
 class StubDialog(QDialog):
@@ -79,7 +100,7 @@ class StubDialog(QDialog):
         self._specs = {name: session.stub_spec(case_id, name) for name in names}
         self._changed: set[str] = set()
         self._current = ""
-        self._loaded: tuple[str, str, str, dict[str, str]] = ("", "", "", {})
+        self._loaded: tuple[str, str, str, dict[str, str], dict[str, str]] = ("", "", "", {}, {})
 
         intro = MessageLabel(text_for("gui.stubs.intro"))
         self.table = QTableWidget(len(names), 3)
@@ -99,13 +120,19 @@ class StubDialog(QDialog):
         self.note = MessageLabel()
         self.note.setAccessibleName(text_for("gui.stubs.note"))
         self.mode = QComboBox()
-        self.returns = QPlainTextEdit()
-        self.returns.setTabChangesFocus(True)
+        self.returns = _text_field(text_for("gui.stubs.returns"))
         self.expect = QLineEdit()
         self.outs: dict[str, QLineEdit] = {}
+        self.args: dict[str, QPlainTextEdit] = {}
+        self.order = _text_field(text_for("gui.stubs.order"))
+        self.order.setPlainText("\n".join(session.call_order(case_id)))
+        self.order.setEnabled(bool(self.order.toPlainText()) or any(not e["why_not"] for e in self._own.values()))
+        order_label = MessageLabel(self.order.accessibleName())
+        order_label.setBuddy(self.order)
         for widget, key in ((self.mode, "mode"), (self.returns, "returns"), (self.expect, "expect")):
             widget.setAccessibleName(text_for(f"gui.stubs.{key}"))
         self._form = QFormLayout()
+        self._form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         for widget in (self.mode, self.returns, self.expect):
             self._form.addRow(widget.accessibleName(), widget)
 
@@ -116,9 +143,16 @@ class StubDialog(QDialog):
         layout.addWidget(intro)
         layout.addWidget(self.table, 1)
         layout.addWidget(self.note)
-        layout.addLayout(self._form)
+        holder = QWidget()
+        holder.setLayout(self._form)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(holder)
+        layout.addWidget(scroll, 2)
+        layout.addWidget(order_label)
+        layout.addWidget(self.order)
         layout.addWidget(buttons)
-        self.resize(640, 560)
+        self.resize(640, 640)
 
         self.table.currentCellChanged.connect(lambda *_cells: self._show())
         self.mode.currentIndexChanged.connect(lambda _index: self._enable())
@@ -138,12 +172,13 @@ class StubDialog(QDialog):
             if item is not None and item.text() == name:
                 self.table.setCurrentCell(row, 0)
 
-    def _read(self) -> tuple[str, str, str, dict[str, str]]:
+    def _read(self) -> tuple[str, str, str, dict[str, str], dict[str, str]]:
         return (
             str(self.mode.currentData() or ""),
             self.returns.toPlainText(),
             self.expect.text(),
             {name: field.text() for name, field in self.outs.items()},
+            {name: field.toPlainText() for name, field in self.args.items()},
         )
 
     def _keep(self) -> None:
@@ -151,7 +186,7 @@ class StubDialog(QDialog):
         now = self._read()
         if not self._current or now == self._loaded:
             return
-        mode, returns, expect, outs = now
+        mode, returns, expect, outs, args = now
         stored = self._specs[self._current] or {}
         spec: dict[str, Any] | None = None
         if mode:
@@ -166,6 +201,8 @@ class StubDialog(QDialog):
                 spec["expect_calls"] = expect.strip()
             if given := {name: text.strip() for name, text in outs.items() if text.strip()}:
                 spec["out_parameters"] = given
+            if checked := {name: values for name, text in args.items() if (values := _lines(text))}:
+                spec["expect_args"] = checked
         self._specs[self._current] = spec
         self._changed.add(self._current)
         self._loaded = now
@@ -184,7 +221,7 @@ class StubDialog(QDialog):
         modes = [""]
         if programmable:
             assert entry is not None
-            modes += ["default", *(_RETURNING if entry["return"] else ())]
+            modes += ["default", *(_RETURNING if entry["return"] and not entry["return_why_not"] else ())]
         if stored and stored not in modes:
             modes.append(stored)
         self.mode.blockSignals(True)
@@ -207,12 +244,23 @@ class StubDialog(QDialog):
             field = self.outs[out] = QLineEdit(given.get(out, ""))
             field.setAccessibleName(text_for("gui.stubs.out", name=out))
             self._form.addRow(field.accessibleName(), field)
+        for argument in self.args.values():
+            self._form.removeRow(argument)
+        checked = spec.get("expect_args", {})
+        self.args = {}
+        for param in dict.fromkeys([*(entry["args"] if programmable and entry else []), *sorted(checked)]):
+            argument = self.args[param] = _text_field(text_for("gui.stubs.arg", name=param))
+            argument.setPlainText("\n".join(checked.get(param, [])))
+            self._form.addRow(argument.accessibleName(), argument)
 
         if not name:
             self.note.setText("")
         elif entry is not None:
-            why = entry["why_not"]
-            self.note.setText(text_for("gui.stubs.not_programmable", why=why) if why else "")
+            why, no_return = entry["why_not"], entry["return_why_not"]
+            if why:
+                self.note.setText(text_for("gui.stubs.not_programmable", why=why))
+            else:
+                self.note.setText(text_for("gui.stubs.no_return", why=no_return) if no_return else "")
         elif name in self._others:
             self.note.setText(text_for("gui.stubs.elsewhere", units=", ".join(self._others[name])))
         else:
@@ -230,9 +278,20 @@ class StubDialog(QDialog):
         self.expect.setEnabled(usable)
         for field in self.outs.values():
             field.setEnabled(usable)
+        for argument in self.args.values():
+            argument.setEnabled(usable)
 
     def accept(self) -> None:
         self._keep()
+        order = [line for line in _lines(self.order.toPlainText()) if line]
+        changed = order != self._session.call_order(self._case)
+        if changed:
+            unknown = [n for n in order if n not in self._own or self._own[n]["why_not"]]
+            if unknown:
+                self.note.setText(text_for("gui.stubs.order_unknown", names=", ".join(dict.fromkeys(unknown))))
+                return
         for name in sorted(self._changed):
             self._session.set_stub(self._case, name, self._specs[name])
+        if changed:
+            self._session.set_call_order(self._case, order)
         super().accept()

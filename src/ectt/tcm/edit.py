@@ -39,6 +39,7 @@ class CaseEdit:
     copy_of: str = ""  # new case only: start from this case of the same file
     robustness: bool = False  # mark it as supplying invalid input (TOOL-TCD-130)
     stubs: Mapping[str, StubSpec | None] = field(default_factory=dict)  # by dependency; None removes
+    call_order: tuple[str, ...] | None = None  # None: leave as it is; empty: remove
 
 
 def _c_name(case_id: str) -> str:
@@ -90,11 +91,12 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
             _merged(case.inputs.parameters, edit.parameters),
             _merged(case.inputs.global_inits, edit.global_inits),
         ),
-        expected=TestCaseExpected(
-            returns,
-            finals,
-            old.out_parameters,
-            {target: spec for target, spec in old.comparison.items() if target not in gone},
+        expected=replace(
+            old,
+            return_value=returns,
+            global_finals=finals,
+            comparison={target: spec for target, spec in old.comparison.items() if target not in gone},
+            call_order=old.call_order if edit.call_order is None else edit.call_order,
         ),
     )
 

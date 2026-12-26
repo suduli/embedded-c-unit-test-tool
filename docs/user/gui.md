@@ -152,20 +152,28 @@ Opening another function or closing the window with unsaved edits asks first. A 
 integer inputs; every combination becomes a case, as ranged inputs do in the engine, and each expects what the base
 case expects. **Boundary values only** gives lowest, lowest + 1, the middle, highest - 1 and highest instead, one input
 at a time or in every combination, optionally with the values just outside the range marked as robustness cases; their
-expected results are left blank. A case saved without expected results does not check them (stub call expectations are still checked), so give them before you save; a float global saved blank also loses its tolerance, which only the `.tests` file can give back. The dialog says how many cases will be created before it creates them, and refuses more
+expected results are left blank. A case saved without expected results does not check them (expected stub calls, argument values and call order are
+still checked), so give them before you save; a float global saved blank also loses its tolerance, which only the `.tests` file can give back. The dialog says how many cases will be created before it creates them, and refuses more
 than 1000. Nothing reaches the file until **Save**. Members of structured inputs and float inputs take no range.
 
 Static functions are not offered yet.
 
 **Stubs** shows every external dependency of the environment's units and what the current case says about each. For a
 dependency of the case's own unit you can set the behaviour (the default, one return value, or a sequence of them,
-one per line), the number of calls expected (blank: not checked; 0: never called) and the value written to each
-non-const pointer parameter to a scalar; **Not set** removes the case's setting. OK holds it in the editor and **Save**
-writes it. Dependencies of other units are listed for you to set from their own cases, and a setting for a function
-that is no longer a dependency can only be removed. The view cannot turn stubbing of a function off (the real function
-is not linked), check the arguments of a call or check the order of calls: the `.tests` file has nowhere to keep these.
-A callback set in the file by hand is shown and kept. Run with **Run**; a unit whose stubs were never generated asks
-first, as described under the tree.
+one per line), the number of calls expected (blank: not checked; 0: never called), the value written to each
+non-const pointer parameter to a scalar, and the value expected of each integer, `_Bool` or enum parameter, one line
+per call (line 2 is the second call; a blank line is not checked). **Not set** removes the case's setting. A function
+that returns a struct or union is offered no return value.
+
+**Call order**, below, belongs to the case: list every stub call the case makes, one dependency per line. The run
+fails when the calls differ in any way, also by a call you did not list; leave it blank to check no order. Only
+dependencies of the case's own unit are accepted.
+
+OK holds it all in the editor and **Save** writes it. Dependencies of other units are listed for you to set from their
+own cases, and a setting for a function that is no longer a dependency can only be removed. The view cannot turn
+stubbing of a function off (the real function is not linked). A callback set in the file by hand is shown and kept. Run
+with **Run**; a unit whose stubs were never generated asks first, as described under the tree. What a failed check
+reports is described under [`generate-harness`](commands.md#generate-harness).
 
 ## C source tab
 

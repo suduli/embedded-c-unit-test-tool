@@ -87,7 +87,12 @@ def _open(window: MainWindow, case_id: str = "c.1") -> None:
     assert window.editor.open_function(window.tree.tree, UNIT, "calc", "tests/calc.tests", case_id)
 
 
-def _configure(window: MainWindow, monkeypatch: pytest.MonkeyPatch, settings: dict[str, dict[str, object]]) -> None:
+def _configure(
+    window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: dict[str, dict[str, object]],
+    order: str | None = None,
+) -> None:
     """Set the named dependencies through the dialog's own widgets, then press its OK."""
 
     def fill(dialog: StubDialog) -> int:
@@ -98,6 +103,10 @@ def _configure(window: MainWindow, monkeypatch: pytest.MonkeyPatch, settings: di
             dialog.expect.setText(str(setting.get("expect", "")))
             for out, value in dict(setting.get("outs", {})).items():  # type: ignore[call-overload]
                 dialog.outs[out].setText(value)
+            for param, lines in dict(setting.get("args", {})).items():  # type: ignore[call-overload]
+                dialog.args[param].setPlainText(lines)
+        if order is not None:
+            dialog.order.setPlainText(order)
         dialog.accept()
         return dialog.result()
 
@@ -184,6 +193,103 @@ def test_stubs_set_in_the_view_are_saved_run_and_fail_when_the_expectation_is_wr
     assert ("get_value_expect_calls", "3", "2") in _failures(window)
 
 
+def test_argument_checks_and_call_order_set_in_the_view_are_saved_run_and_fail(
+    app_instance: QApplication, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = _window(app_instance, root)
+    _open(window)
+    dialog = window.editor.stub_dialog()
+    assert dialog is not None
+    dialog.select("get_value")
+    assert list(dialog.args) == ["key"]
+    dialog.select("fill")  # a pointer cannot be compared by value, so none is offered
+    assert not dialog.args
+    before = _stored(root)["c.2"]
+    settings: dict[str, dict[str, object]] = {
+        "get_value": {"mode": "fixed", "returns": "6", "args": {"key": "\n1"}},
+        "fill": {"mode": "default", "outs": {"out": "1"}},
+    }
+
+    _configure(window, monkeypatch, settings, order="fill\nget_value\n\nget_value\n")
+    assert window.editor.save(), window.editor.message.text()
+
+    saved = _stored(root)
+    assert saved["c.1"].expected.call_order == ("fill", "get_value", "get_value")
+    assert [dict(s.expect_args) for s in saved["c.1"].stubs] == [{}, {"key": ("", "1")}]
+    assert saved["c.2"].recorded_digest == before.recorded_digest
+    _open(window)
+    dialog = window.editor.stub_dialog()
+    assert dialog is not None
+    dialog.select("get_value")
+    assert dialog.args["key"].toPlainText() == "\n1"
+    assert dialog.order.toPlainText() == "fill\nget_value\nget_value"
+    # A change of another setting keeps both, and so does a copy.
+    _configure(window, monkeypatch, {"fill": {"mode": "default", "outs": {"out": "1"}}})
+    window.editor.copy()
+    assert window.editor.save(), window.editor.message.text()
+    stored = _stored(root)
+    (copied,) = set(stored) - {"c.1", "c.2"}
+    for case_id in ("c.1", copied):
+        assert stored[case_id].expected.call_order == ("fill", "get_value", "get_value"), case_id
+        assert dict(stored[case_id].stubs[1].expect_args) == {"key": ("", "1")}, case_id
+
+    counts = _run(app_instance, window)
+    assert (counts.get("pass"), counts.get("fail")) == (2, 1), window.tree.console.toPlainText()
+
+    _open(window)
+    wrong = {"get_value": {**settings["get_value"], "args": {"key": "2"}}}
+    _configure(window, monkeypatch, wrong, order="get_value\nfill\nget_value")
+    assert window.editor.save(), window.editor.message.text()
+    _run(app_instance, window)
+    failures = _failures(window)
+    assert ("get_value_call1_key", "2", "1") in failures
+    assert ("stub_call_order", "get_value,fill,get_value", "other-order") in failures
+
+
+def test_an_order_alone_still_runs_and_a_name_that_is_no_dependency_is_not_taken(
+    app_instance: QApplication, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = _window(app_instance, root)
+    _open(window)
+
+    def fill(dialog: StubDialog) -> int:
+        dialog.order.setPlainText("fill\nlog_it")  # log_it is the other unit's
+        dialog.accept()
+        assert dialog.result() != StubDialog.DialogCode.Accepted and "log_it" in dialog.note.text()
+        dialog.order.setPlainText("fill\nget_value\nget_value")
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(StubDialog, "exec", fill)
+    window.editor.stubs_button.click()
+    assert window.editor.save(), window.editor.message.text()
+
+    stored = _stored(root)["c.1"]
+    assert (stored.stubs, stored.expected.call_order) == ((), ("fill", "get_value", "get_value"))
+    _expect_return(root, "c.1", "0")
+    _expect_return(root, "c.2", "0")
+    assert _run(app_instance, window).get("pass") == 2, window.tree.console.toPlainText()
+    _open(window)
+    _configure(window, monkeypatch, {}, order="")
+    assert window.editor.save() and _stored(root)["c.1"].expected.call_order == ()
+
+
+def test_a_return_value_is_not_offered_for_a_struct(app_instance: QApplication, root: Path) -> None:
+    window = _window(app_instance, root)
+    _open(window)
+    session = window.editor.session
+    assert session is not None and session.dependencies is not None
+    (entry,) = (d for d in session.dependencies if d["name"] == "get_value")
+    entry["return_why_not"] = "returns a struct"  # as the engine says it; see the form test
+
+    dialog = window.editor.stub_dialog()
+
+    assert dialog is not None
+    dialog.select("get_value")
+    assert dialog.mode.findData("default") >= 0 and dialog.mode.findData("fixed") < 0
+    assert dialog.mode.findData("sequence") < 0 and "returns a struct" in dialog.note.text()
+
+
 def test_copies_and_ranges_keep_their_stubs_and_removing_the_last_one_still_runs(
     app_instance: QApplication, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,6 +359,10 @@ def _expect_return(root: Path, case_id: str, value: str) -> None:
         ({"mode": "default", "out_parameters": {"wért": "1"}}, "not a C identifier"),
         ({"mode": "default", "out_parameters": {"out\n": "1"}}, "not a C identifier"),
         ({"mode": "default", "argument_checks": {}}, "unknown key"),
+        ({"mode": "default", "expect_args": {"key": []}}, "at least one value"),
+        ({"mode": "default", "expect_args": {"a b": ["1"]}}, "not a C identifier"),
+        ({"mode": "default", "expect_args": {"key": ["", "1); abort(("]}}, "not a plain C value"),
+        ({"mode": "default", "expect_args": {"key": ['"x"']}}, "quote or backslash"),
     ],
 )
 def test_a_badly_formed_stub_setting_is_not_written(
@@ -272,14 +382,33 @@ def test_a_badly_formed_stub_setting_is_not_written(
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("order, why", [(["a b"], "C identifier"), ("fill", "list"), ([1], "list")])
+def test_a_badly_formed_call_order_is_not_written(root: Path, order: object, why: str) -> None:
+    path = root / "tests" / "calc.tests"
+    before = path.read_bytes()
+    code, out, _err = cli("test-case-show", "--root", str(root), "--file", "tests/calc.tests")
+    edit = {"id": "c.1", "unit": UNIT, "function": "calc", "call_order": order}
+
+    code, _out, err = cli(
+        "test-case-save", "--root", str(root), "--file", "tests/calc.tests",
+        "--digest", json.loads(out)["digest"], "--edits", json.dumps([edit]),
+    )
+
+    assert code != 0 and why in err, err
+    assert path.read_bytes() == before
+
+
 def test_the_form_names_each_dependency_and_why_one_cannot_be_programmed(tmp_path: Path) -> None:
     root = tmp_path / "p"
     (root / "src").mkdir(parents=True)
     (root / "src" / "dep.h").write_text(
-        "int get_value(int key);\nvoid fill(int *out);\nvoid on_event(void (*cb)(void));\n", encoding="utf-8"
+        "int get_value(int key);\nvoid fill(int *out);\nvoid on_event(void (*cb)(void));\n"
+        "struct pt { int x; };\nstruct pt get_point(struct pt from, float scale, const char *name, unsigned char id);\n",
+        encoding="utf-8",
     )
     (root / UNIT).write_text(
-        '#include "dep.h"\nint calc(int a) { int x = 0; fill(&x); on_event(0); return get_value(a) + x; }\n',
+        '#include "dep.h"\nint calc(int a) { int x = 0; struct pt p = {0}; fill(&x); on_event(0);'
+        ' return get_value(a) + get_point(p, 1.0f, "n", 1).x + x; }\n',
         encoding="utf-8",
     )
     compdb = root / "compile_commands.json"
@@ -299,3 +428,7 @@ def test_the_form_names_each_dependency_and_why_one_cannot_be_programmed(tmp_pat
     assert (stubs["fill"]["return"], stubs["fill"]["outs"], stubs["fill"]["why_not"]) == ("", ["out"], "")
     assert (stubs["get_value"]["return"], stubs["get_value"]["outs"]) == ("int", [])
     assert stubs["on_event"]["why_not"]
+    assert (stubs["get_value"]["args"], stubs["get_value"]["return_why_not"]) == (["key"], "")
+    # Only what compares by value is offered, and no value is offered for a struct result.
+    assert stubs["get_point"]["args"] == ["id"]
+    assert "struct or union" in stubs["get_point"]["return_why_not"]

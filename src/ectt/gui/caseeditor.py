@@ -212,11 +212,11 @@ class CaseEditSession:
         case = self._cases.get(self._new.get(case_id, case_id))
         if case is None:
             return ""
-        if column.section == "return":
-            value = case["return"]
+        if column.section in ("return", "call_order"):
+            value = case[column.section]
         else:
             value = case[column.section].get(column.name + path)
-        if isinstance(value, dict):
+        if isinstance(value, dict) or (isinstance(value, list) and value):
             return json.dumps(value, sort_keys=True)
         return value or ""
 
@@ -322,6 +322,15 @@ class CaseEditSession:
             text = json.dumps(spec, sort_keys=True) if spec else ""
             self._change(case_id, Column("stub_specs", name, ""), "", text)
 
+    def call_order(self, case_id: str) -> list[str]:
+        """The stubbed calls the case expects, in order."""
+        text = self.value(case_id, Column("call_order", "", ""))
+        return json.loads(text) if text else []
+
+    def set_call_order(self, case_id: str, names: list[str]) -> None:
+        if case_id in self.rows():
+            self._change(case_id, Column("call_order", "", ""), "", json.dumps(names) if names else "")
+
     def add(self) -> str:
         case_id = self._new_id()
         self._new[case_id] = ""
@@ -385,6 +394,8 @@ class CaseEditSession:
         for (section, name), text in self._changes.get(case_id, {}).items():
             if section == "return":
                 edit["return"] = text or None
+            elif section == "call_order":
+                edit["call_order"] = json.loads(text) if text else []
             elif section == "stub_specs":
                 edit.setdefault("stubs", {})[name] = json.loads(text) if text else None
             else:

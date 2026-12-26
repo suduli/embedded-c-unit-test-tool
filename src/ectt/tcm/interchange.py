@@ -33,6 +33,9 @@ from ectt.tcm.datacases import (
     TestCaseInputs,
     TestCaseOrigin,
     compute_case_digest,
+    parse_call_order,
+    parse_expect_args,
+    stub_to_dict,
 )
 from ectt.tcm.errors import InterchangeError
 
@@ -68,6 +71,9 @@ COLUMNS: tuple[str, ...] = (
     "stubs",
     "digest",
 )
+
+#: Written only when some case has a call order, so other exports keep their columns.
+_CALL_ORDER_COLUMN = "expected_call_order"
 
 _LIST_COLUMNS = ("requirements", "suites")
 _JSON_COLUMNS = (
@@ -182,17 +188,7 @@ def _case_row(case: DataDrivenTestCase) -> tuple[list[str], list[str]]:
         _json_cell(dict(case.expected.global_finals)),
         _json_cell(dict(case.expected.out_parameters)),
         _json_cell({k: dict(v) for k, v in case.expected.comparison.items()}),
-        _json_cell(
-            {
-                stub.name: {
-                    "mode": stub.mode,
-                    **({"returns": list(stub.returns)} if stub.returns else {}),
-                    **({"expect_calls": stub.expect_calls} if stub.expect_calls is not None else {}),
-                    **({"out_parameters": dict(stub.out_parameters)} if stub.out_parameters else {}),
-                }
-                for stub in case.stubs
-            }
-        ),
+        _json_cell({stub.name: stub_to_dict(stub) for stub in case.stubs}),
         case.recorded_digest or "",
     ]
     return row, losses
@@ -216,10 +212,15 @@ def export_cases(cases: Sequence[DataDrivenTestCase]) -> InterchangeExport:
         row, case_losses = _case_row(case)
         rows.append(row)
         losses.extend(case_losses)
+    header = COLUMNS
+    orders = {case.case_id: case.expected.call_order for case in cases}
+    if any(orders.values()):
+        header = (*COLUMNS, _CALL_ORDER_COLUMN)
+        rows = [[*row, canonical_json(list(orders[row[1]])) if orders[row[1]] else ""] for row in rows]
     rows.sort(key=lambda row: row[1])  # deterministic: sorted by id
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(COLUMNS)
+    writer.writerow(header)
     writer.writerows(rows)
     return InterchangeExport(text=buffer.getvalue(), losses=tuple(losses))
 
@@ -228,7 +229,7 @@ def _validate_header(reader_fieldnames: list[str] | None) -> None:
     if reader_fieldnames is None:
         raise InterchangeError("interchange is empty; expected the documented header row")
     missing = [column for column in COLUMNS if column not in reader_fieldnames]
-    unknown = [column for column in reader_fieldnames if column not in COLUMNS]
+    unknown = [column for column in reader_fieldnames if column not in (*COLUMNS, _CALL_ORDER_COLUMN)]
     if missing:
         raise InterchangeError(f"interchange is missing required column(s): {missing}")
     if unknown:
@@ -283,12 +284,18 @@ def import_cases(text: str) -> InterchangeImport:
                         returns=tuple(spec.get("returns", ())),
                         expect_calls=spec.get("expect_calls"),
                         out_parameters=spec.get("out_parameters", {}),
+                        expect_args=parse_expect_args(name, spec.get("expect_args"), case_id=case_id),
                     )
                     for name, spec in stubs_raw.items()
                     if isinstance(spec, dict)
                 ),
                 key=lambda stub: stub.name,
             )
+        )
+        order_cell = (row.get(_CALL_ORDER_COLUMN) or "").strip()
+        call_order = parse_call_order(
+            _parse_json_cell(order_cell, column=_CALL_ORDER_COLUMN, row=case_id) if order_cell else None,
+            case_id=case_id,
         )
         case = DataDrivenTestCase(
             case_id=case_id,
@@ -302,6 +309,7 @@ def import_cases(text: str) -> InterchangeImport:
                 global_finals=expected_globals,
                 out_parameters=out_parameters,
                 comparison={key: dict(value) for key, value in comparison.items()},
+                call_order=call_order,
             ),
             stubs=stubs,
             origin=TestCaseOrigin(

@@ -31,7 +31,7 @@ from ectt.gen.stubctl import (
     render_stub_setup,
 )
 from ectt.gen.stubs import FunctionSignature
-from ectt.gen.testbody import scalar_kind
+from ectt.gen.testbody import argument_refusal, scalar_kind
 from ectt.prj.errors import InvalidRelativePathError, ProjectConfinementError
 from ectt.prj.paths import validate_project_path
 from ectt.prj.project import Project
@@ -43,6 +43,7 @@ from ectt.tcm.datacases import (
     TestCasesFile,
     dump_test_cases_document,
     load_test_cases_file,
+    parse_call_order,
     parse_stub,
     parse_test_cases_document,
     save_test_cases_file,
@@ -56,7 +57,7 @@ __all__ = ["HANDLERS"]
 
 _REQUIRED = ("id", "unit", "function")
 _MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
-_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness", "stubs"})
+_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness", "stubs", "call_order"})
 
 
 def _posix(path: str) -> str:
@@ -92,7 +93,9 @@ def _stubs(model: AnalysisModel, unit: AnalysisUnit) -> list[dict[str, Any]]:
     listed = []
     for name in external_direct_callees(model, unit.path):
         found = prototypes.get(name)
-        entry: dict[str, Any] = {"name": name, "return": "", "outs": [], "why_not": ""}
+        entry: dict[str, Any] = {
+            "name": name, "return": "", "return_why_not": "", "outs": [], "args": [], "why_not": "",
+        }
         listed.append(entry)
         if found is None or found.unsupported:
             entry["why_not"] = found.unsupported if found else "the analysis records no prototype"
@@ -105,6 +108,12 @@ def _stubs(model: AnalysisModel, unit: AnalysisUnit) -> list[dict[str, Any]]:
             entry["why_not"] = exc.message
             continue
         entry["outs"] = list(out_parameter_names(signature, types=model.types))
+        entry["args"] = [p for c_type, p in found.parameters if not argument_refusal(c_type, model.types)[1]]
+        if entry["return"]:
+            try:
+                render_stub_setup(signature, StubSpec(name, "fixed", ("0",)), types=model.types)
+            except GenError as exc:
+                entry["return_why_not"] = exc.message
     return listed
 
 
@@ -221,6 +230,7 @@ def _shown(case: DataDrivenTestCase) -> dict[str, Any]:
         "expected_out_parameters": dict(case.expected.out_parameters),
         "stubs": [stub.name for stub in case.stubs],
         "stub_specs": {stub.name: stub_to_dict(stub) for stub in case.stubs},
+        "call_order": list(case.expected.call_order),
         "tolerances": sorted(case.expected.comparison),
     }
 
@@ -288,7 +298,7 @@ def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
     except TcmError as exc:
         raise CliError(text_for("cli.test_case.invalid_edit", why=exc.message), reason="invalid_edit") from exc
     # ASCII, as the generator takes it; fullmatch, because its ``$`` also matches before a final newline
-    if not all(_IDENTIFIER.fullmatch(n) for n in (name, *stub.out_parameters)):
+    if not all(_IDENTIFIER.fullmatch(n) for n in (name, *stub.out_parameters, *stub.expect_args)):
         raise refuse("has a name that is not a C identifier")
     if stub.mode not in STUB_MODES:
         raise refuse(f"has unknown mode '{stub.mode}' (expected one of {', '.join(STUB_MODES)})")
@@ -302,8 +312,12 @@ def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
         values: tuple[str, ...] = tuple(stub.out_parameters.values())
     else:
         values = (*stub.returns, *stub.out_parameters.values())
+    # An expected argument value also goes into a C string literal, as an expected result does.
+    expected = [v for given in stub.expect_args.values() for v in given if v.strip()]
+    if any('"' in v or "\\" in v for v in expected):
+        raise refuse("has an expected argument value with a quote or backslash")
     try:
-        for value in values:
+        for value in (*values, *expected):
             _checked_value(value, f"stub '{name}' of '{case_id}' value")
     except GenError as exc:
         raise CliError(text_for("cli.test_case.invalid_edit", why=exc.message), reason="invalid_edit") from exc
@@ -336,8 +350,16 @@ def _edit(entry: Any) -> CaseEdit:
     stubs = entry.get("stubs", {})
     if not isinstance(stubs, dict):
         raise refuse(f"'stubs' of '{entry['id']}' must map dependencies to their settings or null")
+    order: tuple[str, ...] | None = None
+    if "call_order" in entry:
+        try:
+            order = parse_call_order(entry["call_order"], case_id=entry["id"])
+        except TcmError as exc:
+            raise refuse(exc.message) from exc
+        if not all(_IDENTIFIER.fullmatch(n) for n in order):
+            raise refuse(f"'call_order' of '{entry['id']}' has a name that is not a C identifier")
     return CaseEdit(
-        entry["id"], entry["unit"], entry["function"], robustness=robustness,
+        entry["id"], entry["unit"], entry["function"], robustness=robustness, call_order=order,
         return_value=returns, set_return="return" in entry, copy_of=copy_of,
         stubs={name: _stub(name, spec, entry["id"]) for name, spec in stubs.items()}, **maps,
     )
