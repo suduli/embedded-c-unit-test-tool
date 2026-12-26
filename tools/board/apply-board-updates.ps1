@@ -34,9 +34,9 @@ function Set-ItemStatus {
 }
 
 Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhUUAx4' Done '#332 Windows golden mismatch'
-Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhUbi5c' Review '#494 studio workbench'
+Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhUbi5c' Done '#494 studio workbench (PR 509 merged)' -NeedsCheck
 Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhSfJpc' Done '#477 slow tree build' -NeedsCheck
-Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhSfJxo' Done '#479 disabled test copies (after PR 490 is merged)' -NeedsCheck
+Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhSfJxo' Done '#479 disabled test copies (PR 490 merged)' -NeedsCheck
 Set-ItemStatus 'PVTI_lAHOAy7yx84BrfOdzhT7DXA' Done '#496 coverage in Tree runs (after PR 512 is merged)' -NeedsCheck
 
 # #500: give the issue its real title, fold the two draft tasks into it, then move it to Backlog.
