@@ -860,6 +860,20 @@ def test_a_header_that_is_only_asked_for_with_has_include_lapses_a_justification
 
 
 @needs_gcc
+def test_an_include_that_has_include_switches_lapses_a_justification(tmp_path: Path) -> None:
+    """Only which outside header is taken changes: no listed file and no other project line does."""
+    source = '#if __has_include("feature.h")\n#include <limits.h>\n#else\n#include <ctype.h>\n#endif\n' + SIGN
+    made = _Made(tmp_path, source, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    record = _justified(made, 9)
+
+    (made.root / "src" / "feature.h").write_text("/* switches the include */\n", encoding="utf-8")
+    made.measure()
+
+    assert _state(made, 9) == ("uncovered", [record], [])
+
+
+@needs_gcc
 def test_a_build_with_statics_exposed_is_another_build(tmp_path: Path) -> None:
     made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
     made.measure()
