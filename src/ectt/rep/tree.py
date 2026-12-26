@@ -915,13 +915,14 @@ def _built_from(project: Project, unit: str, document: Path) -> str:
         return ""  # copied in by hand: no run says how it was built
     try:
         compiled = json.loads(_read(document.with_name(INPUTS_NAME)))["compiled"]
-        files = dict(compiled["files"][unit])  # as the run compiled them
+        files = dict(compiled["files"][unit])  # the sources and argument files, as the run read them
+        how = dict(compiled["how"][unit])
         now = {name: source_digest(project, name) for name in files}
-        if not files or None in now.values():
+        if not files or None in files.values() or None in now.values() or how.get("lines", "") is None:
             return ""
         if now != files:
             return CHANGED_SINCE_RUN
-        text = canonical_json({"cflags": compiled["cflags"], "files": files})
+        text = canonical_json({"cflags": compiled["cflags"], "files": files, "how": how})
     except (EcttError, OSError, ValueError, KeyError, TypeError):
         return ""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -930,9 +931,10 @@ def _built_from(project: Project, unit: str, document: Path) -> str:
 def build_digest(project: Project, unit: str, documents: Collection[Path]) -> str:
     """What a justification of ``unit`` binds to, for coverage read from ``documents`` (TOOL-COV-150).
 
-    The digest of the files the run compiled the unit from, their line endings as ``\\n``, and the compiler
-    flags it was given. It is "" when that cannot be told: a document without a run record, a file that is
-    gone, or runs that were built differently.
+    The digest of the files the run compiled the unit from (those it took arguments from too), their line
+    endings as ``\\n``, the compiler flags it was given, whether the unit was compiled inside the harness and,
+    for a unit that uses ``__has_include``, the lines its conditionals kept. It is "" when that cannot be told:
+    a document without a run record, a file that is gone or cannot be read, or runs that were built differently.
     """
     found = {_built_from(project, unit, document) for document in documents}
     return found.pop() if len(found) == 1 else ""
@@ -950,10 +952,11 @@ def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnota
     justified = bool(records)
 
     def answer(
-        file: str, reason: str, outdated: bool, lines: tuple[AnnotatedLine, ...] = (), digest: str = ""
+        file: str, reason: str, outdated: bool, lines: tuple[AnnotatedLine, ...] = (), digest: str | None = None
     ) -> UnitAnnotation:
+        # None: there is no coverage document to judge a record against, so nothing is said about it.
         lapsed = tuple(sorted(r.id for r in records if digest and r.source_digest != digest))
-        unknown = () if digest else tuple(sorted(r.id for r in records))
+        unknown = tuple(sorted(r.id for r in records)) if digest == "" else ()
         if unknown:
             problems.append(text_for("rep.tree.justification_unverifiable", ids=", ".join(unknown)))
         return UnitAnnotation(
@@ -964,14 +967,15 @@ def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnota
         # The tree marks such a unit stale; so does this, rather than measuring against a file that is gone.
         return answer("", "source_missing", False)
     coverage = unit_coverage(project, environment, unit, problems)
-    digest = build_digest(project, unit, coverage.documents) if records else ""  # no store, no extra file checks
+    # No store, no extra file checks.
+    digest = build_digest(project, unit, coverage.documents) if records and coverage.documents else None
     if not coverage.lines:
         return answer("", "stale" if coverage.outdated else "no_coverage_data", coverage.outdated, digest=digest)
     numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
     document = GcovDocument(
         format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
     )
-    annotated = annotate_coverage(document, records if digest else (), {unit: digest})
+    annotated = annotate_coverage(document, records if digest else (), {unit: digest or ""})
     return answer(coverage.file, "", coverage.outdated, annotated.files[0].lines, digest)
 
 

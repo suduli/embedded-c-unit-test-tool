@@ -30,12 +30,15 @@ from ectt.bld import hostcoverage
 from ectt.bld.diagnostics import parse_build_diagnostics, with_failure_diagnostic
 from ectt.bld.errors import InvalidSanitizerModeError
 from ectt.bld.hostbuild import (
+    HARNESS_INCLUDES,
     GeneratedCase,
     HostBuildError,
+    argument_files,
     build_host_executable,
     find_cases,
     find_tests,
     included_files,
+    kept_lines,
 )
 from ectt.bld.sanitize import (
     SANITIZER_UNDEFINED,
@@ -198,11 +201,18 @@ def _stub_types_clash(harness: Path, unit_header: Path, diagnostics: Sequence[st
 
 
 def _portable(flag: str, root: Path) -> str:
-    """``flag`` with the project folder written as ``.``, so that another checkout compares equal."""
-    for spelled in (str(root), root.as_posix()):
-        if spelled in flag:
-            flag = flag.replace(spelled, ".").replace("\\", "/")
-    return flag
+    """``flag`` with the project folder written as ``.``, so that another checkout compares equal.
+
+    Only the folder itself and what is below it: ``proj-common`` beside ``proj`` is not in the project.
+    """
+    folder = r"[\\/]+".join(map(re.escape, root.as_posix().split("/")))
+    return re.sub(
+        # A path starts the flag, or follows ``=``, ``,``, ``@`` or a quote, each maybe with an option before it.
+        rf"""((?:^|[=,@"'])(?:-[A-Za-z-]+?)?){folder}(?=$|[\\/="',])([^="',]*)""",
+        lambda found: found[1] + "." + found[2].replace("\\", "/"),
+        flag,
+        flags=re.IGNORECASE if os.name == "nt" else 0,
+    )
 
 
 class _Unpublished(Exception):
@@ -263,16 +273,37 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
 
     # The code under test: the unit, further sources, the stubs and every project header.
     built = [unit, *(source for source in sources if source != unit)]
-    read = {f: included_files([f], cwd=root, cflags=cflags, root=root) for f in dict.fromkeys([harness, unit, *sources])}
+    flags_of = {harness: (*cflags, *HARNESS_INCLUDES)}
+    read = {
+        f: included_files([f], cwd=root, cflags=flags_of.get(f, cflags), root=root)
+        for f in dict.fromkeys([harness, unit, *sources])
+    }
     built += sorted(set().union(*(read[f] for f in [harness, *sources])) - {harness, *built})
+    if includes_unit:
+        # The unit is compiled inside the harness, so also from what that takes in before it.
+        read[unit] |= {f for f in read[harness] if not f.is_relative_to(harness_dir)}
+
+    # What each unit is compiled from, which a justification binds to. Taken before the coverage flags,
+    # which follow the compiler's version and not the project.
+    arguments = {
+        relative(f): content_digest(f) if told else None for f, told in argument_files(cflags, cwd=root).items()
+    }
+    files: dict[str, dict[str, str | None]] = {}
+    how: dict[str, dict[str, object]] = {}
+    for source in dict.fromkeys([unit, *sources]):
+        if not read[source]:
+            continue
+        name, inside = relative(source), includes_unit and source == unit
+        files[name] = {**{relative(f): content_digest(f) for f in read[source]}, **arguments}
+        how[name] = {"in_harness": inside}
+        # ``__has_include`` can change what is compiled without changing any of those files.
+        if any(b"__has_include" in f.read_bytes() for f in read[source]):
+            compiled_as = harness if inside else source
+            lines = kept_lines(compiled_as, cwd=root, cflags=flags_of.get(compiled_as, cflags), files=read[source])
+            how[name]["lines"] = None if lines is None else hashlib.sha256("\n".join(lines).encode()).hexdigest()
     record(
         sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built},
-        # What each unit is compiled from, which a justification binds to. Taken before the coverage flags,
-        # which follow the compiler's version and not the project.
-        compiled={
-            "cflags": [_portable(flag, root) for flag in cflags],
-            "files": {relative(f): {relative(g): content_digest(g) for g in read[f]} for f in [unit, *sources] if read[f]},
-        },
+        compiled={"cflags": [_portable(flag, root) for flag in cflags], "files": files, "how": how},
     )
 
     cases = find_cases(harness)

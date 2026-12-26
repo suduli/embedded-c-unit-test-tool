@@ -197,8 +197,10 @@ you typed is kept. Line breaks in the rationale are stored as spaces. The line t
 are not counted as covered. After the source, a file it includes or a compiler flag changes, the justification stops
 applying, the summary says so, and the line reads `uncovered` again once measured. The summary also says when a
 justification is not counted because what was compiled cannot be told (see `justification-add`). In **Condition detail...**, the same button records it for the selected condition with an
-outcome not shown (GCC 14 or later, with an analysis of the current source), which is then marked `[justified]`. The
-window does not edit or remove a justification: delete its entry in `coverage/justifications.yaml` (see
+outcome not shown (GCC 14 or later, with an analysis of the current source), which is then marked `[justified]`.
+**Condition detail...** and the window's HTML report judge only the newest coverage document, so after runs of
+different builds they can count a justification that the Coverage tab, which merges the runs, reports as not counted.
+The window does not edit or remove a justification: delete its entry in `coverage/justifications.yaml` (see
 `justification-add` in [commands](commands.md)).
 
 **Open HTML report…** opens a report you have already made (for example with `coverage-run --html`) in the system

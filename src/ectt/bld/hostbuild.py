@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,12 +23,15 @@ from ectt.bld.errors import BldError
 from ectt.tch.builtin import GCC_HOST_CONFIG_NAME, built_in_host_configs
 
 __all__ = [
+    "HARNESS_INCLUDES",
     "GeneratedCase",
     "HostBuildError",
+    "argument_files",
     "build_host_executable",
     "find_cases",
     "find_tests",
     "included_files",
+    "kept_lines",
 ]
 
 _STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"')
@@ -49,6 +52,8 @@ static inline void ectt_stream_write(const char *text) {
 }
 #define ECTT_STREAM_WRITE(text) ectt_stream_write(text)
 """
+#: The headers that puts in front of the harness: preprocessing it without them can take other branches.
+HARNESS_INCLUDES = ("-include", "stdio.h", "-include", "string.h")
 
 
 class HostBuildError(BldError):
@@ -102,6 +107,12 @@ def find_tests(harness: Path, *, cwd: Path, cflags: Sequence[str]) -> tuple[str,
 _LINE_MARKER = re.compile(r'^# \d+ "((?:[^"\\]|\\.)*)"', re.MULTILINE)
 
 
+def _marked(name: str, cwd: Path) -> Path:
+    """The file a line marker names."""
+    path = Path(re.sub(r"\\(.)", r"\1", name))
+    return (path if path.is_absolute() else cwd / path).resolve()
+
+
 def included_files(sources: Sequence[Path], *, cwd: Path, cflags: Sequence[str], root: Path) -> set[Path]:
     """The files below ``root`` that preprocessing ``sources`` reads, the sources among them.
 
@@ -117,10 +128,91 @@ def included_files(sources: Sequence[Path], *, cwd: Path, cflags: Sequence[str],
         for name in set(_LINE_MARKER.findall(text)):
             if name.startswith("<"):
                 continue  # <built-in>, <command-line>
-            path = Path(re.sub(r"\\(.)", r"\1", name))
-            path = (path if path.is_absolute() else cwd / path).resolve()
+            path = _marked(name, cwd)
             if path.is_relative_to(base) and path.is_file():
                 found.add(path)
+    return found
+
+
+def kept_lines(source: Path, *, cwd: Path, cflags: Sequence[str], files: Collection[Path]) -> list[str] | None:
+    """The lines of ``files`` that preprocessing ``source`` keeps, as written; None when it cannot be told.
+
+    Conditionals are decided and no macro is expanded, so the text does not follow the compiler's own headers.
+    """
+    try:
+        text = _gcc(["-E", "-fdirectives-only", f"-I{cwd}", *cflags, str(source)], cwd=cwd)
+    except HostBuildError:
+        return None
+    kept: list[str] = []
+    wanted = False
+    for line in text.split("\n"):
+        marker = _LINE_MARKER.match(line)
+        if marker:
+            wanted = not marker[1].startswith("<") and _marked(marker[1], cwd) in files
+        elif wanted and line.strip():
+            kept.append(line.rstrip())
+    return kept
+
+
+def _split_arguments(text: str) -> list[str]:
+    """The arguments of a response file, split as GCC splits them: a backslash escapes, also inside quotes."""
+    words: list[str] = []
+    word: list[str] | None = None
+    quote = ""
+    characters = iter(text)
+    for char in characters:
+        if char.isspace() and not quote:
+            if word is not None:
+                words.append("".join(word))
+            word = None
+            continue
+        word = [] if word is None else word
+        if char == "\\":
+            word.append(next(characters, ""))
+        elif char == quote:
+            quote = ""
+        elif char in "\"'" and not quote:
+            quote = char
+        else:
+            word.append(char)
+    if word is not None:
+        words.append("".join(word))
+    return words
+
+
+def argument_files(cflags: Sequence[str], *, cwd: Path) -> dict[Path, bool]:
+    """The files GCC takes more arguments from: every ``@file``, nested ones too, and ``-specs=`` files.
+
+    False marks one whose effect cannot be told: it cannot be read here (GCC also looks for a specs file in
+    its own folders), or it is a specs file that includes another.
+    """
+    found: dict[Path, bool] = {}
+    pending = list(reversed(cflags))
+    while pending:
+        argument = pending.pop()
+        if argument.startswith(("-Wa,", "-Wl,", "-Wp,")):  # the program behind reads an ``@file`` too
+            pending += reversed(argument[4:].split(","))
+            continue
+        specs = True
+        if argument in ("-specs", "--specs") and pending:
+            name = pending.pop()
+        elif argument.startswith(("-specs=", "--specs=")):
+            name = argument.partition("=")[2]
+        elif argument.startswith("@"):
+            name, specs = argument[1:], False
+        else:
+            continue
+        path = cwd / name  # also of a nested one: GCC reads it from its working folder
+        if path in found:
+            continue
+        try:
+            text = path.read_bytes().decode("utf-8", errors="replace")
+        except (OSError, ValueError):
+            found[path] = False
+            continue
+        found[path] = not (specs and re.search(r"^%include", text, re.MULTILINE))
+        if not specs:
+            pending += reversed(_split_arguments(text))
     return found
 
 

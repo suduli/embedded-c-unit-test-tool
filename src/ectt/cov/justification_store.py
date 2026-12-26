@@ -55,8 +55,11 @@ def content_digest(path: Path) -> str:
 
 
 def source_digest(project: Project, file: str) -> str | None:
-    """``content_digest`` of a project file, or None when there is no such file."""
-    path = project.resolve_path(file)
+    """``content_digest`` of a file a build read, or None when there is no such file.
+
+    Named as ``inputs.json`` names it: below the project root, or in full when a flag led outside it.
+    """
+    path = project.root / file
     return content_digest(path) if path.is_file() else None
 
 

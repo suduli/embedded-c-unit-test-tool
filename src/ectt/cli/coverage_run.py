@@ -190,9 +190,10 @@ def _justifications(args: argparse.Namespace) -> tuple[tuple[Justification, str]
     """The unit's recorded justifications with their state (TOOL-COV-150).
 
     ``valid``, ``invalidated``, or ``unverifiable`` when the run behind ``--gcov`` cannot say what it compiled.
+    Empty without ``--gcov``: there is nothing to judge them against.
     """
     root = Path(args.root or ".")
-    if not (root / STORE).exists():
+    if not args.gcov or not (root / STORE).exists():
         return ()
     project = Project.open(root)
     source = root / args.source
@@ -200,7 +201,7 @@ def _justifications(args: argparse.Namespace) -> tuple[tuple[Justification, str]
         unit = source.resolve().relative_to(project.root).as_posix()
     except ValueError:
         return ()  # a source outside the project has no justifications in it
-    digest = build_digest(project, unit, (Path(args.gcov),) if args.gcov else ())
+    digest = build_digest(project, unit, (Path(args.gcov),))
     return tuple(
         (record, ("valid" if record.source_digest == digest else "invalidated") if digest else "unverifiable")
         for record in load_justifications(project)

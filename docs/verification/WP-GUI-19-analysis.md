@@ -27,6 +27,11 @@ The window writes nothing itself; it runs `justification-add`.
 | A run without the record, a document without a run and runs built differently: not counted, the reason given, recording refused | `::test_a_justification_does_not_count_when_the_build_cannot_be_told`, `::test_the_report_of_a_document_without_its_run_does_not_count_a_justification` |
 | `coverage-run` of a document built with a header since put back does not count it | `::test_coverage_of_a_header_since_put_back_is_not_justified` |
 | A header replaced under an older time stamp cannot be justified against | `::test_a_file_changed_behind_the_coverage_cannot_be_justified_against` |
+| A changed response file (nested) or specs file lapses a record; one that is gone leaves it unverifiable; nested, quoted, two-token and `-Wp,` forms are found | `::test_a_justification_lapses_when_a_file_of_arguments_changes`, `::test_a_file_of_arguments_that_cannot_be_read_leaves_a_record_unverifiable`, `::test_every_file_of_arguments_is_found_and_the_ones_that_cannot_be_told_are_marked` |
+| Only the project folder, at a path boundary, is written as `.` in a flag (any letter case on Windows) | `::test_only_the_project_folder_itself_is_written_as_a_dot` |
+| A header only asked for with `__has_include` lapses a record; the same build in another checkout with CRLF keeps it | `::test_a_header_that_is_only_asked_for_with_has_include_lapses_a_justification` |
+| A build with `--expose-statics` is another build, and a header the unit takes only inside the harness is bound | `::test_a_build_with_statics_exposed_is_another_build`, `::test_a_header_the_unit_takes_only_inside_the_harness_is_bound` |
+| With no coverage at all, no record is called invalidated or unverifiable | `::test_without_coverage_no_record_is_called_unverifiable` |
 | A covered construct wins over a record | `::test_covered_wins_over_a_justification` |
 | One condition of a decision, by line, expression and index; its report mark; its invalidation | `::test_a_condition_is_justified_by_its_expression_and_index` |
 | Covered, uninstrumented, unmeasured, blank and unknown inputs are refused and nothing is written | `::test_what_is_not_an_uncovered_construct_or_is_blank_is_refused_and_nothing_is_written`, `::test_a_unit_without_current_coverage_cannot_be_justified`, `::test_an_analysis_of_other_source_is_refused_for_a_condition` |
@@ -43,9 +48,18 @@ The window writes nothing itself; it runs `justification-add`.
   see the store.
 - The binding is to whole files, as WP-COV-09 decided: an edit anywhere in the unit or a project file it includes
   invalidates the record, and so does any change to the flags, their order included.
-- Not part of the binding: files outside the project root, the compiler and its version, environment variables that
-  change the include search. A change there can make a justified construct reachable without lapsing the record.
-- A flag that names a folder outside the project lapses on a machine where it reads differently.
+- Not part of the binding: files outside the project root other than `@file` and `-specs=` files, linked objects and
+  libraries, the compiler and its version, environment variables that change the include search. A change there can
+  make a justified construct reachable without lapsing the record.
+- With `--expose-statics` the harness's own text is not bound, only the project files the unit and harness take in.
+- A file added since the run (a shadowing header, or one `__has_include` asks for) is seen at the next `build-run`.
+- `__has_include` is looked for in the unit's files as text, not in the flags. For such a unit the kept lines are
+  bound, so conditionals that follow the platform lapse the record on another platform.
+- A specs file found only in the compiler's own folders, or one that uses `%include`, leaves a record unverifiable.
+- A flag that names a folder outside the project lapses on a machine where it reads differently, as does an argument
+  file that spells out the project folder.
+- Condition detail and the window's HTML report judge only the newest coverage document, so they can count a record
+  that the Coverage tab reports unverifiable for merged runs built differently.
 - Coverage from before `build-run` wrote `compiled`, or from documents copied in by hand, cannot carry a
   justification.
 - The certification report is given digests by its caller and no command does that; a stored record counts there only

@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from ectt.cli.build_run import _portable
 from ectt.cli.dispatch import run
 from ectt.cov.errors import CoverageError
 from ectt.cov.justification import Justification, compute_source_digest
@@ -274,15 +275,16 @@ class _Made:
     def gcov(self) -> str:
         return str(self.results() / "ectt-coverage.gcov.json")
 
-    def measure(self, *, environment: str = "host", cflags: tuple[str, ...] = ()) -> None:
+    def measure(self, *, environment: str = "host", cflags: tuple[str, ...] = (), statics: bool = False) -> None:
         compdb = [{"directory": str(self.root), "file": UNIT, "arguments": ["gcc", "-Iinc", "-c", UNIT]}]
         (self.base / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
         _ok("analyze", "--compdb", str(self.base / "compile_commands.json"), "--root", str(self.root),
             "--output", str(self.base / "ana"), "--system-headers-from", "gcc")
-        generated = self.root / "build/ectt" / environment / "generated"
+        # Each mode has its own folder: the generator does not overwrite a harness of the other.
+        generated = self.root / "build/ectt" / environment / ("generated-statics" if statics else "generated")
         cases = str(self.root / "tests" / "calc.tests")
         _ok("generate-harness", "--analysis", self.analysis, "--unit", UNIT, "--output", str(generated),
-            "--test-cases", cases)
+            "--test-cases", cases, *(["--expose-statics"] if statics else []))
         _ok("build-run", "--root", str(self.root), "--unit", UNIT, "--harness", str(generated / "calc"),
             "--output", str(self.results(environment)), "--test-cases", cases, "--coverage",
             *(["--cflags", json.dumps(list(cflags))] if cflags else []))
@@ -707,3 +709,193 @@ def test_a_file_changed_behind_the_coverage_cannot_be_justified_against(tmp_path
 
     assert code != 0 and "changed since" in err, err
     assert not (made.root / STORE).exists()
+
+
+# -- files of compiler arguments, __has_include, --expose-statics -----------------
+
+DEFAULTED = """\
+#ifndef LIMIT
+#define LIMIT 0
+#endif
+
+int sign(int a)
+{
+    if (a < LIMIT) {
+        return -1;
+    }
+    return 1;
+}
+"""
+
+
+def _state(made: _Made, line: int) -> tuple[str, list[str], list[str]]:
+    answer = made.annotate()
+    status = next(entry["status"] for entry in answer["lines"] if entry["line_number"] == line)
+    return status, answer["invalidated"], answer["unverifiable"]
+
+
+def _justified(made: _Made, line: int) -> str:
+    code, out, err = made.add(line=line)
+    assert code == 0, err
+    assert _state(made, line)[0] == "justified"
+    return str(json.loads(out)["justification"]["id"])
+
+
+@needs_gcc
+@pytest.mark.parametrize(
+    ("flags", "files", "changed"),
+    [
+        ("@build.flags", {"build.flags": "@more.flags\n", "more.flags": "-DLIMIT=0\n"}, "more.flags"),
+        ("-specs=my.specs", {"my.specs": "*cpp:\n+ -DLIMIT=0\n\n"}, "my.specs"),
+    ],
+    ids=["nested-response-file", "specs-file"],
+)
+def test_a_justification_lapses_when_a_file_of_arguments_changes(
+    tmp_path: Path, flags: str, files: dict[str, str], changed: str
+) -> None:
+    """verifies: TOOL-COV-150 - the flags read the same, what the compiler reads from them does not."""
+    made = _Made(tmp_path, DEFAULTED, "sign", [({"a": "1"}, "1")])
+    for name, content in files.items():
+        (made.root / name).write_text(content, encoding="utf-8", newline="\n")
+    made.measure(cflags=(flags,))
+    record = _justified(made, 8)
+
+    (made.root / changed).write_text(files[changed].replace("LIMIT=0", "LIMIT=-5"), encoding="utf-8", newline="\n")
+    assert _state(made, 8) == ("uncovered", [record], [])  # the document measured the old arguments
+    made.measure(cflags=(flags,))
+
+    assert _state(made, 8) == ("uncovered", [record], [])
+
+
+@needs_gcc
+def test_a_file_of_arguments_that_cannot_be_read_leaves_a_record_unverifiable(tmp_path: Path) -> None:
+    made = _Made(tmp_path, DEFAULTED, "sign", [({"a": "1"}, "1")])
+    (made.root / "build.flags").write_text("-DLIMIT=0\n", encoding="utf-8")
+    made.measure(cflags=("@build.flags",))
+    record = _justified(made, 8)
+
+    (made.root / "build.flags").unlink()
+
+    assert _state(made, 8) == ("uncovered", [], [record])
+
+
+def test_every_file_of_arguments_is_found_and_the_ones_that_cannot_be_told_are_marked(tmp_path: Path) -> None:
+    from ectt.bld.hostbuild import argument_files
+
+    (tmp_path / "sub").mkdir()
+    for name, content in {
+        "a.flags": "-DX=1 '@sub/b c.flags' @a.flags\n",
+        "sub/b c.flags": "-specs my.specs --specs=gone.specs -Wp,-DY,@w.flags\n",
+        "my.specs": "%include <other.specs>\n",
+        "w.flags": "@mi\\ssing\n",  # a backslash escapes, as GCC reads it
+    }.items():
+        (tmp_path / name).write_text(content, encoding="utf-8")
+
+    found = argument_files(["-Iinc", "@a.flags"], cwd=tmp_path)
+
+    assert {path.relative_to(tmp_path).as_posix(): told for path, told in found.items()} == {
+        "a.flags": True, "sub/b c.flags": True, "my.specs": False, "gone.specs": False, "w.flags": True,
+        "missing": False,
+    }
+
+
+def test_only_the_project_folder_itself_is_written_as_a_dot(tmp_path: Path) -> None:
+    root = tmp_path / "proj"
+    at = root.as_posix()
+    for flag, written in (
+        (f"-I{at}", "-I."),
+        (f"-I{at}/inc", "-I./inc"),
+        (f"-I{root}{os.sep}inc{os.sep}x", "-I./inc/x"),
+        (at, "."),
+        (f"@{at}/b.flags", "@./b.flags"),
+        (f'-DDIR="{at}"', '-DDIR="."'),
+        (f"-fdebug-prefix-map={at}=.", "-fdebug-prefix-map=.=."),
+        (f"-Wp,-I,{at}/inc", "-Wp,-I,./inc"),
+    ):
+        assert _portable(flag, root) == written, flag
+    for other in (f"-I{at}-common", f"-I{at}-common/inc", f"-I{at} 2", f"-I/outer{at}", f"outer{at}"):
+        assert _portable(other, root) == other
+    if os.name == "nt":  # the file system does not tell the cases apart
+        assert _portable(f"-I{at.swapcase()}/inc", root) == "-I./inc"
+
+
+PROBED = """\
+#include <assert.h>
+#include <limits.h>
+
+#if __has_include("feature.h")
+#define LIMIT -5
+#else
+#define LIMIT 0
+#endif
+
+int sign(int a)
+{
+    assert(a < INT_MAX);
+    if (a < LIMIT) {
+        return -1;
+    }
+    return 1;
+}
+"""
+
+
+@needs_gcc
+def test_a_header_that_is_only_asked_for_with_has_include_lapses_a_justification(tmp_path: Path) -> None:
+    """verifies: TOOL-COV-150 - no listed file changes; the same build elsewhere keeps the record."""
+    made = _Made(tmp_path, PROBED, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    record = _justified(made, 14)
+
+    elsewhere = tmp_path / "other checkout"
+    shutil.copytree(made.root, elsewhere, ignore=shutil.ignore_patterns("build"))
+    made.root = elsewhere
+    (elsewhere / UNIT).write_bytes(PROBED.replace("\n", "\r\n").encode("utf-8"))
+    made.measure()
+    assert _state(made, 14) == ("justified", [], [])
+
+    (elsewhere / "src" / "feature.h").write_text("/* switches the limit */\n", encoding="utf-8")
+    made.measure()
+
+    assert _state(made, 14) == ("uncovered", [record], [])
+
+
+@needs_gcc
+def test_a_build_with_statics_exposed_is_another_build(tmp_path: Path) -> None:
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    record = _justified(made, 4)
+
+    made.measure(statics=True)
+
+    assert _state(made, 4) == ("uncovered", [record], [])
+
+
+@needs_gcc
+def test_a_header_the_unit_takes_only_inside_the_harness_is_bound(tmp_path: Path) -> None:
+    """With statics exposed the harness has ``<stdio.h>`` in before the unit, so ``EOF`` is defined there."""
+    source = '#ifdef EOF\n#include "inside.h"\n#else\n#include "alone.h"\n#endif\n' + SIGN.replace("a < 0", "a < LIMIT")
+    made = _Made(tmp_path, source, "sign", [({"a": "1"}, "1")])
+    for name, content in (("inside.h", "#define LIMIT -5\n"), ("alone.h", "#define LIMIT 0\n")):
+        (made.root / "src" / name).write_text(content, encoding="utf-8")
+    made.measure(statics=True)
+    record = _justified(made, 9)
+
+    (made.root / "src" / "inside.h").write_text("#define LIMIT -6\n", encoding="utf-8")
+    made.measure(statics=True)
+
+    assert _state(made, 9) == ("uncovered", [record], [])
+
+
+@needs_gcc
+def test_without_coverage_no_record_is_called_unverifiable(tmp_path: Path) -> None:
+    made, record = _limited(tmp_path)
+
+    shutil.rmtree(made.root / "build")
+
+    answer = made.annotate()
+    assert (answer["reason"], answer["justifications"]) == ("no_coverage_data", "recorded")
+    assert (answer["invalidated"], answer["unverifiable"]) == ([], [])
+    assert not any(record in problem for problem in answer["problems"])
+    view = _ok("coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(made.root))
+    assert "justifications" not in view
