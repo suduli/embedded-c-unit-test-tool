@@ -23,13 +23,13 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.core.determinism import canonical_text
 from ectt.core.text import message as text_for
-from ectt.cov.justification import AnnotatedCoverage
+from ectt.cov.justification import AnnotatedCoverage, Justification
 from ectt.cov.mcdc import McdcResult
 from ectt.cov.model import MetricTotals
 from ectt.rep.model import ModifiedCopy, ReportModel
@@ -96,6 +96,7 @@ def render_html(
     cases: Sequence[DataDrivenTestCase] = (),
     mcdc: McdcResult | None = None,
     coverage_metrics: Mapping[str, Mapping[str, MetricTotals]] | None = None,
+    justifications: Sequence[tuple[Justification, str]] = (),
 ) -> str:
     """Render the combined HTML report (TOOL-REP-030/TOOL-REP-040).
 
@@ -111,6 +112,9 @@ def render_html(
     never "was never true", which the records cannot establish.
     ``coverage_metrics`` supplies independently named counters for a coverage-only
     report. Legacy report-model counters keep their original metric semantics.
+    ``justifications`` pairs each record with ``valid`` or ``invalidated``: they are
+    listed with author, date and rationale, and a valid one of a condition marks that
+    condition in the MC/DC detail. No figure counts them (TOOL-COV-140).
 
     Text carrying NUL, or text that cannot be written as UTF-8, is refused
     with a named reason (``html_illegal_character``, ``unencodable_text``). A
@@ -219,7 +223,14 @@ def render_html(
         out.append("</table>")
 
     if mcdc is not None:
-        out.extend(_mcdc_section(mcdc))
+        justified = {
+            (record.start_line, record.expression, record.condition)
+            for record, state in justifications
+            if state == "valid" and record.condition is not None
+        }
+        out.extend(_mcdc_section(mcdc, justified))
+    if justifications:
+        out.extend(_justification_section(justifications))
     if model.modified_copies:
         out.extend(_modified_copy_section(model.modified_copies))
 
@@ -319,7 +330,33 @@ def _modified_copy_section(copies: Sequence[ModifiedCopy]) -> list[str]:
     return out
 
 
-def _mcdc_section(result: McdcResult) -> list[str]:
+def _justification_section(justifications: Sequence[tuple[Justification, str]]) -> list[str]:
+    """What is justified rather than covered, and by whom (TOOL-COV-140, TOOL-COV-150)."""
+    out = ["<h2>Justifications</h2>", f"<p>{_e(text_for('rep.html.justification_legend'))}</p>"]
+    out.append(
+        "<table><tr><th>id</th><th>construct</th><th>author</th><th>date</th><th>rationale</th><th>state</th></tr>"
+    )
+    for record, state in justifications:
+        what = f"justification {describe(record.id)}"
+        construct = f"{record.file}:{record.start_line}"
+        if record.end_line != record.start_line:
+            construct += f"-{record.end_line}"
+        if record.condition is not None:
+            construct += f" condition {record.condition} of {record.expression}"
+        out.append(
+            "<tr>"
+            + "".join(
+                f"<td>{_e(value, what)}</td>"
+                for value in (record.id, construct, record.author, record.date, record.rationale,
+                              text_for(f"rep.html.justification.{state}"))
+            )
+            + "</tr>"
+        )
+    out.append("</table>")
+    return out
+
+
+def _mcdc_section(result: McdcResult, justified: Collection[tuple[int, str, int | None]] = ()) -> list[str]:
     """The MC/DC detail section (TOOL-REP-050): per-decision conditions (WP-REP-04).
 
     The form and the mechanism are stated here like on every result that
@@ -361,9 +398,14 @@ def _mcdc_section(result: McdcResult) -> list[str]:
         out.append("<table><tr><th>decision</th><th>condition</th><th>true</th><th>false</th></tr>")
         for status in decision.conditions:
             where = f"condition {status.index} of {head}"
+            name = status.expression or f"condition {status.index}"
+            # Covered wins: a condition shown both ways is not marked, whatever was recorded for it.
+            unshown = not (status.seen_true and status.seen_false) and decision.covered < decision.total
+            if unshown and (decision.line, decision.expression, status.index) in justified:
+                name += " [justified]"
             out.append(
                 f'<tr><td>{_e(written, f"decision {head}")}</td>'
-                f'<td>{_e(status.expression or f"condition {status.index}", where)}</td>'
+                f'<td>{_e(name, where)}</td>'
                 f'<td>{_DIRECTION_WORDS[status.seen_true]}</td>'
                 f'<td>{_DIRECTION_WORDS[status.seen_false]}</td></tr>'
             )

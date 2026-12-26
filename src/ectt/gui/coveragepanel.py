@@ -32,6 +32,7 @@ from ectt.gui.build import source_excerpt
 from ectt.gui.coverage import Annotation, annotate, unit_choices
 from ectt.gui.coveragebars import CoverageBars
 from ectt.gui.feedback import MessageLabel
+from ectt.gui.justification import JustifyDialog, justify_argv
 from ectt.gui.mcdcdetail import McdcDetail
 from ectt.gui.treemodel import Tree
 
@@ -78,6 +79,9 @@ class CoveragePanel(QWidget):
         self.conditions = QPushButton(text_for("gui.mcdc.open"))
         self.conditions.setEnabled(False)
         self.detail: McdcDetail | None = None
+        self.justify = QPushButton(text_for("gui.justify.open"))
+        self.justify.setEnabled(False)
+        self.justify_dialog: JustifyDialog | None = None
         self.generate = QPushButton(text_for("gui.action.generate_report"))
         self.generate.setEnabled(False)
         self.why = MessageLabel()  # why no report can be generated
@@ -109,6 +113,7 @@ class CoveragePanel(QWidget):
         layout.addWidget(self.why)
         last = QHBoxLayout()
         last.addWidget(self.message, 1)
+        last.addWidget(self.justify)
         last.addWidget(self.conditions)
         last.addWidget(self.generate)
         last.addWidget(self.report)
@@ -118,6 +123,8 @@ class CoveragePanel(QWidget):
         self.unit.currentTextChanged.connect(lambda _unit: self._show())
         self.report.clicked.connect(lambda _checked: self.open_report())
         self.conditions.clicked.connect(lambda _checked: self.open_conditions())
+        self.justify.clicked.connect(lambda _checked: self.open_justify())
+        self.table.itemSelectionChanged.connect(self._allow_justify)
 
     def show_tree(self, tree: Tree | None) -> None:
         """Offer the environments and units of a freshly loaded tree."""
@@ -149,6 +156,35 @@ class CoveragePanel(QWidget):
         self.detail.read(self._tree, self.environment.currentText(), self.unit.currentText())
         self.detail.show()
 
+    def _uncovered_line(self) -> int:
+        """The selected line when no test ran it and nothing justifies it, else 0."""
+        chosen = self.table.selectionModel().selectedRows()
+        if self._tree is None or self._annotation is None or not chosen:
+            return 0
+        line, _count, status = self._annotation.rows[chosen[0].row()]
+        return line if status == "uncovered" else 0
+
+    def _allow_justify(self) -> None:
+        self.justify.setEnabled(self._uncovered_line() > 0)
+
+    def open_justify(self) -> None:
+        """Record why the selected line cannot be covered by test (TOOL-UIX-290)."""
+        line = self._uncovered_line()
+        if not line or self._tree is None:
+            return
+        unit = self.unit.currentText()
+        argv = justify_argv(self._tree.root, self.environment.currentText(), unit, line)
+        dialog = JustifyDialog(argv, text_for("gui.justify.line", unit=unit, line=line), self)
+        dialog.accepted.connect(self._show)
+        dialog.finished.connect(lambda _result: self._forget_justify())
+        self.justify_dialog = dialog
+        dialog.show()
+
+    def _forget_justify(self) -> None:
+        if self.justify_dialog is not None:
+            self.justify_dialog.deleteLater()
+            self.justify_dialog = None
+
     def _close_detail(self) -> None:
         if self.detail is not None:  # it speaks of the unit, or the run, before
             self.detail.reject()
@@ -160,6 +196,8 @@ class CoveragePanel(QWidget):
         self._close_detail()
 
     def _show(self) -> None:
+        if self.justify_dialog is not None:  # it names a line of what was shown before
+            self.justify_dialog.reject()
         self._close_detail()
         self._read()
         self.unit_changed.emit()
@@ -191,6 +229,7 @@ class CoveragePanel(QWidget):
         self._annotation = annotation
         self.conditions.setEnabled(annotation is not None and annotation.measured)
         self.table.setRowCount(0)
+        self.justify.setEnabled(False)
         if annotation is None:
             self.summary.setText(text_for("gui.coverage.none"))
             return
@@ -201,6 +240,13 @@ class CoveragePanel(QWidget):
             self.summary.setText(text_for(f"gui.coverage.reason.{annotation.reason}"))
             return
         summary = text_for("gui.coverage.summary", covered=annotation.covered, total=len(annotation.rows))
+        justified = sum(status == "justified" for _line, _count, status in annotation.rows)
+        if justified:
+            summary += " " + text_for("gui.justify.counted", count=justified)
+        if annotation.invalidated:
+            summary += " " + text_for("gui.justify.stale", count=annotation.invalidated)
+        if annotation.unverifiable:
+            summary += " " + text_for("gui.justify.unverifiable", count=annotation.unverifiable)
         if annotation.stale:
             summary += " " + text_for("gui.coverage.stale_note")
         self.summary.setText(summary)

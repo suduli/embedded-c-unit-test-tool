@@ -184,6 +184,11 @@ on the command line. Cross compilers are also **not yet available**.
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
+Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
+folder written as `.`) and, for the unit and each further source, the project files it is compiled from and the files
+the compiler takes arguments from (`@file`, nested ones too, and `-specs=`), with their SHA-256, line endings read as
+LF (`null`: cannot be told). It also says whether the unit was compiled inside the harness (`--expose-statics`) and,
+for a unit that uses `__has_include`, holds a digest of the lines its conditionals kept.
 
 ## `project-tree`
 
@@ -229,9 +234,14 @@ ectt coverage-annotate --root . --environment host --unit src/a.c
 
 Each line of the unit is `covered` (executed), `partial` (executed, but a block of it was not) or `uncovered`.
 When a line was executed in several runs, the counts add up, and a block counts as unexecuted if any run left it
-unexecuted. `justified` is not produced yet: recording justifications is WP-COV-09, and the fields that will carry
-them (`justification_id`, `invalidated`, `justifications`) are already in the output with empty values, so that
-adding them changes no format.
+unexecuted. A line that did not run, and that a justification of what was compiled covers, is `justified` and carries
+its `justification_id` (see `justification-add`); a line that ran is never shown as justified. `justifications` is
+`recorded` when the unit has any, of lines or of conditions, and `not_recorded` otherwise. `invalidated` lists the ids
+of those that no longer apply because the source, an included file, a build flag or the way it is compiled changed.
+`unverifiable` lists those
+not counted because what was compiled cannot be told, and `problems` says so; with no coverage document at all, neither
+list names any. A justification changes no
+coverage figure: `project-tree` and the thresholds count only what ran. A damaged `coverage/justifications.yaml` is an error.
 
 When the unit has no coverage, `measured` is false and `reason` is `no_coverage_data`. When its source file is
 missing, `reason` is `source_missing` and there are no lines. Coverage measured before the source changed is left
@@ -244,6 +254,77 @@ ones and `stale` is `true`. Measure again after a checkout.
 | `--root` | yes | project root directory |
 | `--environment` | yes | the environment whose coverage is read |
 | `--unit` | yes | the unit, as the tree names it (a source path) |
+
+## `justification-add`
+
+Record why a line or a condition cannot be covered by test (coverage by analysis). It is written to
+`coverage/justifications.yaml` in the project and printed as JSON.
+
+```
+ectt justification-add --root . --environment host --unit src/a.c --line 12 \
+    --author "A. Reviewer" --date 2026-12-25 --rationale "Defensive: the caller never passes a negative length"
+```
+
+The construct must be uncovered in the unit's current coverage, merged over the environment's runs as `project-tree`
+merges it. A line that ran (`covered` or `partial`), a line with no instrumented code, a unit with no coverage or with
+coverage measured before the source changed, a construct already justified, and coverage whose build cannot be told
+(see below) are refused.
+
+One condition of a decision is justified by adding `--condition`, `--expression` and `--analysis`; `--line` is then the
+decision's line, and all three are as `coverage-run` shows them in `measurement.decisions`. It needs GCC 14 or later
+and an analysis of the source as it is now. A condition shown both ways, one that cannot be told apart from another
+decision on the same line, and one whose missing outcome is not known (some ternaries) are refused.
+
+```
+ectt justification-add --root . --environment host --unit src/a.c --line 20 --condition 1 \
+    --expression "a > 0 && b > 0" --analysis build/analysis/analysis.json \
+    --author "A. Reviewer" --date 2026-12-25 --rationale "b is checked by the caller"
+```
+
+Each record holds its id, file, lines, author, date, rationale and `source_digest` (a condition also its index,
+expression and function). The digest is of what the coverage was compiled from, as `build-run` recorded it: the unit,
+the files below the project root that it includes, the compiler flags and the files they are read from (`@file`,
+nested ones too, and `-specs=`, wherever they are), and whether the unit was compiled inside the harness
+(`--expose-statics`). For a unit that uses `__has_include` it is also of the lines its conditionals kept, so a header
+that is only asked for counts. A change to any of them stops the record applying: it is then reported as invalidated
+and the construct reads as uncovered until you justify it again. Coverage whose files have changed since it was
+measured cannot be justified, whatever their time stamps say. A file added since (a header earlier on the include
+path, or one `__has_include` asks for) is seen when you measure again. A clean rebuild, another checkout folder or
+other line endings change nothing.
+
+A record does not count, and is reported as unverifiable, when that cannot be told: a gcov document without the
+`inputs.json` of its run beside it (copied in by hand, or from an earlier version of the tool), a listed file that is
+gone or cannot be read, or coverage merged from runs with different flags or files. Measure again with
+`build-run --coverage`. A `-specs=` file that only the compiler finds, in its own folders, cannot be read, and one with
+`%include` in it is treated the same: a record is not counted for such a build.
+
+Not checked: other files outside the project root (compiler and vendor headers), objects and libraries that are
+linked in, the compiler version, environment variables such as `CPATH`, and, with `--expose-statics`, the text of the
+harness itself. A flag that names a folder outside the project differs between machines, so a record made with it
+applies only where the flag reads the same; so does an argument file that spells out the project folder. With
+`__has_include`, conditionals that follow the platform keep other lines on another platform, and the record lapses
+there.
+
+The store is an authored file to keep under version control; to withdraw a justification, delete its entry, and delete
+the file with the last one (a `justifications:` key with nothing under it is refused). There is no command for that
+yet. A record names no environment: it applies wherever the construct did not run and the same files and flags were
+compiled. Where they differ it is listed as invalidated, and the construct can be justified again for that build. The
+old record stays listed until you delete its entry.
+
+`justified` is never counted as covered.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--environment` | yes | the environment whose coverage shows the construct uncovered |
+| `--unit` | yes | the unit, as the tree names it (a source path) |
+| `--line` | yes | the line, or the line of the condition's decision |
+| `--author` | yes | who justifies it |
+| `--date` | yes | the date of the justification, `YYYY-MM-DD`; the engine does not read the clock |
+| `--rationale` | yes | why it cannot be covered by test |
+| `--condition` | no | the condition's index from 0 |
+| `--expression` | no | the decision's expression (with `--condition`) |
+| `--analysis` | no | the analysis model of this source (with `--condition`) |
 
 ## `host-run`
 
@@ -265,6 +346,13 @@ Run a recorded suite on the host, only if host and target plans match.
 
 Plan and measure MC/DC-aware coverage for one unit. It does not build or run
 anything; it reads a gcov document you captured.
+
+When the project at `--root` has justifications for the unit and `--gcov` is given, the output adds
+`justifications`, each with a `state` of
+`valid`, `invalidated` or `unverifiable` (the `--gcov` document is not the one `build-run` published, or has no
+`inputs.json` beside it; see `justification-add`), and the HTML report lists them with author, date and rationale, shows a justified line as
+`justified` and marks a justified condition. The measurement and every coverage figure are the same with or without
+them.
 
 | option | required | value |
 |---|---|---|

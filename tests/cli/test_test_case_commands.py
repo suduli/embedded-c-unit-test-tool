@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -12,10 +13,12 @@ import pytest
 from ectt.ana.frontend import parse
 from ectt.ana.interface import extract_interfaces
 from ectt.ana.persist import assemble_analysis_model, write_analysis_model
+from ectt.cli import test_case_commands
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS
 from ectt.core.determinism import FixedClock
 from ectt.core.fs import OutputRoot
+from ectt.prj.project import Project
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
     StubSpec,
@@ -215,12 +218,20 @@ def test_an_unreadable_file_stops_a_second_file_and_new_ids(tmp_path: Path) -> N
     assert code != EXIT_SUCCESS and "broken.tests" in err
 
 
-def test_a_value_that_would_be_read_back_differently_is_refused(tmp_path: Path) -> None:
+def test_a_value_that_would_be_read_back_differently_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """verifies: TOOL-UIX-150"""
     _project(tmp_path, [_case("c.1", "add")])
     kept = (tmp_path / FILE).read_bytes()
-    code, _, _err = save(tmp_path, [one(parameters={"a": "x\u0085y"})], show(tmp_path)["digest"])
-    assert code != EXIT_SUCCESS and (tmp_path / FILE).read_bytes() == kept
+    digest = show(tmp_path)["digest"]
+    # A writer that loses part of a value: what is tested is that such a file is never written.
+    dump = test_case_commands.dump_test_cases_document
+    monkeypatch.setattr(
+        test_case_commands, "dump_test_cases_document", lambda *a, **k: dump(*a, **k).replace("xy", "x")
+    )
+    code, _, err = save(tmp_path, [one(parameters={"a": "xy"})], digest)
+    assert code != EXIT_SUCCESS and (tmp_path / FILE).read_bytes() == kept, err
 
 
 def test_the_form_marks_structs_and_floats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -232,3 +243,43 @@ def test_the_form_marks_structs_and_floats(tmp_path: Path, monkeypatch: pytest.M
     form = json.loads(out)
     assert [(p["usable"], p["shape"]["kind"]) for p in form["parameters"]] == [(True, "struct"), (True, "int")]
     assert form["return_needs_tolerance"] and form["globals"][0]["needs_tolerance"]
+
+
+@pytest.mark.parametrize("character", ["\x7f", "\x92", "\uffff"], ids=["delete", "c1-control", "noncharacter"])
+def test_a_value_the_harness_would_refuse_for_a_control_character_is_not_saved(
+    tmp_path: Path, character: str
+) -> None:
+    """verifies: TOOL-UIX-150"""
+    _project(tmp_path, [_case("c.1", "add")])
+    kept = (tmp_path / FILE).read_bytes()
+    code, _, err = save(tmp_path, [one(parameters={"a": f"x{character}y"})], show(tmp_path)["digest"])
+    assert code != EXIT_SUCCESS and (tmp_path / FILE).read_bytes() == kept, err
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None or shutil.which("gcov") is None, reason="needs gcc and gcov")
+def test_a_character_yaml_reads_as_a_line_break_is_saved_and_reaches_the_function(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150"""
+    root, unit = tmp_path / "my project é", "src/a.c"
+    (root / "src").mkdir(parents=True)
+    (root / unit).write_text(
+        "int second(const char *s)\n{\n    return (unsigned char)s[1];\n}\n", encoding="utf-8", newline="\n"
+    )
+    Project.create(root, name="Demo", source_roots=["src"])
+    edit = {"id": "c.1", "unit": unit, "function": "second", "parameters": {"s": '"a\x85b"'}, "return": "194"}
+    code, _, err = save(root, [edit], "", file="tests/a.tests")
+    assert code == EXIT_SUCCESS, err
+
+    compdb = [{"directory": str(root), "file": unit, "arguments": ["gcc", "-c", unit]}]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+    cases, harness = str(root / "tests" / "a.tests"), tmp_path / "harness"
+    for argv in (
+        ("analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
+         "--output", str(tmp_path / "ana"), "--system-headers-from", "gcc"),
+        ("generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", unit,
+         "--output", str(harness), "--test-cases", cases),
+    ):
+        code, out, err = _ectt(*argv)
+        assert code == EXIT_SUCCESS, err + out
+    code, out, err = _ectt("build-run", "--root", str(root), "--unit", unit, "--harness", str(harness / "a"),
+                           "--test-cases", cases, "--output", str(tmp_path / "results"))
+    assert code == EXIT_SUCCESS and json.loads(out)["outcome"] == "pass", out + err

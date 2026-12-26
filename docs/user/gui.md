@@ -189,8 +189,19 @@ ran, the same figure the tree shows. The window reads no coverage files itself. 
 line coverage; choose a bar to see that unit. A bar below 80% also carries the word **low**; this is only a hint, not a
 threshold of your project.
 
-`justified` is shown when the engine reports it, but the engine reports none yet: recording justifications is
-WP-COV-09. A unit whose coverage was measured before its source changed shows no lines at all, with the reason.
+A unit whose coverage was measured before its source changed shows no lines at all, with the reason.
+
+**Justify…** records why the selected `uncovered` line cannot be covered by test. It asks for the author, the date
+(today, editable) and the rationale, and runs `justification-add`; if the engine refuses, its reason is shown and what
+you typed is kept. Line breaks in the rationale are stored as spaces. The line then reads `justified`, and the summary says how many lines are justified and that they
+are not counted as covered. After the source, a file it includes, a compiler flag or the way it is compiled changes, the
+justification stops applying, the summary says so, and the line reads `uncovered` again once measured. The summary also says when a
+justification is not counted because what was compiled cannot be told (see `justification-add`). In **Condition detail...**, the same button records it for the selected condition with an
+outcome not shown (GCC 14 or later, with an analysis of the current source), which is then marked `[justified]`.
+**Condition detail...** and the window's HTML report judge only the newest coverage document, so after runs of
+different builds they can count a justification that the Coverage tab, which merges the runs, reports as not counted.
+The window does not edit or remove a justification: delete its entry in `coverage/justifications.yaml` (see
+`justification-add` in [commands](commands.md)).
 
 **Open HTML report…** opens a report you have already made (for example with `coverage-run --html`) in the system
 browser. A file that is not there is reported, not opened.
