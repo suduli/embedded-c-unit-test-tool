@@ -50,12 +50,16 @@ class AiProviderDescriptor:
     - ``interface_version`` dotted-integer version of the provider contract
     - ``capabilities``      declared capability names (open vocabulary)
     - ``factory``           called only after negotiation succeeds
+    - ``local``             True when nothing leaves the machine; otherwise remote
+    - ``recipient``         who a remote provider sends data to
     """
 
     provider_id: str
     interface_version: str
     capabilities: frozenset[str]
     factory: Callable[[], object]
+    local: bool = False
+    recipient: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.provider_id, str) or not self.provider_id.strip():
