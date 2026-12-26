@@ -51,7 +51,7 @@
 | 3.3 | #135 | feature/135-stub-view | 558 | draft, CI green; a return value offered for a struct-returning dependency stops the unit build; no enable/disable, argument checks or call order | review |
 | 3.6 | #140 | | | blocked: no control-flow-graph provider (TOOL-PAR-070 deferred, #28) | answer the question below |
 | 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a header or build-flag change does not lapse a justification; project tree, summary and certification reports ignore them | review |
-| 3.8 | #144 #118 | feature/144-trace-matrix | 561 | draft, CI green; refuses the matrix while a failure could be missing; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | review |
+| 3.8 | #144 #118 | feature/144-trace-matrix | 561 | draft, CI green; refuses the matrix on unreadable or left-out results, but after a source rename it can read `pass` until every environment is rerun; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | review |
 | 3.9 | #138 | feature/138-debugger-launch | 560 | draft, CI green; lldb, the console window and launch.json in VS Code not tried | review |
 | 3.10 | #143 | feature/143-report-panel | 562 | draft, CI green; a unit with no test makes every report partial; REP-060/110/120/140/150 not met | confirm the partial rule |
 
