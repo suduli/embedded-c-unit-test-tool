@@ -611,7 +611,7 @@ REQ-2: Range
 - **Version:** 1
 - **Implemented in:** `ectt.tcm.interchange`
 
-**Grammar.** CSV with a fixed header whose first column is `ectt_interchange_version`; the column set is `ectt.tcm.interchange.COLUMNS`. List-valued fields are `;`-joined; mapping-valued fields are canonical JSON cells. Rows are sorted by id; LF line endings.
+**Grammar.** CSV with a fixed header whose first column is `ectt_interchange_version`; the column set is `ectt.tcm.interchange.COLUMNS`. List-valued fields are `;`-joined; mapping-valued fields are canonical JSON cells. A last column `expected_call_order` (a JSON list) is present only when some case has a call order. Rows are sorted by id; LF line endings.
 
 **Versioning.** The version column states the format version; the reader refuses other versions and validates the column set strictly.
 
@@ -649,7 +649,7 @@ ectt_interchange_version,id,unit,function,origin_author,origin_engine,origin_mod
 - **Version:** 1
 - **Implemented in:** `ectt.tcm.datacases`
 
-**Grammar.** Restricted YAML, one document, root mapping with `schema_version` (string) and `test_cases` (list). Each case has `id`, `unit`, `function` (non-empty strings) and optional `origin`, `requirements`, `suites`, `robustness`, `inputs` (`parameters`, `globals`), `expected` (`return`, `globals`, `out_parameters`, `comparison`), `stubs` (name -> `mode`, `returns`, `expect_calls`, `out_parameters`) and `digest`. Every scalar is a string. Aliases, anchors, tags, merge keys, duplicate keys and non-string keys are rejected.
+**Grammar.** Restricted YAML, one document, root mapping with `schema_version` (string) and `test_cases` (list). Each case has `id`, `unit`, `function` (non-empty strings) and optional `origin`, `requirements`, `suites`, `robustness`, `inputs` (`parameters`, `globals`), `expected` (`return`, `globals`, `out_parameters`, `comparison`, `call_order`), `stubs` (name -> `mode`, `returns`, `expect_calls`, `expect_args`, `out_parameters`) and `digest`. `call_order` and `expect_args` are written only when set. Every scalar is a string. Aliases, anchors, tags, merge keys, duplicate keys and non-string keys are rejected.
 
 **Versioning.** `schema_version` selects the reader; an older version is read, a newer one is refused with a named error. Content digest binds each case (D-02).
 

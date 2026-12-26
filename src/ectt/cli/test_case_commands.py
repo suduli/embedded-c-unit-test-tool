@@ -9,11 +9,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, TextIO
 
-from ectt.ana.model import AnalysisUnit, FunctionModel, TypeModel
+from ectt.ana.model import AnalysisModel, AnalysisUnit, FunctionModel
 from ectt.ana.persist import read_analysis_model
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS
@@ -21,8 +20,18 @@ from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.gen.datacase import global_refusal, variables_by_name
+from ectt.gen.errors import GenError
 from ectt.gen.globals import resolve_global_exposures, spell_type
-from ectt.gen.testbody import scalar_kind
+from ectt.gen.harness_run import external_direct_callees
+from ectt.gen.stubctl import (
+    _IDENTIFIER,
+    STUB_MODES,
+    _checked_value,
+    out_parameter_names,
+    render_stub_setup,
+)
+from ectt.gen.stubs import FunctionSignature
+from ectt.gen.testbody import argument_refusal, scalar_kind
 from ectt.prj.errors import InvalidRelativePathError, ProjectConfinementError
 from ectt.prj.paths import validate_project_path
 from ectt.prj.project import Project
@@ -30,20 +39,25 @@ from ectt.prj.yaml_adapter import RestrictedYamlAdapter, detect_yaml_comments
 from ectt.rep.tree import unit_key
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
+    StubSpec,
     TestCasesFile,
     dump_test_cases_document,
     load_test_cases_file,
+    parse_call_order,
+    parse_stub,
     parse_test_cases_document,
     save_test_cases_file,
+    stub_to_dict,
 )
 from ectt.tcm.edit import CaseEdit, apply_edits
+from ectt.tcm.errors import TcmError
 from ectt.tcm.valueshape import shape_of
 
 __all__ = ["HANDLERS"]
 
 _REQUIRED = ("id", "unit", "function")
 _MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
-_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness"})
+_EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness", "stubs", "call_order"})
 
 
 def _posix(path: str) -> str:
@@ -58,7 +72,7 @@ def _posix(path: str) -> str:
 
 def _function(
     analysis: str, unit_path: str, name: str
-) -> tuple[AnalysisUnit, FunctionModel, Mapping[str, TypeModel]]:
+) -> tuple[AnalysisModel, AnalysisUnit, FunctionModel]:
     model = read_analysis_model(analysis)
     unit = next((u for u in model.units if u.path == unit_path), None)
     if unit is None:
@@ -70,12 +84,43 @@ def _function(
         raise CliError(text_for("cli.test_case.unknown_function", function=name, unit=unit_path), reason="unknown_function")
     if function.linkage == "internal":
         raise CliError(text_for("cli.test_case.static_function", function=name), reason="static_function")
-    return unit, function, model.types
+    return model, unit, function
+
+
+def _stubs(model: AnalysisModel, unit: AnalysisUnit) -> list[dict[str, Any]]:
+    """What the unit's harness stubs, and what a case can say about each (TOOL-UIX-180)."""
+    prototypes = {p.name: p for p in unit.external_prototypes}
+    listed = []
+    for name in external_direct_callees(model, unit.path):
+        found = prototypes.get(name)
+        entry: dict[str, Any] = {
+            "name": name, "return": "", "return_why_not": "", "outs": [], "args": [], "why_not": "",
+        }
+        listed.append(entry)
+        if found is None or found.unsupported:
+            entry["why_not"] = found.unsupported if found else "the analysis records no prototype"
+            continue
+        signature = FunctionSignature(name, found.return_type, found.parameters)
+        entry["return"] = "" if found.return_type.strip() == "void" else found.return_type
+        try:
+            render_stub_setup(signature, StubSpec(name, "default"), types=model.types)
+        except GenError as exc:
+            entry["why_not"] = exc.message
+            continue
+        entry["outs"] = list(out_parameter_names(signature, types=model.types))
+        entry["args"] = [p for c_type, p in found.parameters if not argument_refusal(c_type, model.types)[1]]
+        if entry["return"]:
+            try:
+                render_stub_setup(signature, StubSpec(name, "fixed", ("0",)), types=model.types)
+            except GenError as exc:
+                entry["return_why_not"] = exc.message
+    return listed
 
 
 def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """What a case of the function can hold: the columns of a table of its cases."""
-    unit, function, types = _function(args.analysis, args.unit, args.function)
+    model, unit, function = _function(args.analysis, args.unit, args.function)
+    types = model.types
     variables = variables_by_name(resolve_global_exposures(unit, types))
     type_refs = {variable.name: variable.type for variable in unit.global_variables}
     accessed = []
@@ -101,8 +146,8 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
     for p in function.parameters:
         shape = shape_of(p.type, types)
         spelled = spell_type(p.type, types) or "?"
-        model = types.get(p.type.removeprefix("ref:"))
-        if model is not None and model.kind == "array" and not model.size:
+        declared = types.get(p.type.removeprefix("ref:"))
+        if declared is not None and declared.kind == "array" and not declared.size:
             shape = {"kind": "pointer", "type": spelled}  # ``a[]`` is a pointer to C: an expression
         parameters.append(
             {"name": p.name, "type": spelled, "usable": shape["kind"] != "unsupported", "shape": shape}
@@ -118,6 +163,7 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 "return_comparable": scalar_kind(returns, types) is not None,
                 "return_shape": shape_of(function.return_type, types),
                 "return_needs_tolerance": scalar_kind(returns, types) == "float",
+                "stubs": _stubs(model, unit),
             }
         )
     )
@@ -183,6 +229,8 @@ def _shown(case: DataDrivenTestCase) -> dict[str, Any]:
         "expected_globals": dict(case.expected.global_finals),
         "expected_out_parameters": dict(case.expected.out_parameters),
         "stubs": [stub.name for stub in case.stubs],
+        "stub_specs": {stub.name: stub_to_dict(stub) for stub in case.stubs},
+        "call_order": list(case.expected.call_order),
         "tolerances": sorted(case.expected.comparison),
     }
 
@@ -232,6 +280,50 @@ def _json(text: str, option: str) -> list[Any]:
     return data
 
 
+def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
+    """The stub entry an edit asks for, refused when badly formed.
+
+    Save does not read the analysis, so whether the stub and its outputs exist is left to ``generate-harness``.
+    """
+    if spec is None:
+        return None
+
+    def refuse(why: str) -> CliError:
+        return CliError(
+            text_for("cli.test_case.invalid_edit", why=f"stub '{name}' of '{case_id}' {why}"), reason="invalid_edit"
+        )
+
+    try:
+        stub = parse_stub(name, spec, case_id=case_id)
+    except TcmError as exc:
+        raise CliError(text_for("cli.test_case.invalid_edit", why=exc.message), reason="invalid_edit") from exc
+    # ASCII, as the generator takes it; fullmatch, because its ``$`` also matches before a final newline
+    if not all(_IDENTIFIER.fullmatch(n) for n in (name, *stub.out_parameters, *stub.expect_args)):
+        raise refuse("has a name that is not a C identifier")
+    if stub.mode not in STUB_MODES:
+        raise refuse(f"has unknown mode '{stub.mode}' (expected one of {', '.join(STUB_MODES)})")
+    if stub.mode == "fixed" and len(stub.returns) != 1:
+        raise refuse("needs exactly one return value")
+    if stub.mode == "sequence" and not stub.returns:
+        raise refuse("needs at least one return value")
+    if stub.mode == "callback":
+        if len(stub.returns) != 1 or not _IDENTIFIER.fullmatch(stub.returns[0].strip()):
+            raise refuse("needs the callback's C name as its single entry")
+        values: tuple[str, ...] = tuple(stub.out_parameters.values())
+    else:
+        values = (*stub.returns, *stub.out_parameters.values())
+    # An expected argument value also goes into a C string literal, as an expected result does.
+    expected = [v for given in stub.expect_args.values() for v in given if v.strip()]
+    if any('"' in v or "\\" in v for v in expected):
+        raise refuse("has an expected argument value with a quote or backslash")
+    try:
+        for value in (*values, *expected):
+            _checked_value(value, f"stub '{name}' of '{case_id}' value")
+    except GenError as exc:
+        raise CliError(text_for("cli.test_case.invalid_edit", why=exc.message), reason="invalid_edit") from exc
+    return stub
+
+
 def _edit(entry: Any) -> CaseEdit:
     def refuse(why: str) -> CliError:
         return CliError(text_for("cli.test_case.invalid_edit", why=why), reason="invalid_edit")
@@ -255,9 +347,23 @@ def _edit(entry: Any) -> CaseEdit:
     robustness = entry.get("robustness", False)
     if not isinstance(robustness, bool):
         raise refuse(f"'robustness' of '{entry['id']}' must be true or false")
+    stubs = entry.get("stubs", {})
+    if not isinstance(stubs, dict):
+        raise refuse(f"'stubs' of '{entry['id']}' must map dependencies to their settings or null")
+    order: tuple[str, ...] | None = None
+    if "call_order" in entry:
+        raw = entry["call_order"]
+        try:
+            # [] in an edit removes the check; a file may not hold it
+            order = parse_call_order(None if raw == [] else raw, case_id=entry["id"])
+        except TcmError as exc:
+            raise refuse(exc.message) from exc
+        if not all(_IDENTIFIER.fullmatch(n) for n in order):
+            raise refuse(f"'call_order' of '{entry['id']}' has a name that is not a C identifier")
     return CaseEdit(
-        entry["id"], entry["unit"], entry["function"], robustness=robustness,
-        return_value=returns, set_return="return" in entry, copy_of=copy_of, **maps,
+        entry["id"], entry["unit"], entry["function"], robustness=robustness, call_order=order,
+        return_value=returns, set_return="return" in entry, copy_of=copy_of,
+        stubs={name: _stub(name, spec, entry["id"]) for name, spec in stubs.items()}, **maps,
     )
 
 

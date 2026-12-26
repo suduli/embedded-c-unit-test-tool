@@ -417,6 +417,23 @@ def test_balanced_values_and_brackets_inside_literals_are_accepted(value: str) -
     assert render_stub_setup(SIGS[0], _spec("hal_read", "fixed", (value,)))[-1].endswith(f"({value});")
 
 
+STRUCT_RETURN = Sig("probe_fn", "struct pair", (("int", "key"),))
+
+
+@pytest.mark.parametrize("value", ["pairs[0]", "cfg.origin", "*pair_ptr", "(zero_pair)", "p->m", "PAIR2", "make(1)"])
+def test_a_struct_return_that_names_something_is_left_to_the_compiler(value: str) -> None:
+    lines = render_stub_setup(STRUCT_RETURN, _spec("probe_fn", "fixed", (value,)))
+
+    assert lines[-1].endswith(f"({value});")
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "0x10", "5u", "1+1", "1.f", ".5e-3L", "0x1p+4", "'a'", "L'a'", '"a b"'])
+def test_a_struct_return_that_names_nothing_is_refused(value: str) -> None:
+    with pytest.raises(GenError) as excinfo:
+        render_stub_setup(STRUCT_RETURN, _spec("probe_fn", "fixed", (value,)))
+    assert excinfo.value.reason == "aggregate_return_value"
+
+
 def test_call_order_of_a_call_that_did_not_happen_is_zero_not_a_stale_value_from_an_earlier_test() -> None:
     # reset() only zeroes the call count, so the order array still holds the previous test's numbers.
     assert "return (call_index < ectt_stub_hal_tick_state.calls && call_index < ECTT_STUB_JOURNAL_CAPACITY) ? ectt_stub_hal_tick_state.order[call_index] : 0ul;" in UNIT.source

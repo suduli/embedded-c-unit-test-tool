@@ -171,7 +171,7 @@ class RunUnit:
                 return [], f"{self.test_files[0]}: {why}"
             if any(case.unit != self.unit for case in loaded):
                 return [], text_for("gui.tree.shared_test_file", unit=self.unit, file=self.test_files[0])
-            stubbed = tuple(case for case in loaded if case.stubs)
+            stubbed = tuple(case for case in loaded if case.stubs or case.expected.call_order)
             cases = ["--test-cases", str(path)]
         key = unit_key(self.unit)
         base = tree.output / self.environment

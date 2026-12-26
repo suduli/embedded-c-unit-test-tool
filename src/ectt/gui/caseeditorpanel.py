@@ -28,6 +28,7 @@ from ectt.core.text import message as text_for
 from ectt.gui.caseeditor import CaseEditSession, Column
 from ectt.gui.feedback import MessageLabel
 from ectt.gui.rangedialog import RangeDialog, ranged_columns
+from ectt.gui.stubview import StubDialog
 from ectt.gui.treemodel import Tree
 from ectt.gui.valuetree import ValueTree, list_editor
 
@@ -64,6 +65,7 @@ class CaseEditorPanel(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.session: CaseEditSession | None = None
+        self._other_units: list[str] = []  # of the environment(s) the unit under test is in
         self.heading = MessageLabel()
         self.message = MessageLabel(text_for("gui.cases.none"))
         self.heading.setAccessibleName(text_for("gui.cases.heading"))
@@ -94,10 +96,13 @@ class CaseEditorPanel(QWidget):
         self.ranges_button = QPushButton(text_for("gui.ranges.button"))
         self.ranges_button.setAccessibleName(self.ranges_button.text())
         self.ranges_button.setEnabled(False)
+        self.stubs_button = QPushButton(text_for("gui.stubs.button"))
+        self.stubs_button.setAccessibleName(self.stubs_button.text())
+        self.stubs_button.setEnabled(False)
         self.save_button = button("save")
 
         actions = QHBoxLayout()
-        for action in (self.add_button, self.copy_button, self.ranges_button, self.remove_button):
+        for action in (self.add_button, self.copy_button, self.ranges_button, self.stubs_button, self.remove_button):
             actions.addWidget(action)
         actions.addStretch(1)
         actions.addWidget(self.reload_button)
@@ -115,6 +120,7 @@ class CaseEditorPanel(QWidget):
         self.copy_button.clicked.connect(self.copy)
         self.remove_button.clicked.connect(self.remove)
         self.ranges_button.clicked.connect(self.add_ranges)
+        self.stubs_button.clicked.connect(self.configure_stubs)
         self.save_button.clicked.connect(self.save)
         self.reload_button.clicked.connect(self.reload)
 
@@ -132,6 +138,9 @@ class CaseEditorPanel(QWidget):
                 return False
             self.session = CaseEditSession.open(tree.root, tree.analysis, unit, function, file)
             self._fill()
+        units = [n for n in tree.node.walk() if n.kind == "unit"] if tree.node else []
+        environments = {n.environment for n in units if n.unit == unit}
+        self._other_units = sorted({n.unit for n in units if n.environment in environments} - {unit})
         self._select(case_id)
         return True
 
@@ -254,6 +263,7 @@ class CaseEditorPanel(QWidget):
         self.copy_button.setEnabled(adding and row)
         self.ranges_button.setEnabled(adding and row and session is not None and bool(ranged_columns(session)))
         self.remove_button.setEnabled(session is not None and row)
+        self.stubs_button.setEnabled(row and session is not None and session.dependencies is not None)
         self.save_button.setEnabled(session is not None and session.dirty)
         self.reload_button.setEnabled(session is not None)
 
@@ -323,6 +333,20 @@ class CaseEditorPanel(QWidget):
                 session.mark_robust(new)
         self._fill()
         self._select(first)
+
+    def stub_dialog(self) -> StubDialog | None:
+        """The stub view of the current case, or None when there is nothing to show it for."""
+        self._commit()
+        session, case_id = self.session, self._current_id()
+        if session is None or session.dependencies is None or not case_id:
+            return None
+        return StubDialog(self, session, case_id, self._other_units)
+
+    def configure_stubs(self) -> None:
+        dialog = self.stub_dialog()
+        if dialog is not None:
+            dialog.exec()
+            self._buttons()
 
     def remove(self) -> None:
         if self.session is not None and self._current_id():

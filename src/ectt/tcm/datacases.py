@@ -60,6 +60,10 @@ __all__ = [
     "TestCaseExpected",
     "TestCaseOrigin",
     "StubSpec",
+    "parse_stub",
+    "parse_expect_args",
+    "parse_call_order",
+    "stub_to_dict",
     "DataDrivenTestCase",
     "TestCasesFile",
     "compute_case_digest",
@@ -85,8 +89,8 @@ _CASE_KEYS = frozenset({"id", "unit", "function", "origin", "requirements", "sui
 _FILE_KEYS = frozenset({"schema_version", "test_cases"})
 _ORIGIN_KEYS = frozenset({"author", "engine", "model", "review_state"})
 _INPUTS_KEYS = frozenset({"parameters", "globals"})
-_EXPECTED_KEYS = frozenset({"return", "globals", "out_parameters", "comparison"})
-_STUB_KEYS = frozenset({"mode", "returns", "expect_calls", "out_parameters"})
+_EXPECTED_KEYS = frozenset({"return", "globals", "out_parameters", "comparison", "call_order"})
+_STUB_KEYS = frozenset({"mode", "returns", "expect_calls", "expect_args", "out_parameters"})
 
 
 @dataclass(frozen=True)
@@ -98,6 +102,8 @@ class StubSpec:
     returns: tuple[str, ...] = ()
     expect_calls: str | None = None
     out_parameters: Mapping[str, str] = field(default_factory=dict)
+    #: Parameter name to the expected values: entry n is call n, ``""`` is not checked.
+    expect_args: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -122,6 +128,8 @@ class TestCaseExpected:
     global_finals: Mapping[str, str] = field(default_factory=dict)
     out_parameters: Mapping[str, str] = field(default_factory=dict)
     comparison: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: The stubbed dependencies the case calls, all of them and in this order; empty: not checked.
+    call_order: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -181,6 +189,9 @@ class DataDrivenTestCase:
         }
         if self.expected.return_value is not None:
             expected["return"] = _deterministic_return(self.expected.return_value)
+        # A field added later is in the digest only when set, so older cases keep theirs.
+        if self.expected.call_order:
+            expected["call_order"] = list(self.expected.call_order)
         payload: dict[str, Any] = {
             "kind": "data",
             "unit": self.unit,
@@ -200,6 +211,7 @@ class DataDrivenTestCase:
                     "returns": list(stub.returns),
                     "expect_calls": stub.expect_calls,
                     "out_parameters": dict(stub.out_parameters),
+                    **({"expect_args": _args_to_dict(stub)} if stub.expect_args else {}),
                 }
                 for stub in self.stubs
             },
@@ -243,6 +255,49 @@ def _deterministic_return(value: str | Mapping[str, str] | None) -> str | dict[s
     if isinstance(value, Mapping):
         return dict(sorted(value.items()))
     return value
+
+
+def _args_to_dict(stub: StubSpec) -> dict[str, list[str]]:
+    return {name: list(values) for name, values in sorted(stub.expect_args.items())}
+
+
+def parse_expect_args(
+    name: str, raw: Any, *, case_id: str, path: Path | str | None = None
+) -> dict[str, tuple[str, ...]]:
+    """A stub's ``expect_args``: per parameter, a list holding at least one value to check."""
+    if raw is None:
+        return {}
+    if isinstance(raw, Mapping) and all(
+        isinstance(k, str)
+        and isinstance(v, list)
+        and all(isinstance(item, str) for item in v)
+        and any(item.strip() for item in v)
+        for k, v in raw.items()
+    ):
+        return {k: tuple(v) for k, v in raw.items()}
+    raise InvalidTestCasesFileError(
+        f"test case '{case_id}': stub '{name}' 'expect_args' must map each parameter to a list "
+        "of strings, one per call, with at least one value to check",
+        path=path,
+    )
+
+
+def parse_call_order(raw: Any, *, case_id: str, path: Path | str | None = None) -> tuple[str, ...]:
+    """A case's ``call_order``: a list of dependency names."""
+    if raw is None:
+        return ()
+    if raw == []:
+        raise InvalidTestCasesFileError(
+            f"test case '{case_id}': expected 'call_order' is empty, which would check nothing; "
+            "list the calls or leave it out",
+            path=path,
+        )
+    if isinstance(raw, list) and all(isinstance(item, str) and item.strip() for item in raw):
+        return tuple(raw)
+    raise InvalidTestCasesFileError(
+        f"test case '{case_id}': expected 'call_order' must be a list of dependency names",
+        path=path,
+    )
 
 
 def _string_mapping(
@@ -319,7 +374,7 @@ def _scalar_extras(
     return extras
 
 
-def _parse_stub(name: str, spec: Any, *, case_id: str, path: Path | str | None) -> StubSpec:
+def parse_stub(name: str, spec: Any, *, case_id: str, path: Path | str | None = None) -> StubSpec:
     if not isinstance(spec, Mapping):
         raise InvalidTestCasesFileError(
             f"test case '{case_id}': stub '{name}' must be a mapping",
@@ -363,6 +418,7 @@ def _parse_stub(name: str, spec: Any, *, case_id: str, path: Path | str | None) 
         returns=returns,
         expect_calls=expect_calls,
         out_parameters=out_parameters,
+        expect_args=parse_expect_args(name, spec.get("expect_args"), case_id=case_id, path=path),
     )
 
 
@@ -544,6 +600,7 @@ def _parse_case(entry: Any, *, path: Path | str | None) -> DataDrivenTestCase:
             value_paths=True,
         ),
         comparison=comparison,
+        call_order=parse_call_order(expected_raw.get("call_order"), case_id=case_id, path=path),
     )
 
     stubs_raw = entry.get("stubs")
@@ -554,7 +611,7 @@ def _parse_case(entry: Any, *, path: Path | str | None) -> DataDrivenTestCase:
         )
     stubs = tuple(
         sorted(
-            (_parse_stub(str(name), spec, case_id=case_id, path=path) for name, spec in stubs_raw.items()),
+            (parse_stub(str(name), spec, case_id=case_id, path=path) for name, spec in stubs_raw.items()),
             key=lambda stub: stub.name,
         )
     )
@@ -648,6 +705,20 @@ def _origin_to_dict(origin: TestCaseOrigin) -> dict[str, Any]:
     return out
 
 
+def stub_to_dict(stub: StubSpec) -> dict[str, Any]:
+    """One stub entry as the ``.tests`` file holds it; empty parts are left out."""
+    spec: dict[str, Any] = {"mode": stub.mode}
+    if stub.returns:
+        spec["returns"] = list(stub.returns)
+    if stub.expect_calls is not None:
+        spec["expect_calls"] = stub.expect_calls
+    if stub.expect_args:
+        spec["expect_args"] = _args_to_dict(stub)
+    if stub.out_parameters:
+        spec["out_parameters"] = dict(stub.out_parameters)
+    return spec
+
+
 def _case_to_dict(case: DataDrivenTestCase, keep_undigested: bool = False) -> dict[str, Any]:
     if case.recorded_digest is None and not keep_undigested:
         raise MissingCaseFieldError(
@@ -669,16 +740,9 @@ def _case_to_dict(case: DataDrivenTestCase, keep_undigested: bool = False) -> di
         expected["out_parameters"] = dict(case.expected.out_parameters)
     if case.expected.comparison:
         expected["comparison"] = {k: dict(v) for k, v in case.expected.comparison.items()}
-    stubs: dict[str, Any] = {}
-    for stub in case.stubs:
-        spec: dict[str, Any] = {"mode": stub.mode}
-        if stub.returns:
-            spec["returns"] = list(stub.returns)
-        if stub.expect_calls is not None:
-            spec["expect_calls"] = stub.expect_calls
-        if stub.out_parameters:
-            spec["out_parameters"] = dict(stub.out_parameters)
-        stubs[stub.name] = spec
+    if case.expected.call_order:
+        expected["call_order"] = list(case.expected.call_order)
+    stubs = {stub.name: stub_to_dict(stub) for stub in case.stubs}
     out: dict[str, Any] = {
         "id": case.case_id,
         "unit": case.unit,

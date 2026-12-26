@@ -48,6 +48,7 @@ from ectt.gen.stubs import (
     STUB_MARKER,
     DuplicateStubError,
     FunctionSignature,
+    _base_spelling,
     _candidate_keys,
     _default_return,
     _include_lines,
@@ -55,6 +56,7 @@ from ectt.gen.stubs import (
     _unused_marks,
 )
 from ectt.tcm.datacases import StubSpec
+from ectt.tcm.valueshape import shape_of
 
 __all__ = [
     "JOURNAL_CAPACITY_MACRO",
@@ -126,6 +128,20 @@ def _is_scalar(type_text: str, types: dict[str, TypeModel] | None) -> bool:
             if model.kind == "builtin" and model.name and model.name != type_text:
                 return _is_scalar(model.name.strip(), None)
     return False
+
+
+#: Character and string literals and numbers, with their prefixes, suffixes and exponents.
+_LITERAL = re.compile(r"""(?:u8|[uUL])?(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")|\.?\d(?:[eEpP][+-]|[\w.])*""")
+
+
+def _is_aggregate(c_type: str, types: dict[str, TypeModel] | None) -> bool:
+    """True when ``c_type`` is certainly a struct or union by value; an unknown name is not."""
+    if "*" in c_type:
+        return False
+    name = _base_spelling(c_type)
+    return name.startswith(("struct ", "union ")) or any(
+        shape_of(key, types or {})["kind"] in ("struct", "union") for key in _candidate_keys(name)
+    )
 
 
 def _out_pointee(c_type: str, types: dict[str, TypeModel] | None) -> str | None:
@@ -516,6 +532,18 @@ def render_stub_setup(
     lines: list[str] = [f"ectt_stub_{name}_reset();"]
     if mode in ("fixed", "sequence") and plan.is_void:
         raise GenError(f"stub '{name}' returns void; a {mode} return value cannot be configured", reason="void_return_value")
+    # A number for a struct does not compile and would stop the whole unit's build (in a sequence
+    # it may compile and be read past its end). A value that names something is the compiler's to type.
+    if (
+        mode in ("fixed", "sequence")
+        and _is_aggregate(plan.return_storage, types)
+        and not all(re.search(r"[A-Za-z_]", _LITERAL.sub(" ", v)) for v in spec.returns)
+    ):
+        raise GenError(
+            f"stub '{name}' returns '{signature.return_type}', a struct or union, so a number cannot be its "
+            "value; use a callback, or name an object or macro of that type",
+            reason="aggregate_return_value",
+        )
     if mode == "fixed":
         if len(spec.returns) != 1:
             raise GenError(f"stub '{name}' mode fixed needs exactly one return value", reason="invalid_returns")
