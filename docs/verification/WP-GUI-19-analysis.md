@@ -31,6 +31,7 @@ The window writes nothing itself; it runs `justification-add`.
 | Only the project folder, at a path boundary, is written as `.` in a flag (any letter case on Windows) | `::test_only_the_project_folder_itself_is_written_as_a_dot` |
 | A header only asked for with `__has_include` lapses a record; the same build in another checkout with CRLF keeps it | `::test_a_header_that_is_only_asked_for_with_has_include_lapses_a_justification` |
 | A build with `--expose-statics` is another build, and a header the unit takes only inside the harness is bound | `::test_a_build_with_statics_exposed_is_another_build`, `::test_a_header_the_unit_takes_only_inside_the_harness_is_bound` |
+| A specs file that includes another builds but leaves a record unverifiable; `-Wunused-macros` does not stop the `__has_include` lines being read | `::test_a_specs_file_that_includes_another_is_recorded_as_one_that_cannot_be_told`, `::test_a_warning_that_mode_of_the_preprocessor_refuses_does_not_hide_the_kept_lines` |
 | With no coverage at all, no record is called invalidated or unverifiable | `::test_without_coverage_no_record_is_called_unverifiable` |
 | A covered construct wins over a record | `::test_covered_wins_over_a_justification` |
 | One condition of a decision, by line, expression and index; its report mark; its invalidation | `::test_a_condition_is_justified_by_its_expression_and_index` |

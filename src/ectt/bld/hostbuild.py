@@ -140,7 +140,9 @@ def kept_lines(source: Path, *, cwd: Path, cflags: Sequence[str], files: Collect
     Conditionals are decided and no macro is expanded, so the text does not follow the compiler's own headers.
     """
     try:
-        text = _gcc(["-E", "-fdirectives-only", f"-I{cwd}", *cflags, str(source)], cwd=cwd)
+        # GCC refuses that mode together with -Wunused-macros, a usual warning flag.
+        mode = ["-E", "-fdirectives-only", f"-I{cwd}", *cflags, "-Wno-unused-macros"]
+        text = _gcc([*mode, str(source)], cwd=cwd)
     except HostBuildError:
         return None
     kept: list[str] = []

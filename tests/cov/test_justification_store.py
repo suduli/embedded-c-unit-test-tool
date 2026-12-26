@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from ectt.bld.hostbuild import argument_files, kept_lines
 from ectt.cli.build_run import _portable
 from ectt.cli.dispatch import run
 from ectt.cov.errors import CoverageError
@@ -780,8 +781,6 @@ def test_a_file_of_arguments_that_cannot_be_read_leaves_a_record_unverifiable(tm
 
 
 def test_every_file_of_arguments_is_found_and_the_ones_that_cannot_be_told_are_marked(tmp_path: Path) -> None:
-    from ectt.bld.hostbuild import argument_files
-
     (tmp_path / "sub").mkdir()
     for name, content in {
         "a.flags": "-DX=1 '@sub/b c.flags' @a.flags\n",
@@ -899,3 +898,33 @@ def test_without_coverage_no_record_is_called_unverifiable(tmp_path: Path) -> No
     assert not any(record in problem for problem in answer["problems"])
     view = _ok("coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(made.root))
     assert "justifications" not in view
+
+
+@needs_gcc
+def test_a_specs_file_that_includes_another_is_recorded_as_one_that_cannot_be_told(tmp_path: Path) -> None:
+    """It builds, so only the run's record can say that what it compiled is not known."""
+    made = _Made(tmp_path, DEFAULTED, "sign", [({"a": "1"}, "1")])
+    specs = made.root / "my.specs"
+    specs.write_text("*cpp:\n+ -DLIMIT=0\n\n", encoding="utf-8", newline="\n")
+    made.measure(cflags=("-specs=my.specs",))
+    record = _justified(made, 8)
+
+    specs.write_text("%include_noerr <nothing.specs>\n\n" + specs.read_text(encoding="utf-8"), encoding="utf-8")
+    made.measure(cflags=("-specs=my.specs",))
+
+    inputs = json.loads((made.results() / "inputs.json").read_text(encoding="utf-8"))
+    assert inputs["compiled"]["files"][UNIT]["my.specs"] is None
+    assert _state(made, 8) == ("uncovered", [], [record])
+    code, _out, err = made.add(line=8)
+    assert code != 0 and "cannot be told" in err, err
+
+
+@needs_gcc
+@pytest.mark.parametrize("warning", ["-Wunused-macros", "-Werror=unused-macros"])
+def test_a_warning_that_mode_of_the_preprocessor_refuses_does_not_hide_the_kept_lines(
+    tmp_path: Path, warning: str
+) -> None:
+    unit = tmp_path / "u.c"
+    unit.write_text('#if __has_include("x.h")\nint a;\n#else\nint b;\n#endif\n', encoding="utf-8")
+
+    assert kept_lines(unit, cwd=tmp_path, cflags=(warning,), files={unit.resolve()}) == ["int b;"]

@@ -4,7 +4,8 @@
 Each instrumented line is ``covered``, ``partial`` (executed, but a block of it was not),
 ``uncovered``, or ``justified``: not run, and a justification recorded for what was compiled covers it
 (``justification-add``). ``justifications`` is ``recorded`` when the unit has any, lines or conditions,
-``invalidated`` names those that no longer apply because the source, an included file or a build flag changed,
+``invalidated`` names those that no longer apply because the source, an included file, a build flag or the way it
+is compiled changed,
 and ``unverifiable`` those not counted because what was compiled cannot be told (``problems`` says so).
 When the unit has no current coverage, or its source file is missing, there are no lines and ``reason``
 says why. Coverage measured before the source changed is left out, as the tree leaves it out, and ``stale``

@@ -237,7 +237,8 @@ When a line was executed in several runs, the counts add up, and a block counts 
 unexecuted. A line that did not run, and that a justification of what was compiled covers, is `justified` and carries
 its `justification_id` (see `justification-add`); a line that ran is never shown as justified. `justifications` is
 `recorded` when the unit has any, of lines or of conditions, and `not_recorded` otherwise. `invalidated` lists the ids
-of those that no longer apply because the source, an included file or a build flag changed. `unverifiable` lists those
+of those that no longer apply because the source, an included file, a build flag or the way it is compiled changed.
+`unverifiable` lists those
 not counted because what was compiled cannot be told, and `problems` says so; with no coverage document at all, neither
 list names any. A justification changes no
 coverage figure: `project-tree` and the thresholds count only what ran. A damaged `coverage/justifications.yaml` is an error.

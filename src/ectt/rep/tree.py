@@ -891,7 +891,7 @@ class UnitAnnotation:
     problems: tuple[str, ...]
     #: Something is recorded as justified for this unit, lines or conditions, valid or not.
     justified: bool = False
-    #: The ids of the unit's justifications that no longer apply: the source, an included file or a flag changed.
+    #: The ids of those that no longer apply: the source, an included file, a flag or the way it is compiled changed.
     invalidated: tuple[str, ...] = ()
     #: The ids of those that are not counted because what was compiled cannot be told; ``problems`` says so.
     unverifiable: tuple[str, ...] = ()

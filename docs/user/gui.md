@@ -194,8 +194,8 @@ A unit whose coverage was measured before its source changed shows no lines at a
 **Justify…** records why the selected `uncovered` line cannot be covered by test. It asks for the author, the date
 (today, editable) and the rationale, and runs `justification-add`; if the engine refuses, its reason is shown and what
 you typed is kept. Line breaks in the rationale are stored as spaces. The line then reads `justified`, and the summary says how many lines are justified and that they
-are not counted as covered. After the source, a file it includes or a compiler flag changes, the justification stops
-applying, the summary says so, and the line reads `uncovered` again once measured. The summary also says when a
+are not counted as covered. After the source, a file it includes, a compiler flag or the way it is compiled changes, the
+justification stops applying, the summary says so, and the line reads `uncovered` again once measured. The summary also says when a
 justification is not counted because what was compiled cannot be told (see `justification-add`). In **Condition detail...**, the same button records it for the selected condition with an
 outcome not shown (GCC 14 or later, with an analysis of the current source), which is then marked `[justified]`.
 **Condition detail...** and the window's HTML report judge only the newest coverage document, so after runs of
