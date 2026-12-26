@@ -15,7 +15,7 @@ Decisions:
 - Both keys are left out when unset, so older files, case digests, recorded results, CSV exports and candidate ids do
   not change (`test_a_file_without_the_new_keys_keeps_its_digest_and_its_bytes`,
   `test_exports_and_candidate_ids_without_the_new_keys_are_unchanged`).
-- `schema_version` stays 1. `.tests` has no minor version, and an older reader refuses an unknown key by name, so it
+- `schema_version` stays 1. `.tests` has no minor version, and an older `.tests` reader refuses an unknown key by name, so it
   cannot run a case without its checks. SDD-002 section 3 reserves a minor increment for additions whose omission cannot
   change execution; these do, and rest on that refusal instead, as earlier additions did.
 - The argument is read only when `call_order(n-1)` is not 0, which is false both for a call this case did not make and
@@ -40,6 +40,8 @@ PLAN-001 records none for this package; these are taken from the requirement and
 | 8 | A right and a wrong argument, a missing call, a value left by the previous case, journal and order-log overflow, a right and a wrong order | `tests/cli/test_stub_expectations.py` (real GCC) |
 | 9 | What cannot be generated is refused and nothing is written | `test_what_cannot_be_generated_is_refused_and_nothing_is_written` |
 | 10 | The fields survive the file, CSV, edit, copy and range, and count in digests and candidate ids | `tests/tcm/test_stub_expectation_fields.py` |
+| 11 | An empty call order in a `.tests` or CSV file is refused; `[]` in a save still removes the order | `test_a_malformed_value_is_refused`, `test_an_empty_order_typed_into_the_csv_is_refused`, `test_an_order_alone_still_runs_and_a_name_that_is_no_dependency_is_not_taken` |
+| 12 | A struct or union return given as an object, element or member builds and runs; a value that names nothing is refused | `test_a_struct_return_given_as_any_object_expression_still_builds` (real GCC), `test_a_struct_return_that_names_something_is_left_to_the_compiler`, `test_a_struct_return_that_names_nothing_is_refused` |
 
 ## Limits
 
@@ -60,9 +62,16 @@ PLAN-001 records none for this package; these are taken from the requirement and
 - Output values are for non-const pointers to scalars only; a struct output needs a callback, which the view does
   not write.
 - A function returning a struct or union is offered no return value, and `generate-harness` refuses a number for one.
-  A value that is a name or a call, written by hand, is left to the compiler (an object, or a macro of that type). The
+  A value that names anything (an object, element, member, macro or call), written by hand, is left to the compiler.
+  In a sequence, a `static const` array, an object does not build (it is not a constant), and a named value that is only
+  a number (a scalar macro, `(int)0`) fills one member of a struct rather than a whole value, so the sequence can be read
+  past its end. The
   type is recognised when it is spelled `struct`/`union` or recorded in the analysis; a typedef name of a struct that
   only the stubbed prototype uses is not recorded, so a number for it still stops the unit's build.
+- A floating literal as an expected argument value is refused; a floating macro or cast is truncated to an integer, as
+  `expected.return` already is.
+- An older version importing a CSV export drops `expect_args` and reports only a digest mismatch; a CSV with the
+  `expected_call_order` column it refuses as an unknown column.
 - The values are checked for shape when saved, and against the C types only when the harness is compiled. Save does
   not read the analysis either: a setting for a function that is not a dependency, a return value for a `void` function
   or an unknown output parameter is saved by the command (the view offers none of these), and `generate-harness` then

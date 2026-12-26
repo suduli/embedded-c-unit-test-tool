@@ -123,7 +123,9 @@ When any case sets `stubs` or `expected.call_order`, `stubs.c` is the programmab
 
 `expect_args` names parameters of the stubbed function; entry n of a list is call n of this case,
 and `""` leaves that call unchecked. Only integers, `_Bool` and enums can be checked: a pointer,
-struct, union, float or unrecorded type is refused. A check on a call the case did not make fails
+struct, union, float or unrecorded type is refused. A floating literal as the expected value is refused
+too, but a floating macro or cast (`HALF`, `(float)3/2`) is not seen as one and is truncated to an
+integer, as one given for `expected.return` already is. A check on a call the case did not make fails
 with `not-called`, whatever an earlier case passed; a check past the stub's 16-call journal fails
 with `not-recorded`. A wrong value is reported as `<name>_call<n>_<parameter>`.
 
@@ -132,10 +134,13 @@ fails it, also a call to a stub the list does not name. It is reported as `stub_
 actual value is the number of calls made, `other-order` when that number matches, or
 `not-recorded` past 64 calls. A dependency whose stub cannot be programmed (variadic, or with a function
 pointer or array parameter) records no call, so its calls are not part of the order. A case that gives it starts from reset stubs when an earlier test in
-the same process left calls behind.
+the same process left calls behind. An empty list in the file is refused, since it would check
+nothing: leave the key out.
 
 A newer tool is needed for both keys: an older one refuses the file, naming the unknown key. A
-file that uses neither is read and written as before.
+file that uses neither is read and written as before. The CSV interchange is not protected the same
+way: an older version importing one drops `expect_args` and reports only a digest mismatch (a CSV
+with the call order column it refuses).
 
 Anything else is refused by name and nothing is written: globals that are
 static, whole arrays, structs or unions, pointers (their members and elements
@@ -510,7 +515,7 @@ not checked.
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
 `unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
-`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text), `expect_args` (parameter name to a list of values, one per call, `""` for a call not checked) and `out_parameters` (parameter name to value). `call_order` is a list of dependency names; `[]` or `null` removes it. A value that is not a plain C expression, an expected argument with a quote or backslash, a name that is not a C identifier, and any other key, are refused. Save does not read the analysis: a setting or call order for a function that is not a dependency of the unit, a return value for a `void` or struct function, an argument that cannot be compared or an output parameter the stub does not have is saved, and `generate-harness` then refuses the whole unit, naming the case. Only edited cases change. The save is refused
+`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text), `expect_args` (parameter name to a list of values, one per call, `""` for a call not checked) and `out_parameters` (parameter name to value). `call_order` is a list of dependency names; `[]` or `null` removes it. A value that is not a plain C expression, an expected argument with a quote or backslash, a name that is not a C identifier, and any other key, are refused. Save does not read the analysis: a setting or call order for a function that is not a dependency of the unit, a return value for a `void` function, a number for a struct or union return, an argument that cannot be compared or an output parameter the stub does not have is saved, and `generate-harness` then refuses the whole unit, naming the case. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
 stays stale. Removing an expected global also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be

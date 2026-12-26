@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 
 import pytest
 
@@ -88,6 +90,7 @@ def test_the_new_keys_round_trip_the_file_and_count_in_the_digest() -> None:
         ("expect_args", {"key": ["", " "]}),
         ("call_order", "hal_read"),
         ("call_order", ["hal_read", ""]),
+        ("call_order", []),
     ],
 )
 def test_a_malformed_value_is_refused(where: str, value: object) -> None:
@@ -113,6 +116,15 @@ def test_the_csv_interchange_carries_them_and_only_then_adds_its_column() -> Non
         ("adc.scale.zero", (), {}),
         ("c.1", ORDER, ARGS),
     ]
+
+
+def test_an_empty_order_typed_into_the_csv_is_refused() -> None:
+    header, row = csv.reader(io.StringIO(export_cases([FULL]).text))
+    edited = io.StringIO()
+    csv.writer(edited, lineterminator="\n").writerows([header, [*row[:-1], "[]"]])
+
+    with pytest.raises(TcmError, match="call_order"):
+        import_cases(edited.getvalue())
 
 
 def test_edits_copies_and_ranges_keep_them_and_only_an_order_edit_changes_the_order() -> None:

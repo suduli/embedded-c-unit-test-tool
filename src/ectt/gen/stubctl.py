@@ -130,8 +130,8 @@ def _is_scalar(type_text: str, types: dict[str, TypeModel] | None) -> bool:
     return False
 
 
-#: A name, with or without a call's arguments.
-_NAMED_VALUE = re.compile(r"[A-Za-z_]\w*\s*(\(.*\))?")
+#: Character and string literals and numbers, with their prefixes, suffixes and exponents.
+_LITERAL = re.compile(r"""(?:u8|[uUL])?(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")|\.?\d(?:[eEpP][+-]|[\w.])*""")
 
 
 def _is_aggregate(c_type: str, types: dict[str, TypeModel] | None) -> bool:
@@ -533,11 +533,11 @@ def render_stub_setup(
     if mode in ("fixed", "sequence") and plan.is_void:
         raise GenError(f"stub '{name}' returns void; a {mode} return value cannot be configured", reason="void_return_value")
     # A number for a struct does not compile and would stop the whole unit's build (in a sequence
-    # it may compile and be read past its end); an object, macro or call of the type can work.
+    # it may compile and be read past its end). A value that names something is the compiler's to type.
     if (
         mode in ("fixed", "sequence")
         and _is_aggregate(plan.return_storage, types)
-        and not all(_NAMED_VALUE.fullmatch(v.strip()) for v in spec.returns)
+        and not all(re.search(r"[A-Za-z_]", _LITERAL.sub(" ", v)) for v in spec.returns)
     ):
         raise GenError(
             f"stub '{name}' returns '{signature.return_type}', a struct or union, so a number cannot be its "

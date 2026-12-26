@@ -286,6 +286,12 @@ def parse_call_order(raw: Any, *, case_id: str, path: Path | str | None = None) 
     """A case's ``call_order``: a list of dependency names."""
     if raw is None:
         return ()
+    if raw == []:
+        raise InvalidTestCasesFileError(
+            f"test case '{case_id}': expected 'call_order' is empty, which would check nothing; "
+            "list the calls or leave it out",
+            path=path,
+        )
     if isinstance(raw, list) and all(isinstance(item, str) and item.strip() for item in raw):
         return tuple(raw)
     raise InvalidTestCasesFileError(

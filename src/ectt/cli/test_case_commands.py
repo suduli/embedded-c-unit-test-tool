@@ -352,8 +352,10 @@ def _edit(entry: Any) -> CaseEdit:
         raise refuse(f"'stubs' of '{entry['id']}' must map dependencies to their settings or null")
     order: tuple[str, ...] | None = None
     if "call_order" in entry:
+        raw = entry["call_order"]
         try:
-            order = parse_call_order(entry["call_order"], case_id=entry["id"])
+            # [] in an edit removes the check; a file may not hold it
+            order = parse_call_order(None if raw == [] else raw, case_id=entry["id"])
         except TcmError as exc:
             raise refuse(exc.message) from exc
         if not all(_IDENTIFIER.fullmatch(n) for n in order):

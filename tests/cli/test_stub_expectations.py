@@ -22,6 +22,11 @@ HEADER = """\
 #include <stdint.h>
 struct pair { int a; int b; };
 extern struct pair zero_pair;
+extern struct pair pairs[2];
+extern struct pair *pair_ptr;
+struct holder { struct pair origin; };
+extern struct holder held;
+extern struct holder *held_ptr;
 int get_value(int key);
 void put(uint8_t level, unsigned long big);
 void open_it(void);
@@ -34,6 +39,10 @@ void use(const char *name, struct pair p, float gain);
 CODE = """\
 #include "dep.h"
 struct pair zero_pair;
+struct pair pairs[2] = {{10, 0}, {11, 0}};
+struct pair *pair_ptr = &pairs[1];
+struct holder held = {{12, 0}};
+struct holder *held_ptr = &held;
 int calc(int a) { return get_value(a) + get_value(a + 1); }
 void seq(int a) { open_it(); (void)get_value(a); close_it(); }
 void many(int n) { int i; for (i = 0; i < n; i++) { (void)get_value(i); } }
@@ -234,7 +243,14 @@ def test_what_cannot_be_generated_is_refused_and_nothing_is_written(
     assert not (tmp_path / "gen" / "calc" / "harness.c").exists()
 
 
-def test_a_struct_return_given_as_a_named_object_still_builds(project: Path, tmp_path: Path) -> None:
-    case = _case("s.1", "paired", {"make_pair": {"mode": "fixed", "returns": ["zero_pair"]}}, a="1")
+def test_a_struct_return_given_as_any_object_expression_still_builds(project: Path, tmp_path: Path) -> None:
+    values = {"zero_pair": "0", "(zero_pair)": "0", "pairs[0]": "10", "*pair_ptr": "11", "held.origin": "12", "held_ptr->origin": "12"}
+    cases = [
+        {
+            **_case(f"s.{index}", "paired", {"make_pair": {"mode": "fixed", "returns": [value]}}, a="1"),
+            "expected": {"return": member},
+        }
+        for index, (value, member) in enumerate(values.items())
+    ]
 
-    assert _run(project, tmp_path, [case]) == {"s.1": []}
+    assert _run(project, tmp_path, cases) == {case["id"]: [] for case in cases}
