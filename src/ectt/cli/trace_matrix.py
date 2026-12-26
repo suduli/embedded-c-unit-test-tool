@@ -106,10 +106,15 @@ def _in_id(unit: str) -> str:
 def _matrix(
     project: Project, model: AnalysisModel | None, records: tuple[RequirementRecord, ...] | None
 ) -> dict[str, Any]:
+    unread: list[str] = []
+    loaded = load_cases(project.root, unread)
+    if unread:
+        # A link, and the failing result behind it, would be missed and its requirement could read pass.
+        raise CliError(text_for("cli.trace.tests_unreadable", problem="; ".join(unread)), reason="unreadable_test_cases")
     tree, problems = build_tree(project, model)
     cases = {
         (unit, case.case_id): (case, path)
-        for unit, found in load_cases(project.root, []).items()  # the tree has reported what cannot be read
+        for unit, found in loaded.items()
         for case, path in found
     }
     located = _places(tree)

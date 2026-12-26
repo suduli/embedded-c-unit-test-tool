@@ -245,7 +245,9 @@ or a source changed counts as `not_run`.
   `unknown_requirements` are those a test names that the file does not have. Without it neither can be known, and both
   are empty. Links written in a ReqIF file are not used.
 
-`problems` lists what could not be read or linked, for example a requirement id with a blank in it.
+A `.tests` file that cannot be read, or a case defined in two files, is an error and no matrix is given: a failing test
+could be missing from it. `problems` lists what else could not be read or linked, for example a requirement id with a
+blank in it.
 
 | option | required | value |
 |---|---|---|

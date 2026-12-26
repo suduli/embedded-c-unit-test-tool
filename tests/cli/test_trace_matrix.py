@@ -264,3 +264,20 @@ def test_a_reqif_file_that_links_requirements_to_each_other_is_read(tmp_path: Pa
     answer = _ok("trace-matrix", "--root", str(made.root), "--requirements", str(reqif))
 
     assert answer["unlinked_requirements"] == ["R7"]
+
+
+@needs_gcc
+def test_an_unreadable_test_file_never_leaves_its_requirement_passing(tmp_path: Path) -> None:
+    """A typo while linking by hand hides that file's failing test; the matrix must not be given without it."""
+    made = Made(tmp_path)
+    made.tests("a", [case("ok", A, "add", {"a": "1", "b": "1"}, "2", ("R1",))])
+    made.tests("b", [case("bad", B, "twice", {"x": "4"}, "9", ("R1",))])
+    made.analyze()
+    made.run("host", A, "a")
+    made.run("host", B, "b")
+    assert rows(made.matrix())["R1"]["verdict"] == "failed"
+    (made.root / "tests" / "b.tests").write_text("oops: [", encoding="utf-8")
+
+    code, out, err = _cli("trace-matrix", "--root", str(made.root))
+
+    assert code != 0 and not out and "tests/b.tests" in err, out + err

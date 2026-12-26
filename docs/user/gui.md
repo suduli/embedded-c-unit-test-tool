@@ -219,7 +219,8 @@ requirements the file does not have. Tests with no requirement are listed at the
 Choose a test or one of its results to see the case where it is defined, with the failure or the reason it is out of
 date above it. **Show source** opens the unit at the function under test (the line needs an analysis file on the Tree
 tab), and **Show in Results** goes to the result. The filter box keeps the requirements whose id, title, tests or units
-contain the text. To link a case to a requirement, add it to the case's `requirements` in the `.tests` file.
+contain the text. To link a case to a requirement, add it to the case's `requirements` in the `.tests` file. While a
+`.tests` file cannot be read, no matrix is shown and the message names the file.
 
 ## Console tab
 
