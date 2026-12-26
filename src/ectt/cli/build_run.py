@@ -279,7 +279,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         for f in dict.fromkeys([harness, unit, *sources])
     }
     built += sorted(set().union(*(read[f] for f in [harness, *sources])) - {harness, *built})
-    if includes_unit:
+    inside_harness = unit not in sources  # the harness includes the unit's source instead of linking it
+    if inside_harness:
         # The unit is compiled inside the harness, so also from what that takes in before it.
         read[unit] |= {f for f in read[harness] if not f.is_relative_to(harness_dir)}
 
@@ -293,7 +294,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     for source in dict.fromkeys([unit, *sources]):
         if not read[source]:
             continue
-        name, inside = relative(source), includes_unit and source == unit
+        name, inside = relative(source), inside_harness and source == unit
         files[name] = {**{relative(f): content_digest(f) for f in read[source]}, **arguments}
         how[name] = {"in_harness": inside}
         # ``__has_include`` can change what is compiled without changing any of those files.
