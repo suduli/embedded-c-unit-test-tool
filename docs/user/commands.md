@@ -280,7 +280,8 @@ ectt justification-add --root . --environment host --unit src/a.c --line 20 --co
 Each record holds its id, file, lines, author, date, rationale and `source_digest` (a condition also its index,
 expression and function). The digest is of what the coverage was compiled from, as `build-run` recorded it: the unit,
 the files below the project root that it includes, and the compiler flags. A change to any of them stops the record
-applying: it is then reported as invalidated and the construct reads as uncovered until you justify it again. A clean
+applying: it is then reported as invalidated and the construct reads as uncovered until you justify it again. Coverage
+whose files have changed since it was measured cannot be justified, whatever their time stamps say. A clean
 rebuild, another checkout folder or other line endings change nothing.
 
 A record does not count, and is reported as unverifiable, when that cannot be told: a gcov document without the

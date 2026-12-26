@@ -26,6 +26,7 @@ The window writes nothing itself; it runs `justification-add`.
 | A clean rebuild, a CRLF header, a second environment and another checkout folder keep it | `::test_the_same_build_anywhere_keeps_a_justification` |
 | A run without the record, a document without a run and runs built differently: not counted, the reason given, recording refused | `::test_a_justification_does_not_count_when_the_build_cannot_be_told`, `::test_the_report_of_a_document_without_its_run_does_not_count_a_justification` |
 | `coverage-run` of a document built with a header since put back does not count it | `::test_coverage_of_a_header_since_put_back_is_not_justified` |
+| A header replaced under an older time stamp cannot be justified against | `::test_a_file_changed_behind_the_coverage_cannot_be_justified_against` |
 | A covered construct wins over a record | `::test_covered_wins_over_a_justification` |
 | One condition of a decision, by line, expression and index; its report mark; its invalidation | `::test_a_condition_is_justified_by_its_expression_and_index` |
 | Covered, uninstrumented, unmeasured, blank and unknown inputs are refused and nothing is written | `::test_what_is_not_an_uncovered_construct_or_is_blank_is_refused_and_nothing_is_written`, `::test_a_unit_without_current_coverage_cannot_be_justified`, `::test_an_analysis_of_other_source_is_refused_for_a_condition` |

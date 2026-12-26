@@ -31,6 +31,7 @@ from ectt.cov.mcdc import measure_mcdc
 from ectt.cov.model import GcovDocument, GcovFile
 from ectt.prj.project import Project
 from ectt.rep.tree import (
+    CHANGED_SINCE_RUN,
     build_digest,
     environment_units,
     unit_annotation,
@@ -134,7 +135,7 @@ def run_justification_add_command(args: argparse.Namespace, stdout: TextIO) -> i
         function = _uncovered_condition(project, args, line, index)
 
     digest = build_digest(project, args.unit, unit_coverage(project, args.environment, args.unit, []).documents)
-    if not digest:
+    if digest in ("", CHANGED_SINCE_RUN):
         raise CliError(text_for("cli.justification.build_unknown"), reason="build_unknown")
     record = Justification(
         id=justification_id(args.unit, line, index, args.expression or "", digest),

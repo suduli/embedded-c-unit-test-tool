@@ -690,3 +690,20 @@ def test_coverage_of_a_header_since_put_back_is_not_justified(tmp_path: Path) ->
     (made.root / "inc" / "limit.h").write_bytes(b"#define LIMIT 0\n")
 
     assert [entry["state"] for entry in made.report()[0]["justifications"]] == ["invalidated"]
+
+
+@needs_gcc
+def test_a_file_changed_behind_the_coverage_cannot_be_justified_against(tmp_path: Path) -> None:
+    """A copy that keeps its timestamp leaves the coverage looking current."""
+    made, _record_id = _limited(tmp_path)
+    (made.root / STORE).unlink()
+    header = made.root / "inc" / "limit.h"
+    header.write_bytes(b"#define LIMIT -5\n")
+    before = Path(made.gcov).stat().st_mtime - 60
+    os.utime(header, (before, before))
+    assert made.status(6) == "uncovered"
+
+    code, _out, err = made.add(line=6)
+
+    assert code != 0 and "changed since" in err, err
+    assert not (made.root / STORE).exists()

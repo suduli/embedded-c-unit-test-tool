@@ -53,6 +53,7 @@ from ectt.rep.from_archive import result_set_from_dict
 from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 
 __all__ = [
+    "CHANGED_SINCE_RUN",
     "INPUTS_NAME",
     "INPUTS_VERSION",
     "PROGRESS_VERSION",
@@ -76,6 +77,8 @@ JOURNAL_NAME = "results.partial.jsonl"
 INPUTS_NAME = "inputs.json"
 #: ``inputs.json``, written by ``build-run`` beside the results it describes (SDD-003 §5).
 INPUTS_VERSION = "1"
+#: ``build_digest`` of a run whose files have changed since it compiled them: no justification matches it.
+CHANGED_SINCE_RUN = "0" * 64
 #: Of the ``ectt_progress`` lines ``build-run --progress`` writes.
 PROGRESS_VERSION = 1
 
@@ -906,7 +909,7 @@ def environment_units(project: Project, name: str) -> list[str] | None:
 def _built_from(project: Project, unit: str, document: Path) -> str:
     """The digest of what ``document`` measured ``unit`` compiled from; "" when that cannot be told.
 
-    A file that is no longer what the run compiled changes the digest, so that nothing recorded matches it.
+    ``CHANGED_SINCE_RUN`` when a file is no longer what the run compiled, whatever its time stamp says.
     """
     if document.name != PUBLISHED:
         return ""  # copied in by hand: no run says how it was built
@@ -916,8 +919,9 @@ def _built_from(project: Project, unit: str, document: Path) -> str:
         now = {name: source_digest(project, name) for name in files}
         if not files or None in now.values():
             return ""
-        changed = {} if now == files else {"now": now}
-        text = canonical_json({"cflags": compiled["cflags"], "files": files, **changed})
+        if now != files:
+            return CHANGED_SINCE_RUN
+        text = canonical_json({"cflags": compiled["cflags"], "files": files})
     except (EcttError, OSError, ValueError, KeyError, TypeError):
         return ""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
