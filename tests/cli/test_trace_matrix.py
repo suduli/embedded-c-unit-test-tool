@@ -294,7 +294,7 @@ def _failing_in_other(made: Made) -> Path:
 
 
 @needs_gcc
-@pytest.mark.parametrize("damaged", ["results", "inputs", "no inputs", "journal", "environment", "scope"])
+@pytest.mark.parametrize("damaged", ["results", "inputs", "no inputs", "journal", "journal only", "environment", "scope"])
 def test_no_matrix_while_a_recorded_failure_could_be_missing(tmp_path: Path, damaged: str) -> None:
     made = Made(tmp_path)
     if damaged == "scope":
@@ -309,6 +309,9 @@ def test_no_matrix_while_a_recorded_failure_could_be_missing(tmp_path: Path, dam
         (folder / "inputs.json").write_text("{", encoding="utf-8")
     elif damaged == "no inputs":
         (folder / "inputs.json").unlink()
+    elif damaged == "journal only":
+        (folder / "inputs.json").unlink()
+        (folder / "results.json").rename(folder / "results.partial.jsonl")
     elif damaged == "journal":
         inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
         (folder / "inputs.json").write_text(json.dumps({**inputs, "status": "incomplete"}), encoding="utf-8")
@@ -340,4 +343,143 @@ def test_damage_that_cannot_hide_a_failure_leaves_the_matrix(tmp_path: Path) -> 
 
     assert rows(answer)["R1"]["verdict"] == "failed"
     assert any("older run" in problem for problem in answer["problems"])
+
+
+def _link(target: Path, link: Path) -> None:
+    """A folder that is really somewhere else: a junction on Windows, which needs no rights."""
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def _spell_the_same_file(made: Made, spelled: str) -> None:
+    """Have ``spelled`` name the file ``A``, or skip where it cannot."""
+    if spelled == "src/link.c":
+        try:
+            (made.root / spelled).symlink_to(made.root / A)
+        except OSError:
+            pytest.skip("symbolic links need rights here")
+    elif not (made.root / spelled).exists():
+        pytest.skip("needs a file system that ignores case")
+
+
+@pytest.mark.parametrize("spelled", ["src/A.c", "src/link.c"])
+def test_no_matrix_while_test_cases_spell_a_unit_unlike_the_file(tmp_path: Path, spelled: str) -> None:
+    """No environment builds these cases, though one builds their file."""
+    made = Made(tmp_path)
+    _spell_the_same_file(made, spelled)
+    made.tests("a", [case("c.1", spelled, "add", {"a": "1", "b": "2"}, "3", ("R1",))])
+
+    code, out, err = _cli("trace-matrix", "--root", str(made.root))
+
+    assert code != 0 and not out, out
+    assert "no matrix" in err and spelled in err and A in err, err
+
+
+def test_links_that_lead_back_up_are_not_walked_again(tmp_path: Path) -> None:
+    made = Made(tmp_path)
+    for name in ("again", "more"):
+        _link(made.root / "tests", made.root / "tests" / name)
+
+    assert sorted(rows(made.matrix())) == ["R1", "R2", "R4", "R5", "R9"]
+
+
+@needs_gcc
+@pytest.mark.parametrize("spelled", ["src/A.c", "src/link.c"])
+def test_no_matrix_while_an_environment_spells_a_unit_unlike_its_results(tmp_path: Path, spelled: str) -> None:
+    """``build-run`` records the file as it is on disk, so these results would be left out."""
+    made = Made(tmp_path)
+    _spell_the_same_file(made, spelled)
+    _failing_in_other(made)
+    (made.root / "environments" / "other.env").unlink()
+    create_environment(
+        Project.open(made.root),
+        Environment("other", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(spelled, B)),
+    )
+
+    code, out, err = _cli("trace-matrix", "--root", str(made.root))
+
+    assert code != 0 and not out, out
+    assert "no matrix" in err and spelled in err and A in err, err
+
+
+@needs_gcc
+@pytest.mark.parametrize(
+    "left_out",
+    [
+        "unlistable results", "unlistable tests", "too many results", "linked results", "linked tests",
+        "linked results gone", "linked tests gone", "linked output gone",
+    ],
+)
+def test_no_matrix_while_part_of_the_results_or_tests_is_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left_out: str
+) -> None:
+    made = Made(tmp_path)
+    folder = _failing_in_other(made)
+    closed = ""
+    if left_out == "unlistable results":
+        closed = f"other/results/{unit_key(A)}"
+    elif left_out == "unlistable tests":
+        (made.root / "tests" / "more").mkdir()
+        closed = "tests/more"
+    elif left_out == "too many results":
+        for copy in ("older", "oldest"):
+            shutil.copytree(folder, folder.parent / copy)
+        monkeypatch.setattr("ectt.rep.tree._MAX_FILES", 2)
+    else:
+        place = {
+            "linked results": folder,
+            "linked tests": made.root / "tests" / "shared",
+            "linked output": folder.parents[1],
+        }[left_out.removesuffix(" gone")]
+        if place.name == "shared":
+            place.mkdir()
+            made.tests("shared/extra", [case("c.9", B, "twice", {"x": "1"}, "3", ("R1",))])
+        outside = tmp_path / "elsewhere"
+        shutil.move(place, outside)
+        _link(outside, place)
+        if left_out.endswith(" gone"):
+            outside.rename(tmp_path / "gone")
+    if closed:
+        scandir = os.scandir
+
+        def refuse(path: Any = ".") -> Any:
+            if str(path).replace("\\", "/").endswith(closed):
+                raise PermissionError(13, "Permission denied", str(path))
+            return scandir(path)
+
+        monkeypatch.setattr(os, "scandir", refuse)
+
+    code, out, err = _cli("trace-matrix", "--root", str(made.root))
+
+    assert code != 0 and not out, out
+    assert "no matrix" in err, err
+    if left_out.endswith(" gone"):  # the tree says it too, not only drops what was there
+        assert _ok("project-tree", "--root", str(made.root))["problems"]
+
+
+@needs_gcc
+def test_what_holds_no_result_or_test_leaves_the_matrix(tmp_path: Path) -> None:
+    """A linked data folder, a unit no environment builds any more, and results left under an old spelling."""
+    made = Made(tmp_path)
+    _failing_in_other(made)
+    made.run("other", B, "b")
+    results = made.root / "build/ectt/other/results"
+    old = results / "old spelling"  # as left by a rename that changed only the case of the name
+    shutil.copytree(results / unit_key(A), old)
+    inputs = json.loads((old / "inputs.json").read_text(encoding="utf-8"))
+    (old / "inputs.json").write_text(json.dumps({**inputs, "unit": "src/A.c"}), encoding="utf-8")
+    outside = tmp_path / "vectors"
+    outside.mkdir()
+    (outside / "vectors.csv").write_text("1,2\n", encoding="utf-8")
+    _link(outside, made.root / "tests" / "vectors")
+    (made.root / "environments" / "other.env").unlink()
+    create_environment(
+        Project.open(made.root), Environment("other", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(A,))
+    )
+
+    assert rows(made.matrix())["R1"]["verdict"] == "failed"
 

@@ -246,10 +246,14 @@ or a source changed counts as `not_run`.
   are empty. Links written in a ReqIF file are not used.
 
 A `.tests` file that cannot be read, or a case defined in two files, is an error and no matrix is given: a failing test
-could be missing from it. So are results that cannot be read, an environment file that cannot be used and a scope that
-cannot be read; the message names them. Coverage data that cannot be read, and an older run that a newer full run
-replaced, do not stop the matrix. `problems` lists what else could not be read or linked, for example a requirement id
-with a blank in it.
+could be missing from it. No matrix is given either while a result could be missing from it: results that cannot be
+read or have no `inputs.json`; an environment file that cannot be used or a scope that cannot be read; a folder under
+`tests/` or an environment's results that cannot be listed, or that is a link leading elsewhere or to nothing; results recorded, or
+test cases written, under another spelling of a source than the file's own. The message names what is wrong.
+
+Coverage data that cannot be read does not stop the matrix, nor does a damaged `results.json` of a run that a newer
+full run replaced. An older results folder whose `inputs.json` is missing or cannot be read does, since its unit cannot
+be known. `problems` lists what else could not be read or linked, for example a requirement id with a blank in it.
 
 | option | required | value |
 |---|---|---|

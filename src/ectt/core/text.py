@@ -560,7 +560,7 @@ _DEFAULT_MESSAGES = {
     'cli.op.trace-matrix.summary': 'Show which requirements the tests cover and how those tests ended',
     'cli.arg.trace.requirements': 'the requirements to report on: ReqIF (.reqif, .xml), CSV (.csv) or "ID: title" text',
     'cli.trace.requirements_unreadable': 'cannot read the requirements file {path}: {problem}',
-    'cli.trace.results_unreadable': 'no matrix is given while results cannot all be read, as a failure could be missing. Fix what is named; a damaged results folder can be removed and its tests run again: {problem}',
+    'cli.trace.results_unreadable': 'no matrix is given while results cannot all be used, as a failure could be missing. Fix what is named; a damaged results folder can be removed and its tests run again: {problem}',
     'cli.trace.tests_unreadable': 'no matrix is given while test cases cannot all be read: {problem}',
     'gui.build.cancel': 'Cancel',
     'gui.build.table': 'Diagnostics',
