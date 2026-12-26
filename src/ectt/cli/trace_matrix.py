@@ -12,6 +12,7 @@ A test is one case of one unit. Its status is the worst outcome among the enviro
 from __future__ import annotations
 
 import argparse
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any, TextIO
@@ -21,7 +22,6 @@ from ectt.ana.persist import read_analysis_model
 from ectt.atg.lifecycle import UNREVIEWED, expected_status
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS
-from ectt.core.determinism import canonical_json
 from ectt.core.text import message as text_for
 from ectt.prj.project import Project
 from ectt.rep.tree import Node, build_tree, load_cases
@@ -55,7 +55,7 @@ def _requirements(name: str) -> tuple[RequirementRecord, ...]:
     if suffix == ".csv":
         return import_requirements_csv(text)
     if suffix in (".reqif", ".xml"):
-        return import_reqif(text)
+        return import_reqif(text, links=False)  # the cases carry the links
     return import_requirements_text(text)
 
 
@@ -162,7 +162,9 @@ def run_trace_matrix_command(args: argparse.Namespace, stdout: TextIO) -> int:
     records = _requirements(args.requirements) if args.requirements else None
     model = read_analysis_model(args.analysis) if args.analysis else None
     answer = _matrix(Project.open(args.root), model, records)
-    stdout.write(canonical_json({**answer, "requirements_file": args.requirements or None}))
+    answer["requirements_file"] = args.requirements or None
+    # ASCII, as coverage-run prints: a redirected output takes the code page on Windows.
+    stdout.write(json.dumps(answer, indent=2, sort_keys=True) + "\n")
     return EXIT_SUCCESS
 
 

@@ -20,6 +20,7 @@ The window computes no status; it shows the command's answer.
 | A result from before a source change is `not_run`, never `pass` | same test |
 | Cases with one id in two units stay apart; an unreviewed generated case does not verify | `::test_without_results_every_requirement_is_unverified_and_gaps_are_listed` |
 | Unlinked requirements and tests, and unknown requirements, are listed; without a requirements file none is claimed | same test, `::test_without_a_requirements_file_unlinked_requirements_are_not_claimed` |
+| A ReqIF file with relations between requirements is read; a redirected output in the Windows code page holds any title | `tests/cli/test_trace_matrix.py::test_a_reqif_file_that_links_requirements_to_each_other_is_read`, `::test_a_title_the_code_page_cannot_hold_still_gives_the_matrix` |
 | A bad requirements file is an error; an unlinkable id is named | `::test_a_bad_requirements_file_is_an_error`, `::test_a_requirement_id_that_cannot_be_linked_is_named_not_dropped` |
 | Requirement and link counts in the view match the command; from a requirement to test, result and source; filter | `tests/gui/test_trace_matrix.py::test_a_requirement_leads_to_its_tests_their_results_and_the_source` |
 | The view follows tree reloads and project changes; a hidden tab reads nothing | `::test_the_matrix_is_read_again_after_the_tree_and_cleared_with_the_project`, `::test_a_hidden_tab_reads_nothing_and_closing_stops_a_read` |
@@ -30,6 +31,6 @@ The window computes no status; it shows the command's answer.
   for them.
 - The project layout names `requirements/imported.reqs`; nothing writes or reads it. The requirements file is given
   each time and is not remembered.
-- Requirement-to-test relations inside a ReqIF file are not used; TOOL-TRC-080 (links to source code) and
-  TOOL-TRC-090 (changed requirements) are not shown.
+- The relations inside a ReqIF file are not read, neither between requirements nor to tests; TOOL-TRC-080 (links to
+  source code) and TOOL-TRC-090 (changed requirements) are not shown.
 - The matrix is not exported from the view (`ectt.trc.reqif_export` has no command).

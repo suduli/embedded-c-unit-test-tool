@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -227,3 +230,37 @@ def test_a_bad_requirements_file_is_an_error(tmp_path: Path, name: str, text: st
     code, out, err = _cli("trace-matrix", "--root", str(made.root), "--requirements", str(path))
 
     assert code != 0 and not out and err.startswith("ectt: error:"), err
+
+
+def test_a_title_the_code_page_cannot_hold_still_gives_the_matrix(tmp_path: Path) -> None:
+    """A redirected output takes the code page on Windows, and requirement texts hold signs such as ``≤``."""
+    made = Made(tmp_path)
+    reqs = tmp_path / "signs.txt"
+    reqs.write_text("R1: the sum is ≤ the limit → 範囲\n", encoding="utf-8")
+
+    done = subprocess.run(
+        [sys.executable, "-m", "ectt.cli", "trace-matrix", "--root", str(made.root), "--requirements", str(reqs)],
+        capture_output=True, env=os.environ | {"PYTHONIOENCODING": "cp1252"}, check=False,
+    )
+
+    assert done.returncode == 0, done.stderr.decode("cp1252", "replace")
+    assert rows(json.loads(done.stdout))["R1"]["title"] == "the sum is ≤ the limit → 範囲"
+
+
+def test_a_reqif_file_that_links_requirements_to_each_other_is_read(tmp_path: Path) -> None:
+    """Requirement tools write such relations; they are not used, so they must not stop the matrix."""
+    made = Made(tmp_path)
+    objects = "".join(f'<SPEC-OBJECT IDENTIFIER="{name}" LONG-NAME="x"/>' for name in ("R1", "R7"))
+    relation = (
+        "<SPEC-RELATION><SOURCE><SPEC-OBJECT-REF>R7</SPEC-OBJECT-REF></SOURCE>"
+        "<TARGET><SPEC-OBJECT-REF>R1</SPEC-OBJECT-REF></TARGET></SPEC-RELATION>"
+    )
+    reqif = tmp_path / "linked.reqif"
+    reqif.write_text(
+        f"<REQ-IF><SPEC-OBJECTS>{objects}</SPEC-OBJECTS><SPEC-RELATIONS>{relation}</SPEC-RELATIONS></REQ-IF>",
+        encoding="utf-8",
+    )
+
+    answer = _ok("trace-matrix", "--root", str(made.root), "--requirements", str(reqif))
+
+    assert answer["unlinked_requirements"] == ["R7"]
