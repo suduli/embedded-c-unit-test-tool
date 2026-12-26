@@ -100,7 +100,9 @@ def test_every_kind_reports_what_the_project_tree_shows(made) -> None:  # type: 
     suite = ElementTree.fromstring(written["junit"]).find("testsuite")
     assert suite is not None and (suite.get("tests"), suite.get("failures")) == ("2", "1")
     assert f"SF:{UNIT}" in written["lcov"].decode() and "\nDA:" in written["lcov"].decode()
-    assert f'filename="{UNIT}"' in written["cobertura"].decode()
+    cobertura = ElementTree.fromstring(written["cobertura"])
+    assert (cobertura.get("lines-covered"), cobertura.get("lines-valid"), cobertura.get("line-rate")) == ("3", "4", "0.75")
+    assert [found.get("filename") for found in cobertura.iter("class")] == [UNIT]
     html = written["html"].decode("utf-8")
     assert UNIT in html and "return a + b;" in html and "c.fail" in html
     pdf = _pdf_text(written["pdf"])
@@ -123,6 +125,30 @@ def test_a_result_older_than_its_case_is_not_reported_as_run(made) -> None:  # t
     assert "partial: yes" in text and f"TEST {UNIT}:c.fail not_run" in text
 
 
+@needs_gcc
+def test_what_cannot_be_read_makes_the_report_partial(made) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    window, root, analysis = made
+    _ran(window, root, analysis)
+    (root / "tests" / "broken.tests").write_text("not a test file", encoding="utf-8")
+
+    result = _report(root, "text")
+
+    assert result["partial"] is True and any("broken.tests" in note for note in result["notes"]), result
+    assert "partial: yes" in Path(result["report"]).read_text(encoding="utf-8")
+
+
+@needs_gcc
+def test_a_source_deleted_since_the_run_is_listed_as_not_available(made) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    window, root, analysis = made
+    _ran(window, root, analysis)
+    (root / UNIT).unlink()
+
+    result = _report(root, "html")
+
+    assert result["partial"] is True and result["tests"]["not_run"] == 2
+    assert "source not available" in Path(result["report"]).read_text(encoding="utf-8").lower()
+
+
 def test_scope_and_refusals(made) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
     _window, root, _analysis = made
     base = ("report-generate", "--root", str(root), "--kind", "text", "--environment")
@@ -136,6 +162,9 @@ def test_scope_and_refusals(made) -> None:  # type: ignore[no-untyped-def]  # no
     assert not list((root / "build").rglob("*.txt"))
 
     _cases(root)
+    for kind in ("lcov", "cobertura"):  # tests but no coverage: an empty file would look like a clean one
+        code, _out, err = _call(*base[:-3], "--kind", kind, "--environment", "host")
+        assert code != 0 and "nothing" in err.lower(), err
     result = _report(root, "text", "--unit", UNIT)
     assert result["partial"] is True and result["tests"]["not_run"] == 2
     assert "TEST c.fail not_run" in Path(result["report"]).read_text(encoding="utf-8")

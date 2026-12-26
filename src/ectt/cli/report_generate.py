@@ -45,7 +45,7 @@ def run_report_generate_command(args: argparse.Namespace, stdout: TextIO) -> int
         )
     report = build_scope_report(project, args.environment, unit, args.kind)
     if report is None:
-        raise CliError(text_for("cli.report.nothing"), reason="nothing_to_report")
+        raise CliError(text_for("cli.report.nothing", kind=args.kind), reason="nothing_to_report")
     name = (f"{unit_key(unit)}-latest" if unit else "environment") + REPORT_SUFFIXES[args.kind]
     path = output_root_of(project) / args.environment / "reports" / name
     try:

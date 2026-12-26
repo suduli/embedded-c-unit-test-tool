@@ -262,17 +262,22 @@ ectt report-generate --root . --environment host --unit src/a.c --kind junit
 | `text` | `.txt` | tests and coverage |
 | `junit` | `.junit.xml` | test results |
 | `lcov` | `.info` | line and function coverage |
-| `cobertura` | `.cobertura.xml` | line coverage |
+| `cobertura` | `.cobertura.xml` | line counts and rates of each unit; the per-line detail is in `lcov` |
 
 The file is `<output folder>/<environment>/reports/environment<ending>`, or `<unit>-latest<ending>` for one unit, and
 replaces the one made before. Results and coverage are read as `project-tree` reads them, so the two agree: a result
-older than its case or its sources is `not_run`. The report says `partial: yes` when a test has no current result or
-a unit has a note, such as a failed build; `notes` in the output says why. The report file itself does not carry the
-notes. When the scope covers several units, a test is named `<unit>:<test>`. White space in a name is written `%20`.
+older than its case or its sources is `not_run`. A report is partial when a test has no current result, a unit has a
+note, such as a failed build, or a file of the project or of its results cannot be read; `partial` and `notes` in the
+output say so and why. The HTML, PDF and text reports say `partial: yes`, without the notes. JUnit XML, LCOV and
+Cobertura XML have no place for it, so there only the command's output and the window say it (in JUnit a test without
+a current result is `skipped`). When the scope covers several units, a test is named `<unit>:<test>`. White space in a
+name is written `%20`.
 
-`tests` in the output counts the outcomes. `executed_at` in a report is when the newest run behind it ended, and is
-`unknown` when no current result exists. The compiler is recorded as the run recorded it. With no test and no
-coverage in the scope, nothing is written and the command is refused.
+`tests` in the output counts the outcomes. The HTML, PDF and text reports name the tool version, the compiler as the
+run recorded it, the target and `executed_at`, which is when the newest run behind the report ended, or `unknown`
+when no current result exists. JUnit XML, LCOV and Cobertura XML carry none of these. When the scope has no data for
+the kind (no test for `junit`, no coverage for `lcov` and `cobertura`, neither for the others), nothing is written and
+the command is refused.
 
 | option | required | value |
 |---|---|---|

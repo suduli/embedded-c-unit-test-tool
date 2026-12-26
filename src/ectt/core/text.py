@@ -546,7 +546,7 @@ _DEFAULT_MESSAGES = {
     'cli.arg.report_generate.kind': 'html, pdf, text, junit, lcov or cobertura',
     'cli.arg.report_generate.unit': 'report only this unit, as the tree names it; without it, every unit',
     'cli.report.unknown_kind': '{kind} is not a report kind; the kinds are {kinds}',
-    'cli.report.nothing': 'there is nothing to report: no test and no coverage in this scope',
+    'cli.report.nothing': 'there is nothing to report: this scope has no data for a {kind} report',
     'cli.report.not_written': '{path} could not be written: {why}',
     'cli.arg.tree.analysis': 'analysis model; adds its functions and marks sources changed since analysis',
     'cli.arg.tree.node': 'report only this node, by its id',

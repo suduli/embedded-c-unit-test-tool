@@ -18,9 +18,9 @@ from ectt.core.provenance import build_provenance
 from ectt.cov.justification import annotate_coverage
 from ectt.cov.model import GcovDocument, GcovFile
 from ectt.prj.project import Project
-from ectt.rep.coverage_interchange import export_cobertura, export_lcov
+from ectt.rep.coverage_interchange import export_lcov
 from ectt.rep.html import render_html
-from ectt.rep.machine_formats import render_junit
+from ectt.rep.machine_formats import render_cobertura, render_junit
 from ectt.rep.model import (
     REPORT_MODEL_SCHEMA_VERSION,
     ExecutionFacts,
@@ -63,12 +63,15 @@ def _joined(values: Iterable[str]) -> str:
 
 
 def build_scope_report(project: Project, environment: str, unit: str, kind: str) -> ScopeReport | None:
-    """The report of ``environment`` (of ``unit`` only, unless ""), or None when there is nothing to report."""
-    tree, _problems = build_tree(project)
+    """The report of ``environment`` (of ``unit`` only, unless ""), or None when ``kind`` has nothing to report."""
+    tree, problems = build_tree(project)
     scope = next(node for node in tree.children if node.name == environment)
     units = [node for node in scope.children if not unit or node.unit == unit]
     cases: list[tuple[str, Node]] = []
-    notes: list[str] = []
+    # What could not be read can have taken cases or coverage with it, so the report is then partial.
+    # A case in no environment is in no scope, this one included.
+    unread = [problem for problem in problems if not problem.endswith("are in no environment")]
+    notes = list(unread)
     for holder in units:
         notes += [f"{holder.unit}: {note}" for note in holder.notes]
         for node in holder.walk():
@@ -80,7 +83,9 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
             if node.stale:
                 notes += [f"{label}: {note}" for note in node.notes]
     measured = [node for node in units if node.total]
-    if not cases and not measured:
+    # A file with nothing in it would read as a clean report.
+    needs = {"junit": cases, "lcov": measured, "cobertura": measured}.get(kind, cases or measured)
+    if not needs:
         return None
 
     tests = tuple(test_entry(label, node.outcome, node.digest) for label, node in sorted(cases, key=lambda c: c[0]))
@@ -101,7 +106,9 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
         run_id=_id(f"report:{environment}:{unit}" if unit else f"report:{environment}"),
         tests=tests,
         coverage=tuple(coverage_entry(_id(node.unit), node.covered, node.total) for node in measured),
-        partial=any(t.status == "not_run" for t in tests) or any(n.stale or n.notes for n in units),
+        partial=bool(unread)
+        or any(t.status == "not_run" for t in tests)
+        or any(node.stale or node.notes for node in units),
         generated_at=when.isoformat() if when else "",
         execution=facts,
         provenance=build_provenance(clock=when, schema_versions={"report_model": REPORT_MODEL_SCHEMA_VERSION}),
@@ -124,6 +131,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
         sources = {
             node.unit: project.resolve_path(node.unit).read_text(encoding="utf-8", errors="replace")
             for node in measured
+            if project.resolve_path(node.unit).is_file()  # the report lists the others as not available
         }
         data = render_html(model, annotate_coverage(document, (), {}), sources, cases=marked).encode("utf-8")
     else:
@@ -131,7 +139,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
             "text": lambda: render_text(model, cases=marked),
             "junit": lambda: render_junit(model),
             "lcov": lambda: export_lcov(document),
-            "cobertura": lambda: export_cobertura(document),
+            "cobertura": lambda: render_cobertura(model),
         }[kind]()
         data = text.encode("utf-8")
     return ScopeReport(data, dict(scope.counts if not unit else units[0].counts), model.partial, notes)
