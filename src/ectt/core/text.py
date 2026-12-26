@@ -212,6 +212,7 @@ _DEFAULT_MESSAGES = {
     'cli.test_case.invalid_edit': 'invalid edit: {why}',
     'cli.test_case.changed': '{file} changed since it was read; load it again, so that change is not overwritten',
     'cli.test_case.unreadable': 'cannot read {files}; repair it first, so no case id or file of the unit is used twice',
+    'cli.test_case.control_character': 'a value holds a control character, which a test harness cannot take; nothing was saved',
     'cli.test_case.not_storable': 'a value holds a character the file cannot keep as typed; nothing was saved',
     'cli.test_case.duplicate_id': 'test case id {case!r} is already used for this unit in {file}',
     'cli.arg.scope.analysis': 'analysis file written by analyze',

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, TextIO
@@ -44,6 +45,8 @@ __all__ = ["HANDLERS"]
 _REQUIRED = ("id", "unit", "function")
 _MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
 _EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness"})
+#: generate-harness refuses a value holding one of these, so such a case is not written.
+_NOT_IN_A_VALUE = re.compile("[\x7f-\x84\x86-\x9f\ufffe\uffff]")
 
 
 def _posix(path: str) -> str:
@@ -264,7 +267,10 @@ def _edit(entry: Any) -> CaseEdit:
 def run_test_case_save_command(args: argparse.Namespace, stdout: TextIO) -> int:
     root = Path(Project.open(args.root).root)
     file, path = _case_path(root, args.file)
-    edits = [_edit(entry) for entry in _json(args.edits, "--edits")]
+    entries = _json(args.edits, "--edits")
+    if _NOT_IN_A_VALUE.search(json.dumps(entries, ensure_ascii=False)):
+        raise CliError(text_for("cli.test_case.control_character"), reason="invalid_edit")
+    edits = [_edit(entry) for entry in entries]
     remove = _json(args.remove, "--remove") if args.remove else []
     if not all(isinstance(item, str) for item in remove):
         raise CliError(text_for("cli.test_case.must_be_a_list", option="--remove"), reason="invalid_json_list")
