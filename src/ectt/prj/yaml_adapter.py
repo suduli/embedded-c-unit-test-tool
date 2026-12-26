@@ -50,6 +50,8 @@ __all__ = [
 _FAST_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 #: libyaml reads these differently from the pure parser, to the point of other keys and values.
 _PURE_ONLY = re.compile("[\t\x85\u2028\u2029\ufeff]|[|>][-+0-9]*#")
+#: What JSON leaves as it is and YAML refuses, or (U+0085) reads as a line break.
+_UNWRITABLE = re.compile("[\x7f-\x9f\ufffe\uffff]")
 
 
 def _parse_events(text: str) -> list[yaml.Event]:
@@ -415,7 +417,8 @@ class RestrictedYamlAdapter:
             s = val
         else:
             s = str(val)
-        return json.dumps(s, ensure_ascii=False)
+        quoted = json.dumps(s, ensure_ascii=False)
+        return _UNWRITABLE.sub(lambda found: f"\\u{ord(found[0]):04x}", quoted)
 
     def _sort_keys(
         self,

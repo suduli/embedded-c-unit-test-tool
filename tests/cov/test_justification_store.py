@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -486,3 +487,54 @@ def test_a_damaged_store_stops_the_annotation_and_the_report(tmp_path: Path) -> 
     ):
         code, out, err = _cli(*argv)
         assert code != 0 and not out and "justifications.yaml" in err, err
+
+
+@needs_gcc
+def test_text_the_store_cannot_hold_as_written_is_recorded_and_read_back(tmp_path: Path) -> None:
+    """A pasted control character (U+0092 is a mis-decoded apostrophe) must not leave the store unreadable."""
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+
+    for odd in ("\x7f", "\x85", "\x92", "\ufffe"):
+        (made.root / STORE).unlink(missing_ok=True)
+        code, _out, err = made.add(author=f"A{odd}B", rationale=f"it{odd}s unreachable")
+
+        assert code == 0, err
+        assert made.status(4) == "justified"
+        (record,) = load_justifications(Project.open(made.root))
+        assert (record.author, record.rationale) == (f"A{odd}B", f"it{odd}s unreachable")
+
+
+@needs_gcc
+def test_a_recorded_justification_is_reported_even_when_the_output_cannot_hold_its_text(tmp_path: Path) -> None:
+    """A redirected output takes the code page on Windows: the command must not fail after it has written."""
+    made = _Made(tmp_path, SIGN, "sign", [({"a": "1"}, "1")])
+    made.measure()
+    rationale = "n ≤ 0 → never (到達不能)"
+
+    done = subprocess.run(
+        [sys.executable, "-m", "ectt.cli", "justification-add", "--root", str(made.root), "--environment", "host",
+         "--unit", UNIT, "--line", "4", "--author=山田", "--date", "2026-12-25", f"--rationale={rationale}"],
+        capture_output=True, env=os.environ | {"PYTHONIOENCODING": "cp1252"}, check=False,
+    )
+
+    assert done.returncode == 0, done.stderr.decode("cp1252", "replace")
+    assert json.loads(done.stdout)["justification"]["rationale"] == rationale
+    assert made.status(4) == "justified"
+
+
+@needs_gcc14
+def test_justifying_a_condition_of_a_line_that_did_not_run_leaves_the_line_uncovered(tmp_path: Path) -> None:
+    """verifies: TOOL-COV-140 - one condition with a reason does not account for the whole line."""
+    nested = "int both(int a, int b)\n{\n    if (a > 9)\n        if (a > 10 && b > 0)\n            return 1;\n    return 0;\n}\n"
+    made = _Made(tmp_path, nested, "both", [({"a": "1", "b": "2"}, "0")])
+    made.measure()
+    assert made.status(4) == "uncovered"
+
+    code, _out, err = made.add(
+        "--condition", "0", "--expression", "a > 10 && b > 0", "--analysis", made.analysis, line=4
+    )
+
+    assert code == 0, err
+    assert made.status(4) == "uncovered"
+    assert made.annotate()["justifications"] == "recorded"

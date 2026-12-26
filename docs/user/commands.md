@@ -275,7 +275,10 @@ ectt justification-add --root . --environment host --unit src/a.c --line 20 --co
 Each record holds its id, file, lines, author, date, rationale and a digest of the source (a condition also its
 index, expression and function). Any change to the file, other than its line endings, stops it applying: it is then
 reported as invalidated and the construct reads as uncovered until you justify it again. The store is an authored
-file to keep under version control; to withdraw a justification, delete its entry. There is no command for that yet.
+file to keep under version control; to withdraw a justification, delete its entry, and delete the file with the last
+one (a `justifications:` key with nothing under it is refused). There is no command for that yet. Only the unit's own
+file is checked: a change that makes the construct reachable from elsewhere, such as in an included header or a build
+flag, does not stop a record applying, so review the rationales after such a change.
 A record names no environment, so a line justified from `host` reads `justified` wherever it did not run. After the
 source changes, the old record stays listed as invalidated, also once you justify the construct again, until you
 delete its entry.

@@ -27,6 +27,7 @@ The window writes nothing itself; it runs `justification-add`.
 | Covered, uninstrumented, unmeasured, blank and unknown inputs are refused and nothing is written | `::test_what_is_not_an_uncovered_construct_or_is_blank_is_refused_and_nothing_is_written`, `::test_a_unit_without_current_coverage_cannot_be_justified`, `::test_an_analysis_of_other_source_is_refused_for_a_condition` |
 | A malformed store is an error and is left as it is; a failed write leaves the old file | `::test_a_malformed_store_is_an_error_and_is_left_as_it_is`, `::test_a_write_that_fails_leaves_the_old_store_and_no_temporary_file`, `::test_a_damaged_store_stops_the_annotation_and_the_report` |
 | The window path, line and condition | `tests/gui/test_justification.py` |
+| Control characters in the author or rationale leave the store readable; redirected output in a code page does not fail the command after it wrote | `::test_text_the_store_cannot_hold_as_written_is_recorded_and_read_back`, `::test_a_recorded_justification_is_reported_even_when_the_output_cannot_hold_its_text`, `tests/prj/test_yaml_adapter.py::test_every_character_of_a_text_survives_dump_and_load` |
 
 ## Limits
 
@@ -35,7 +36,11 @@ The window writes nothing itself; it runs `justification-add`.
 - A record names no environment: it applies wherever the construct did not run.
 - No test drives a coverage threshold with a justification present; thresholds are computed from counts that never
   see the store.
-- The binding is to the whole file, as WP-COV-09 decided: an edit anywhere in it invalidates the record.
+- The binding is to the whole file, as WP-COV-09 decided: an edit anywhere in it invalidates the record. A change to
+  an included header or a build flag does not, even when it makes the construct reachable.
+- A partly run line, a single branch or a whole function cannot be justified, only a line no test ran or a condition.
+- TOOL-COV-140 is met in part: `coverage-annotate`, `coverage-run` and its HTML report show justifications, the other
+  reports do not.
 - A condition whose unshown outcome is unknown (a ternary GCC may have swapped) cannot be justified.
 - The certification report (`ectt.rep.certification`) accepts the records but no command feeds it the store.
 - The project tree and `summary-report` do not show justifications and do not read the store.

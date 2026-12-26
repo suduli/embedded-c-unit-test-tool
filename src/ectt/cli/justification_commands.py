@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 from typing import TextIO
 
 from ectt.ana.persist import read_analysis_model
 from ectt.cli.errors import CliError
 from ectt.cli.exit_codes import EXIT_SUCCESS
-from ectt.core.determinism import canonical_json
 from ectt.core.text import message as text_for
 from ectt.cov.justification import Justification
 from ectt.cov.justification_store import (
@@ -144,7 +144,9 @@ def run_justification_add_command(args: argparse.Namespace, stdout: TextIO) -> i
         function=function,
     )
     add_justification(project, record)
-    stdout.write(canonical_json({"justification": record.to_dict(), "store": STORE}))
+    # ASCII, as coverage-run prints: a redirected output takes the code page on Windows, and failing here would
+    # report a record that is already written as not made.
+    stdout.write(json.dumps({"justification": record.to_dict(), "store": STORE}, indent=2, sort_keys=True) + "\n")
     return EXIT_SUCCESS
 
 

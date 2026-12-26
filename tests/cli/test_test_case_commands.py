@@ -12,6 +12,7 @@ import pytest
 from ectt.ana.frontend import parse
 from ectt.ana.interface import extract_interfaces
 from ectt.ana.persist import assemble_analysis_model, write_analysis_model
+from ectt.cli import test_case_commands
 from ectt.cli.dispatch import run
 from ectt.cli.exit_codes import EXIT_SUCCESS
 from ectt.core.determinism import FixedClock
@@ -215,12 +216,28 @@ def test_an_unreadable_file_stops_a_second_file_and_new_ids(tmp_path: Path) -> N
     assert code != EXIT_SUCCESS and "broken.tests" in err
 
 
-def test_a_value_that_would_be_read_back_differently_is_refused(tmp_path: Path) -> None:
+def test_a_value_that_would_be_read_back_differently_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """verifies: TOOL-UIX-150"""
     _project(tmp_path, [_case("c.1", "add")])
     kept = (tmp_path / FILE).read_bytes()
-    code, _, _err = save(tmp_path, [one(parameters={"a": "x\u0085y"})], show(tmp_path)["digest"])
-    assert code != EXIT_SUCCESS and (tmp_path / FILE).read_bytes() == kept
+    digest = show(tmp_path)["digest"]
+    # A writer that loses part of a value: what is tested is that such a file is never written.
+    dump = test_case_commands.dump_test_cases_document
+    monkeypatch.setattr(
+        test_case_commands, "dump_test_cases_document", lambda *a, **k: dump(*a, **k).replace("xy", "x")
+    )
+    code, _, err = save(tmp_path, [one(parameters={"a": "xy"})], digest)
+    assert code != EXIT_SUCCESS and (tmp_path / FILE).read_bytes() == kept, err
+
+
+def test_a_character_yaml_reads_as_a_line_break_is_kept_as_typed(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150"""
+    _project(tmp_path, [_case("c.1", "add")])
+    code, _, err = save(tmp_path, [one(parameters={"a": "x\u0085y"})], show(tmp_path)["digest"])
+    assert code == EXIT_SUCCESS, err
+    assert load_test_cases_file(tmp_path / FILE).cases[0].inputs.parameters["a"] == "x\u0085y"
 
 
 def test_the_form_marks_structs_and_floats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
