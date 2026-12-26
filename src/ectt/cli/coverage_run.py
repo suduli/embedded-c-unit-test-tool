@@ -49,11 +49,12 @@ from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.cov import measure_mcdc, read_gcov_document
 from ectt.cov.justification import Justification
-from ectt.cov.justification_store import STORE, load_justifications, source_digest
+from ectt.cov.justification_store import STORE, load_justifications
 from ectt.cov.mcdc import McdcResult
 from ectt.cov.metrics import branch_coverage, function_coverage, statement_coverage
 from ectt.cov.model import GcovDocument
 from ectt.prj.project import Project
+from ectt.rep.tree import build_digest
 from ectt.tch.builtin import register_host_builtins
 from ectt.tch.config import CompilerConfigRegistry
 from ectt.tch.mcdc import ConditionLimitProbe
@@ -186,7 +187,10 @@ def run_coverage_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
 
 
 def _justifications(args: argparse.Namespace) -> tuple[tuple[Justification, str], ...]:
-    """The unit's recorded justifications with their state, ``valid`` or ``invalidated`` (TOOL-COV-150)."""
+    """The unit's recorded justifications with their state (TOOL-COV-150).
+
+    ``valid``, ``invalidated``, or ``unverifiable`` when the run behind ``--gcov`` cannot say what it compiled.
+    """
     root = Path(args.root or ".")
     if not (root / STORE).exists():
         return ()
@@ -196,9 +200,9 @@ def _justifications(args: argparse.Namespace) -> tuple[tuple[Justification, str]
         unit = source.resolve().relative_to(project.root).as_posix()
     except ValueError:
         return ()  # a source outside the project has no justifications in it
-    digest = source_digest(project, unit) or ""
+    digest = build_digest(project, unit, (Path(args.gcov),) if args.gcov else ())
     return tuple(
-        (record, "valid" if record.source_digest == digest else "invalidated")
+        (record, ("valid" if record.source_digest == digest else "invalidated") if digest else "unverifiable")
         for record in load_justifications(project)
         if record.file == unit
     )

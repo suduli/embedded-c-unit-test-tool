@@ -22,6 +22,10 @@ The window writes nothing itself; it runs `justification-add`.
 | A line no test ran is recorded and then reads `justified` in `coverage-annotate` and in the HTML report, with author, date and rationale | `tests/cov/test_justification_store.py::test_a_justified_line_is_shown_as_justified_never_counted_and_stale_after_an_edit` (real analyze, generate-harness, build-run) |
 | Justified is not counted as covered: the tree figure and the report figure rows are unchanged | same test, `::test_a_condition_is_justified_by_its_expression_and_index` |
 | Editing the source invalidates the record; after a new measurement the line reads `uncovered` and the report says the record no longer applies | same test |
+| A changed included file or `-D` flag lapses a record, and the construct can then be justified afresh | `::test_a_justification_lapses_when_the_code_is_compiled_from_something_else` |
+| A clean rebuild, a CRLF header, a second environment and another checkout folder keep it | `::test_the_same_build_anywhere_keeps_a_justification` |
+| A run without the record, a document without a run and runs built differently: not counted, the reason given, recording refused | `::test_a_justification_does_not_count_when_the_build_cannot_be_told`, `::test_the_report_of_a_document_without_its_run_does_not_count_a_justification` |
+| `coverage-run` of a document built with a header since put back does not count it | `::test_coverage_of_a_header_since_put_back_is_not_justified` |
 | A covered construct wins over a record | `::test_covered_wins_over_a_justification` |
 | One condition of a decision, by line, expression and index; its report mark; its invalidation | `::test_a_condition_is_justified_by_its_expression_and_index` |
 | Covered, uninstrumented, unmeasured, blank and unknown inputs are refused and nothing is written | `::test_what_is_not_an_uncovered_construct_or_is_blank_is_refused_and_nothing_is_written`, `::test_a_unit_without_current_coverage_cannot_be_justified`, `::test_an_analysis_of_other_source_is_refused_for_a_condition` |
@@ -36,8 +40,15 @@ The window writes nothing itself; it runs `justification-add`.
 - A record names no environment: it applies wherever the construct did not run.
 - No test drives a coverage threshold with a justification present; thresholds are computed from counts that never
   see the store.
-- The binding is to the whole file, as WP-COV-09 decided: an edit anywhere in it invalidates the record. A change to
-  an included header or a build flag does not, even when it makes the construct reachable.
+- The binding is to whole files, as WP-COV-09 decided: an edit anywhere in the unit or a project file it includes
+  invalidates the record, and so does any change to the flags, their order included.
+- Not part of the binding: files outside the project root, the compiler and its version, environment variables that
+  change the include search. A change there can make a justified construct reachable without lapsing the record.
+- A flag that names a folder outside the project lapses on a machine where it reads differently.
+- Coverage from before `build-run` wrote `compiled`, or from documents copied in by hand, cannot carry a
+  justification.
+- The certification report is given digests by its caller and no command does that; a stored record counts there only
+  if the caller supplies `ectt.rep.tree.build_digest`, not a digest of the source text.
 - A partly run line, a single branch or a whole function cannot be justified, only a line no test ran or a condition.
 - TOOL-COV-140 is met in part: `coverage-annotate`, `coverage-run` and its HTML report show justifications, the other
   reports do not.

@@ -13,11 +13,12 @@ A justification is for a range of lines, or for one condition of a decision
 (``condition``, with the decision's ``expression``); the second never makes a
 line ``justified``.
 
-Binding granularity is deliberately the whole source file: a justification
-records the source digest at acceptance time; when the current digest of that
-file differs, the justification evaluates ``invalidated``. This is
-conservative — editing any line of the file invalidates, so a stale
-justification is never shown as valid.
+Binding granularity is deliberately coarse: a justification records a digest
+at acceptance time and evaluates ``invalidated`` when the current one differs,
+so editing any line invalidates and a stale justification is never shown as
+valid. The digest is the caller's: the project store's records bind to every
+file the unit is compiled from and to the compiler flags
+(``ectt.rep.tree.build_digest``); ``compute_source_digest`` is that of one text.
 """
 
 from __future__ import annotations
@@ -64,8 +65,8 @@ def compute_source_digest(content: str) -> str:
 class Justification:
     """One accepted coverage-by-analysis justification (TOOL-COV-140/150).
 
-    ``source_digest`` is the digest of the associated source file's content at
-    acceptance time; ``author``/``date``/``rationale`` are mandatory
+    ``source_digest`` is the digest, at acceptance time, of what the justified code
+    was (the store's records: of what it was compiled from); ``author``/``date``/``rationale`` are mandatory
     (TOOL-COV-150); ``date`` is authored acceptance data, never a wall-clock
     read.
     """

@@ -245,6 +245,8 @@ class CoveragePanel(QWidget):
             summary += " " + text_for("gui.justify.counted", count=justified)
         if annotation.invalidated:
             summary += " " + text_for("gui.justify.stale", count=annotation.invalidated)
+        if annotation.unverifiable:
+            summary += " " + text_for("gui.justify.unverifiable", count=annotation.unverifiable)
         if annotation.stale:
             summary += " " + text_for("gui.coverage.stale_note")
         self.summary.setText(summary)

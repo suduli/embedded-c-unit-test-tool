@@ -2,8 +2,9 @@
 """``justification-add``: record why an uncovered line or condition cannot be covered by test.
 
 The construct has to be uncovered in the unit's current coverage, merged over the environment's runs as the
-tree merges it: covered, unmeasured, stale and unknown are all refused. The record is bound to the source as
-it is now and is written to ``coverage/justifications.yaml``. ``justified`` is never counted as covered.
+tree merges it: covered, unmeasured, stale and unknown are all refused. The record is bound to what that
+coverage was compiled from (``build_digest``), refused when it cannot be told, and is written to
+``coverage/justifications.yaml``. ``justified`` is never counted as covered.
 
 A condition is named as ``coverage-run`` shows it: its decision's line and expression, and the condition's
 index from 0. That needs the analysis model of this source, and GCC 14 coverage.
@@ -25,12 +26,16 @@ from ectt.cov.justification_store import (
     STORE,
     add_justification,
     justification_id,
-    source_digest,
 )
 from ectt.cov.mcdc import measure_mcdc
 from ectt.cov.model import GcovDocument, GcovFile
 from ectt.prj.project import Project
-from ectt.rep.tree import environment_units, unit_annotation, unit_coverage
+from ectt.rep.tree import (
+    build_digest,
+    environment_units,
+    unit_annotation,
+    unit_coverage,
+)
 
 __all__ = ["HANDLERS", "JUSTIFICATION_ADD_COMMAND"]
 
@@ -128,8 +133,9 @@ def run_justification_add_command(args: argparse.Namespace, stdout: TextIO) -> i
     else:
         function = _uncovered_condition(project, args, line, index)
 
-    digest = source_digest(project, args.unit)
-    assert digest is not None  # a unit with measured coverage has its source
+    digest = build_digest(project, args.unit, unit_coverage(project, args.environment, args.unit, []).documents)
+    if not digest:
+        raise CliError(text_for("cli.justification.build_unknown"), reason="build_unknown")
     record = Justification(
         id=justification_id(args.unit, line, index, args.expression or "", digest),
         file=args.unit,

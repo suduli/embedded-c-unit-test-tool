@@ -184,6 +184,9 @@ on the command line. Cross compilers are also **not yet available**.
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
+Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
+folder written as `.`) and, for the unit and each further source, the project files it is compiled from with their
+SHA-256, line endings read as LF.
 
 ## `project-tree`
 
@@ -229,11 +232,12 @@ ectt coverage-annotate --root . --environment host --unit src/a.c
 
 Each line of the unit is `covered` (executed), `partial` (executed, but a block of it was not) or `uncovered`.
 When a line was executed in several runs, the counts add up, and a block counts as unexecuted if any run left it
-unexecuted. A line that did not run, and that a justification of this source covers, is `justified` and carries its
-`justification_id` (see `justification-add`); a line that ran is never shown as justified. `justifications` is
+unexecuted. A line that did not run, and that a justification of what was compiled covers, is `justified` and carries
+its `justification_id` (see `justification-add`); a line that ran is never shown as justified. `justifications` is
 `recorded` when the unit has any, of lines or of conditions, and `not_recorded` otherwise. `invalidated` lists the ids
-of those that no longer apply because the source changed. A justification changes no coverage figure: `project-tree`
-and the thresholds count only what ran. A damaged `coverage/justifications.yaml` is an error.
+of those that no longer apply because the source, an included file or a build flag changed. `unverifiable` lists those
+not counted because what was compiled cannot be told, and `problems` says so. A justification changes no coverage
+figure: `project-tree` and the thresholds count only what ran. A damaged `coverage/justifications.yaml` is an error.
 
 When the unit has no coverage, `measured` is false and `reason` is `no_coverage_data`. When its source file is
 missing, `reason` is `source_missing` and there are no lines. Coverage measured before the source changed is left
@@ -259,7 +263,8 @@ ectt justification-add --root . --environment host --unit src/a.c --line 12 \
 
 The construct must be uncovered in the unit's current coverage, merged over the environment's runs as `project-tree`
 merges it. A line that ran (`covered` or `partial`), a line with no instrumented code, a unit with no coverage or with
-coverage measured before the source changed, and a construct already justified are refused.
+coverage measured before the source changed, a construct already justified, and coverage whose build cannot be told
+(see below) are refused.
 
 One condition of a decision is justified by adding `--condition`, `--expression` and `--analysis`; `--line` is then the
 decision's line, and all three are as `coverage-run` shows them in `measurement.decisions`. It needs GCC 14 or later
@@ -272,16 +277,25 @@ ectt justification-add --root . --environment host --unit src/a.c --line 20 --co
     --author "A. Reviewer" --date 2026-12-25 --rationale "b is checked by the caller"
 ```
 
-Each record holds its id, file, lines, author, date, rationale and a digest of the source (a condition also its
-index, expression and function). Any change to the file, other than its line endings, stops it applying: it is then
-reported as invalidated and the construct reads as uncovered until you justify it again. The store is an authored
-file to keep under version control; to withdraw a justification, delete its entry, and delete the file with the last
-one (a `justifications:` key with nothing under it is refused). There is no command for that yet. Only the unit's own
-file is checked: a change that makes the construct reachable from elsewhere, such as in an included header or a build
-flag, does not stop a record applying, so review the rationales after such a change.
-A record names no environment, so a line justified from `host` reads `justified` wherever it did not run. After the
-source changes, the old record stays listed as invalidated, also once you justify the construct again, until you
-delete its entry.
+Each record holds its id, file, lines, author, date, rationale and `source_digest` (a condition also its index,
+expression and function). The digest is of what the coverage was compiled from, as `build-run` recorded it: the unit,
+the files below the project root that it includes, and the compiler flags. A change to any of them stops the record
+applying: it is then reported as invalidated and the construct reads as uncovered until you justify it again. A clean
+rebuild, another checkout folder or other line endings change nothing.
+
+A record does not count, and is reported as unverifiable, when that cannot be told: a gcov document without the
+`inputs.json` of its run beside it (copied in by hand, or from an earlier version of the tool), a listed file that is
+gone, or coverage merged from runs with different flags or files. Measure again with `build-run --coverage`.
+
+Not checked: files outside the project root (compiler and vendor headers), the compiler version, and environment
+variables such as `CPATH`. A flag that names a folder outside the project differs between machines, so a record made
+with it applies only where the flag reads the same.
+
+The store is an authored file to keep under version control; to withdraw a justification, delete its entry, and delete
+the file with the last one (a `justifications:` key with nothing under it is refused). There is no command for that
+yet. A record names no environment: it applies wherever the construct did not run and the same files and flags were
+compiled. Where they differ it is listed as invalidated, and the construct can be justified again for that build. The
+old record stays listed until you delete its entry.
 
 `justified` is never counted as covered.
 
@@ -320,7 +334,8 @@ Plan and measure MC/DC-aware coverage for one unit. It does not build or run
 anything; it reads a gcov document you captured.
 
 When the project at `--root` has justifications for the unit, the output adds `justifications`, each with a `state` of
-`valid` or `invalidated`, and the HTML report lists them with author, date and rationale, shows a justified line as
+`valid`, `invalidated` or `unverifiable` (the `--gcov` document is not the one `build-run` published, or has no
+`inputs.json` beside it; see `justification-add`), and the HTML report lists them with author, date and rationale, shows a justified line as
 `justified` and marks a justified condition. The measurement and every coverage figure are the same with or without
 them.
 

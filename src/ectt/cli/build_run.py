@@ -51,6 +51,7 @@ from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
 from ectt.core.fs import OutputRoot
 from ectt.core.text import message as text_for
+from ectt.cov.justification_store import content_digest
 from ectt.exh.results import (
     AssertionFailure,
     ExecutionMetadata,
@@ -196,6 +197,14 @@ def _stub_types_clash(harness: Path, unit_header: Path, diagnostics: Sequence[st
     return any("redefinition of" in line or "conflicting types for" in line for line in diagnostics)
 
 
+def _portable(flag: str, root: Path) -> str:
+    """``flag`` with the project folder written as ``.``, so that another checkout compares equal."""
+    for spelled in (str(root), root.as_posix()):
+        if spelled in flag:
+            flag = flag.replace(spelled, ".").replace("\\", "/")
+    return flag
+
+
 class _Unpublished(Exception):
     """Coverage is deliberately not published for this run."""
 
@@ -254,8 +263,17 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
 
     # The code under test: the unit, further sources, the stubs and every project header.
     built = [unit, *(source for source in sources if source != unit)]
-    built += sorted(included_files([harness, *sources], cwd=root, cflags=cflags, root=root) - {harness, *built})
-    record(sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built})
+    read = {f: included_files([f], cwd=root, cflags=cflags, root=root) for f in dict.fromkeys([harness, unit, *sources])}
+    built += sorted(set().union(*(read[f] for f in [harness, *sources])) - {harness, *built})
+    record(
+        sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built},
+        # What each unit is compiled from, which a justification binds to. Taken before the coverage flags,
+        # which follow the compiler's version and not the project.
+        compiled={
+            "cflags": [_portable(flag, root) for flag in cflags],
+            "files": {relative(f): {relative(g): content_digest(g) for g in read[f]} for f in [unit, *sources] if read[f]},
+        },
+    )
 
     cases = find_cases(harness)
     case_digests = _case_digests(harness, cases, args.test_cases)

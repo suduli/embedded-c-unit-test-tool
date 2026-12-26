@@ -267,24 +267,28 @@ class _Made:
     def analysis(self) -> str:
         return str(self.base / "ana" / "analysis.json")
 
+    def results(self, environment: str = "host") -> Path:
+        return self.root / "build/ectt" / environment / "results" / unit_key(UNIT)
+
     @property
     def gcov(self) -> str:
-        return str(self.root / "build/ectt/host/results" / unit_key(UNIT) / "ectt-coverage.gcov.json")
+        return str(self.results() / "ectt-coverage.gcov.json")
 
-    def measure(self) -> None:
-        compdb = [{"directory": str(self.root), "file": UNIT, "arguments": ["gcc", "-c", UNIT]}]
+    def measure(self, *, environment: str = "host", cflags: tuple[str, ...] = ()) -> None:
+        compdb = [{"directory": str(self.root), "file": UNIT, "arguments": ["gcc", "-Iinc", "-c", UNIT]}]
         (self.base / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
         _ok("analyze", "--compdb", str(self.base / "compile_commands.json"), "--root", str(self.root),
             "--output", str(self.base / "ana"), "--system-headers-from", "gcc")
-        generated = self.root / "build/ectt/host/generated"
+        generated = self.root / "build/ectt" / environment / "generated"
         cases = str(self.root / "tests" / "calc.tests")
         _ok("generate-harness", "--analysis", self.analysis, "--unit", UNIT, "--output", str(generated),
             "--test-cases", cases)
         _ok("build-run", "--root", str(self.root), "--unit", UNIT, "--harness", str(generated / "calc"),
-            "--output", str(Path(self.gcov).parent), "--test-cases", cases, "--coverage")
+            "--output", str(self.results(environment)), "--test-cases", cases, "--coverage",
+            *(["--cflags", json.dumps(list(cflags))] if cflags else []))
 
-    def annotate(self) -> dict[str, Any]:
-        return _ok("coverage-annotate", "--root", str(self.root), "--environment", "host", "--unit", UNIT)
+    def annotate(self, environment: str = "host") -> dict[str, Any]:
+        return _ok("coverage-annotate", "--root", str(self.root), "--environment", environment, "--unit", UNIT)
 
     def status(self, line: int) -> str:
         return next(entry["status"] for entry in self.annotate()["lines"] if entry["line_number"] == line)
@@ -326,7 +330,6 @@ def test_a_justified_line_is_shown_as_justified_never_counted_and_stale_after_an
     code, out, err = made.add()
     assert code == 0, err
     written = json.loads(out)["justification"]
-    assert written["source_digest"] == compute_source_digest(SIGN)
 
     answer = made.annotate()
     (line,) = [entry for entry in answer["lines"] if entry["line_number"] == 4]
@@ -538,3 +541,152 @@ def test_justifying_a_condition_of_a_line_that_did_not_run_leaves_the_line_uncov
     assert code == 0, err
     assert made.status(4) == "uncovered"
     assert made.annotate()["justifications"] == "recorded"
+
+
+# -- what else the code was compiled from ----------------------------------------
+
+LIMITED = """\
+#include "limit.h"
+
+int sign(int a)
+{
+    if (a < LIMIT) {
+        return -1;
+    }
+    return 1;
+}
+"""
+
+
+def _limited(tmp_path: Path) -> tuple[_Made, str]:
+    """A unit that takes its limit from a header, measured, with line 6 justified."""
+    made = _Made(tmp_path, LIMITED, "sign", [({"a": "1"}, "1")])
+    (made.root / "inc").mkdir()
+    (made.root / "inc" / "limit.h").write_bytes(b"#define LIMIT 0\n")
+    made.measure(cflags=("-Iinc",))
+    code, out, err = made.add(line=6)
+    assert code == 0, err
+    return made, json.loads(out)["justification"]["id"]
+
+
+def _line(made: _Made, environment: str = "host") -> tuple[str, list[str], list[str]]:
+    answer = made.annotate(environment)
+    status = next(entry["status"] for entry in answer["lines"] if entry["line_number"] == 6)
+    return status, answer["invalidated"], answer["unverifiable"]
+
+
+@needs_gcc
+@pytest.mark.parametrize(
+    ("header", "cflags"),
+    [(b"#define LIMIT -5\n", ("-Iinc",)), (b"#define LIMIT 0\n", ("-Iinc", "-DCALIBRATION=2"))],
+    ids=["an-included-file", "a-define"],
+)
+def test_a_justification_lapses_when_the_code_is_compiled_from_something_else(
+    tmp_path: Path, header: bytes, cflags: tuple[str, ...]
+) -> None:
+    """verifies: TOOL-COV-150 - the unit's own text is unchanged."""
+    made, record = _limited(tmp_path)
+    assert _line(made) == ("justified", [], [])
+
+    (made.root / "inc" / "limit.h").write_bytes(header)
+    made.measure(cflags=cflags)
+
+    assert _line(made) == ("uncovered", [record], [])
+    view, html = made.report()
+    assert [entry["state"] for entry in view["justifications"]] == ["invalidated"]
+    assert 'class="justified"' not in html and "no longer applies" in html
+
+    code, _out, err = made.add(line=6)  # what is compiled now can be justified afresh
+    assert code == 0, err
+    assert _line(made) == ("justified", [record], [])
+
+
+@needs_gcc
+def test_the_same_build_anywhere_keeps_a_justification(tmp_path: Path) -> None:
+    """verifies: TOOL-COV-150 - a clean rebuild, CRLF, another environment and another checkout."""
+    made, _record_id = _limited(tmp_path)
+
+    shutil.rmtree(made.root / "build")
+    (made.root / "inc" / "limit.h").write_bytes(b"#define LIMIT 0\r\n")
+    made.measure(cflags=("-Iinc",))
+    assert _line(made) == ("justified", [], [])
+
+    create_environment(
+        Project.open(made.root),
+        Environment("second", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(UNIT,)),
+    )
+    made.measure(environment="second", cflags=("-Iinc",))
+    assert _line(made, "second") == ("justified", [], [])
+
+    # A flag that spells out the project folder says the same thing in every checkout.
+    made.measure(cflags=(f"-I{made.root.as_posix()}/inc",))
+    (made.root / STORE).unlink()
+    assert made.add(line=6)[0] == 0
+    elsewhere = tmp_path / "other checkout"
+    shutil.copytree(made.root, elsewhere, ignore=shutil.ignore_patterns("build"))
+    made.root = elsewhere
+    made.measure(cflags=(f"-I{elsewhere.as_posix()}/inc",))
+    assert _line(made) == ("justified", [], [])
+
+
+def _forget_the_build(made: _Made) -> None:
+    record = made.results() / "inputs.json"
+    data = json.loads(record.read_text(encoding="utf-8"))
+    del data["compiled"]
+    record.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _copy_the_document(made: _Made) -> None:
+    shutil.copy(made.gcov, made.results().parent / "by-hand.gcov.json")
+
+
+def _run_one_test_built_differently(made: _Made) -> None:
+    generated = made.root / "build/ectt/host/generated"
+    _ok("build-run", "--root", str(made.root), "--unit", UNIT, "--harness", str(generated / "calc"),
+        "--output", str(made.results() / "select-1"), "--test-cases", str(made.root / "tests" / "calc.tests"),
+        "--coverage", "--select", '["c.0"]', "--cflags", '["-Iinc", "-DOTHER"]')
+
+
+@needs_gcc
+@pytest.mark.parametrize(
+    "lose", [_forget_the_build, _copy_the_document, _run_one_test_built_differently],
+    ids=["a-run-that-did-not-record-it", "a-document-without-a-run", "runs-built-differently"],
+)
+def test_a_justification_does_not_count_when_the_build_cannot_be_told(tmp_path: Path, lose: Any) -> None:
+    """verifies: TOOL-COV-140 - fail safe, and it says why."""
+    made, record = _limited(tmp_path)
+
+    lose(made)
+
+    assert _line(made) == ("uncovered", [], [record])
+    assert any(record in problem and "cannot be told" in problem for problem in made.annotate()["problems"])
+    code, _out, err = made.add(line=6)
+    assert code != 0 and "cannot be told" in err, err
+    assert [j.id for j in load_justifications(Project.open(made.root))] == [record]
+
+
+@needs_gcc
+def test_the_report_of_a_document_without_its_run_does_not_count_a_justification(tmp_path: Path) -> None:
+    made, _record_id = _limited(tmp_path)
+    assert [entry["state"] for entry in made.report()[0]["justifications"]] == ["valid"]
+    elsewhere = tmp_path / "ectt-coverage.gcov.json"  # the published name, but no run beside it
+    shutil.copy(made.gcov, elsewhere)
+
+    html = tmp_path / "moved.html"
+    view = _ok("coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(made.root),
+               "--gcov", str(elsewhere), "--html", str(html))
+
+    assert [entry["state"] for entry in view["justifications"]] == ["unverifiable"]
+    page = html.read_text(encoding="utf-8")
+    assert 'class="justified"' not in page and "cannot be told" in page
+
+
+@needs_gcc
+def test_coverage_of_a_header_since_put_back_is_not_justified(tmp_path: Path) -> None:
+    """The document measured other code, though every file on disk now reads as when it was justified."""
+    made, _record_id = _limited(tmp_path)
+    (made.root / "inc" / "limit.h").write_bytes(b"#define LIMIT -5\n")
+    made.measure(cflags=("-Iinc",))
+    (made.root / "inc" / "limit.h").write_bytes(b"#define LIMIT 0\n")
+
+    assert [entry["state"] for entry in made.report()[0]["justifications"]] == ["invalidated"]

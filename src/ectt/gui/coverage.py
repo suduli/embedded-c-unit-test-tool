@@ -37,7 +37,8 @@ class Annotation:
     error: str  # why the engine refused the request, "" otherwise
     problems: tuple[str, ...]
     stale: bool = False  # some coverage was measured before the source changed and is left out
-    invalidated: int = 0  # justifications that no longer apply: the source changed since
+    invalidated: int = 0  # justifications that no longer apply: the source or the build changed since
+    unverifiable: int = 0  # justifications not counted: what was compiled cannot be told
 
     @property
     def covered(self) -> int:
@@ -67,7 +68,7 @@ def annotation_from(data: dict[str, Any]) -> Annotation:
     rows = tuple((int(line["line_number"]), int(line["count"]), str(line["status"])) for line in data["lines"])
     return Annotation(
         bool(data["measured"]), str(data["reason"]), rows, "", tuple(str(p) for p in data["problems"]),
-        bool(data["stale"]), len(data.get("invalidated", ())),
+        bool(data["stale"]), len(data.get("invalidated", ())), len(data.get("unverifiable", ())),
     )
 
 

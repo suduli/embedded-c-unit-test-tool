@@ -27,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -35,7 +35,9 @@ from typing import Any
 from ectt.ana.model import AnalysisModel
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.bld.hostcoverage import PUBLISHED
+from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
+from ectt.core.text import message as text_for
 from ectt.cov import read_gcov_document
 from ectt.cov.justification import AnnotatedLine, annotate_coverage
 from ectt.cov.justification_store import load_justifications, source_digest
@@ -58,6 +60,7 @@ __all__ = [
     "RESULTS_NAME",
     "JOURNAL_NAME",
     "Node",
+    "build_digest",
     "build_tree",
     "filter_tree",
     "find_node",
@@ -406,6 +409,8 @@ class UnitCoverage:
     lines: dict[int, GcovLine]  # merged over the current documents, by line number
     outdated: bool  # a document was measured before a source changed and is left out
     functions: tuple[GcovFunction, ...] = ()
+    #: The gcov documents that record the unit: the current ones, or the outdated ones when there is no other.
+    documents: tuple[Path, ...] = ()
 
 
 def _merge_counts(existing: GcovFile, incoming: GcovFile) -> GcovFile:
@@ -444,6 +449,8 @@ def _load_unit_coverage(
     files: dict[str, str] = {}
     outdated: set[str] = set()
     mixed: set[str] = set()  # units whose documents were instrumented differently
+    current: dict[str, list[Path]] = {}
+    older: dict[str, list[Path]] = {}
     changed = {unit: _newest_change(project.root, sources) for unit, sources in units.items()}
     paths = _files(directory, "*.gcov.json") + _files(directory, "*.gcov.json.gz")
     for path in paths:
@@ -465,7 +472,9 @@ def _load_unit_coverage(
                 continue  # this document does not record the unit
             if measured < changed[unit]:
                 outdated.add(unit)
+                older.setdefault(unit, []).append(path)
                 continue
+            current.setdefault(unit, []).append(path)
             files.setdefault(unit, name)  # the first name reported; each document's own lines still count
             for gcov_file in document.files:
                 if gcov_file.file != name:
@@ -497,6 +506,7 @@ def _load_unit_coverage(
             {line.line_number: line for line in merged.get(unit, GcovFile(file=unit)).lines},
             unit in outdated,
             merged.get(unit, GcovFile(file=unit)).functions,
+            tuple(current.get(unit) or older.get(unit, ())),
         ) for unit in units
     }
 
@@ -878,8 +888,10 @@ class UnitAnnotation:
     problems: tuple[str, ...]
     #: Something is recorded as justified for this unit, lines or conditions, valid or not.
     justified: bool = False
-    #: The ids of the unit's justifications that no longer apply: the source changed since.
+    #: The ids of the unit's justifications that no longer apply: the source, an included file or a flag changed.
     invalidated: tuple[str, ...] = ()
+    #: The ids of those that are not counted because what was compiled cannot be told; ``problems`` says so.
+    unverifiable: tuple[str, ...] = ()
 
 
 def environment_units(project: Project, name: str) -> list[str] | None:
@@ -891,38 +903,72 @@ def environment_units(project: Project, name: str) -> list[str] | None:
     return None
 
 
+def _built_from(project: Project, unit: str, document: Path) -> str:
+    """The digest of what ``document`` measured ``unit`` compiled from; "" when that cannot be told.
+
+    A file that is no longer what the run compiled changes the digest, so that nothing recorded matches it.
+    """
+    if document.name != PUBLISHED:
+        return ""  # copied in by hand: no run says how it was built
+    try:
+        compiled = json.loads(_read(document.with_name(INPUTS_NAME)))["compiled"]
+        files = dict(compiled["files"][unit])  # as the run compiled them
+        now = {name: source_digest(project, name) for name in files}
+        if not files or None in now.values():
+            return ""
+        changed = {} if now == files else {"now": now}
+        text = canonical_json({"cflags": compiled["cflags"], "files": files, **changed})
+    except (EcttError, OSError, ValueError, KeyError, TypeError):
+        return ""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def build_digest(project: Project, unit: str, documents: Collection[Path]) -> str:
+    """What a justification of ``unit`` binds to, for coverage read from ``documents`` (TOOL-COV-150).
+
+    The digest of the files the run compiled the unit from, their line endings as ``\\n``, and the compiler
+    flags it was given. It is "" when that cannot be told: a document without a run record, a file that is
+    gone, or runs that were built differently.
+    """
+    found = {_built_from(project, unit, document) for document in documents}
+    return found.pop() if len(found) == 1 else ""
+
+
 def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:
     """Per-line status of ``unit`` in ``environment``: covered, partial, uncovered or justified.
 
-    A line no test ran is ``justified`` when a recorded justification of this source covers it; the tree's
+    A line no test ran is ``justified`` when a recorded justification of what was compiled covers it; the tree's
     counts do not change, so justified is never counted as covered. A damaged store is an error.
     The lines come from the loader the tree's counts use, so the two agree.
     """
     problems: list[str] = []
     records = tuple(record for record in load_justifications(project) if record.file == unit)
-    digest = (source_digest(project, unit) or "") if records else ""  # no store, no extra file checks
     justified = bool(records)
-    stale = tuple(sorted(record.id for record in records if record.source_digest != digest))
 
     def answer(
-        file: str, reason: str, outdated: bool, lines: tuple[AnnotatedLine, ...] = ()
+        file: str, reason: str, outdated: bool, lines: tuple[AnnotatedLine, ...] = (), digest: str = ""
     ) -> UnitAnnotation:
+        lapsed = tuple(sorted(r.id for r in records if digest and r.source_digest != digest))
+        unknown = () if digest else tuple(sorted(r.id for r in records))
+        if unknown:
+            problems.append(text_for("rep.tree.justification_unverifiable", ids=", ".join(unknown)))
         return UnitAnnotation(
-            environment, unit, file, not reason, reason, outdated, lines, tuple(problems), justified, stale
+            environment, unit, file, not reason, reason, outdated, lines, tuple(problems), justified, lapsed, unknown
         )
 
     if not (project.root / unit).is_file():
         # The tree marks such a unit stale; so does this, rather than measuring against a file that is gone.
         return answer("", "source_missing", False)
     coverage = unit_coverage(project, environment, unit, problems)
+    digest = build_digest(project, unit, coverage.documents) if records else ""  # no store, no extra file checks
     if not coverage.lines:
-        return answer("", "stale" if coverage.outdated else "no_coverage_data", coverage.outdated)
+        return answer("", "stale" if coverage.outdated else "no_coverage_data", coverage.outdated, digest=digest)
     numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
     document = GcovDocument(
         format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
     )
-    annotated = annotate_coverage(document, records, {unit: digest})
-    return answer(coverage.file, "", coverage.outdated, annotated.files[0].lines)
+    annotated = annotate_coverage(document, records if digest else (), {unit: digest})
+    return answer(coverage.file, "", coverage.outdated, annotated.files[0].lines, digest)
 
 
 def unit_coverage(project: Project, environment: str, unit: str, problems: list[str]) -> UnitCoverage:

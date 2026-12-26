@@ -49,6 +49,7 @@ from ectt.cov.justification import (
 from ectt.cov.justification_store import (
     STORE,
     add_justification,
+    content_digest,
     justification_id,
     load_justifications,
     source_digest,
@@ -109,6 +110,7 @@ from ectt.cov.thresholds import (
 __all__ = [
     "STORE",
     "add_justification",
+    "content_digest",
     "justification_id",
     "load_justifications",
     "source_digest",

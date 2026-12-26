@@ -157,3 +157,15 @@ def test_the_button_waits_for_an_uncovered_line(app_instance: object) -> None:
     panel.show_annotation(Annotation(True, "", ((1, 0, "uncovered"),), "", ()))
     panel.table.selectRow(0)
     assert not panel.justify.isEnabled()  # no project is loaded to write into
+
+
+def test_the_summary_says_when_a_justification_cannot_be_verified(app_instance: object) -> None:
+    from ectt.gui.coverage import annotation_from
+    from ectt.gui.coveragepanel import CoveragePanel
+
+    panel = CoveragePanel()
+    panel.show_annotation(annotation_from({
+        "measured": True, "reason": "", "stale": False, "problems": [], "invalidated": [], "unverifiable": ["J-1"],
+        "lines": [{"line_number": 1, "count": 0, "status": "uncovered"}],
+    }))
+    assert "1 justification(s) not counted: the build behind this coverage cannot be told." in panel.summary.text()

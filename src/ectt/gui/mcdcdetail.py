@@ -154,9 +154,10 @@ class McdcDetail(QDialog):
             lines.append(text_for("gui.mcdc.unknown"))
         if not data["decisions_known"]:
             lines.append(text_for("gui.mcdc.inventory_unknown"))
-        stale = sum(j["state"] != "valid" for j in justifications or ())
-        if stale:
-            lines.append(text_for("gui.justify.stale", count=stale))
+        for state, key in (("invalidated", "gui.justify.stale"), ("unverifiable", "gui.justify.unverifiable")):
+            count = sum(j["state"] == state for j in justifications or ())
+            if count:
+                lines.append(text_for(key, count=count))
         self.summary.setText("\n".join(lines))
         self.tree.expandAll()
         first = self.tree.topLevelItem(0)

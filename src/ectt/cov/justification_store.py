@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from pathlib import Path
 from typing import Any
 
 from ectt.cov.errors import CoverageError
@@ -22,6 +23,7 @@ from ectt.prj.project import Project
 __all__ = [
     "STORE",
     "add_justification",
+    "content_digest",
     "justification_id",
     "load_justifications",
     "source_digest",
@@ -44,20 +46,22 @@ _CONDITION_FIELDS = frozenset({"condition", "expression", "function"})
 _NUMBER = re.compile(r"^\d{1,9}$")
 
 
-def source_digest(project: Project, file: str) -> str | None:
-    """The digest a justification of ``file`` binds to, or None when there is no such file.
+def content_digest(path: Path) -> str:
+    """One file's digest, over the bytes with line endings as ``\\n``.
 
-    Taken over the bytes with line endings as ``\\n``: the same as ``compute_source_digest`` for UTF-8 text,
-    and still exact for a source that is not UTF-8.
+    The same as ``compute_source_digest`` for UTF-8 text, and still exact for a source that is not UTF-8.
     """
-    path = project.resolve_path(file)
-    if not path.is_file():
-        return None
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()
 
 
+def source_digest(project: Project, file: str) -> str | None:
+    """``content_digest`` of a project file, or None when there is no such file."""
+    path = project.resolve_path(file)
+    return content_digest(path) if path.is_file() else None
+
+
 def justification_id(file: str, line: int, condition: int | None, expression: str, digest: str) -> str:
-    """The same construct of the same source always has the same id, so it is recorded once."""
+    """The same construct of the same build always has the same id, so it is recorded once."""
     key = "\0".join((file, str(line), "" if condition is None else str(condition), expression, digest))
     return "J-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
