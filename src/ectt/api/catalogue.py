@@ -260,6 +260,19 @@ _REPORT_GENERATE_ARGUMENTS = (
     Argument("--unit", help=text_for("cli.arg.report_generate.unit")),
 )
 
+_JUSTIFICATION_ADD_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--environment", required=True, help=text_for("cli.arg.coverage_annotate.environment")),
+    Argument("--unit", required=True, help=text_for("cli.arg.coverage_annotate.unit")),
+    Argument("--line", required=True, help=text_for("cli.arg.justification.line")),
+    Argument("--author", required=True, help=text_for("cli.arg.justification.author")),
+    Argument("--date", required=True, help=text_for("cli.arg.justification.date")),
+    Argument("--rationale", required=True, help=text_for("cli.arg.justification.rationale")),
+    Argument("--condition", help=text_for("cli.arg.justification.condition")),
+    Argument("--expression", help=text_for("cli.arg.justification.expression")),
+    Argument("--analysis", help=text_for("cli.arg.justification.analysis")),
+)
+
 _ANALYZE_ARGUMENTS = (
     Argument("--compdb", required=True, help=text_for("cli.arg.analyze.compdb")),
     Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
@@ -458,6 +471,7 @@ def default_catalogue() -> Catalogue:
         ("test-case-save", text_for("cli.op.test-case-save.summary"), _TEST_CASE_SAVE_ARGUMENTS),
         ("coverage-annotate", text_for("cli.op.coverage-annotate.summary"), _COVERAGE_ANNOTATE_ARGUMENTS),
         ("report-generate", text_for("cli.op.report-generate.summary"), _REPORT_GENERATE_ARGUMENTS),
+        ("justification-add", text_for("cli.op.justification-add.summary"), _JUSTIFICATION_ADD_ARGUMENTS),
     ):
         catalogue.register(
             Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)
