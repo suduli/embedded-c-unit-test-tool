@@ -251,6 +251,7 @@ def _expect_return(root: Path, case_id: str, value: str) -> None:
         ({"mode": "callback", "returns": ["f()"]}, "callback"),
         ({"mode": "callback", "returns": ["größe"]}, "callback"),  # a Python identifier, not a C one here
         ({"mode": "default", "out_parameters": {"wért": "1"}}, "not a C identifier"),
+        ({"mode": "default", "out_parameters": {"out\n": "1"}}, "not a C identifier"),
         ({"mode": "default", "argument_checks": {}}, "unknown key"),
     ],
 )

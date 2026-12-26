@@ -287,7 +287,8 @@ def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
         stub = parse_stub(name, spec, case_id=case_id)
     except TcmError as exc:
         raise CliError(text_for("cli.test_case.invalid_edit", why=exc.message), reason="invalid_edit") from exc
-    if not all(_IDENTIFIER.match(n) for n in (name, *stub.out_parameters)):  # ASCII, as the generator takes it
+    # ASCII, as the generator takes it; fullmatch, because its ``$`` also matches before a final newline
+    if not all(_IDENTIFIER.fullmatch(n) for n in (name, *stub.out_parameters)):
         raise refuse("has a name that is not a C identifier")
     if stub.mode not in STUB_MODES:
         raise refuse(f"has unknown mode '{stub.mode}' (expected one of {', '.join(STUB_MODES)})")
@@ -296,7 +297,7 @@ def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
     if stub.mode == "sequence" and not stub.returns:
         raise refuse("needs at least one return value")
     if stub.mode == "callback":
-        if len(stub.returns) != 1 or not _IDENTIFIER.match(stub.returns[0].strip()):
+        if len(stub.returns) != 1 or not _IDENTIFIER.fullmatch(stub.returns[0].strip()):
             raise refuse("needs the callback's C name as its single entry")
         values: tuple[str, ...] = tuple(stub.out_parameters.values())
     else:
