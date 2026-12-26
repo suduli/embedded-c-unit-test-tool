@@ -228,6 +228,26 @@ def _select(window: MainWindow, name: str) -> None:
     window.tree.view.setCurrentIndex(index)
 
 
+def _finish_debug(app: QApplication, panel: Any) -> None:
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline and panel.debugging:
+        app.processEvents()
+        time.sleep(0.02)
+    assert not panel.debugging
+
+
+def _run_all(app: QApplication, window: MainWindow) -> None:
+    panel = window.tree
+    panel.view.selectionModel().clearSelection()
+    panel.view.setCurrentIndex(panel.model.index(0, 0))
+    panel.run_all()
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline and (panel.running or panel.loading):
+        app.processEvents()
+        time.sleep(0.02)
+    assert not panel.running and panel.wait_loaded()
+
+
 @needs_gdb
 def test_the_tree_opens_the_debugger_on_the_chosen_case(
     app_instance: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -246,10 +266,7 @@ def test_the_tree_opens_the_debugger_on_the_chosen_case(
 
     panel.debug_button.click()
     assert not panel.run_button.isEnabled() and panel.cancel_button.isEnabled()
-    deadline = time.monotonic() + 120
-    while time.monotonic() < deadline and panel.debugging:
-        app_instance.processEvents()
-        time.sleep(0.02)
+    _finish_debug(app_instance, panel)
 
     ((argv, cwd),) = opened
     assert argv[1:] == ["-quiet", "-x", "ectt_debug.gdb", "ectt_tests.exe"]
@@ -257,6 +274,38 @@ def test_the_tree_opens_the_debugger_on_the_chosen_case(
     assert _hits(_batch(argv, cwd)) == [("add", "a=5, b=6")]
     assert "add" in panel.message.text() and panel.run_button.isEnabled()
     assert panel.load() and not panel.tree.problems  # the debug folder is not read as a run
+    _run_all(app_instance, window)  # debugged before its first run: the debug folder must not be in the way
+    assert panel.tree is not None and panel.tree.node.counts["pass"] == 2, panel.console.toPlainText()
+    window.close()
+
+
+@needs_gdb
+def test_the_tree_debugs_a_harness_that_is_not_generated_again(
+    app_instance: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run builds such a harness as it is (``generate-harness`` refuses to rewrite it); Debug test must too."""
+    root = _project(tmp_path)
+    opened: list[tuple[list[str], str]] = []
+    monkeypatch.setattr(debuglaunch, "open_console", lambda argv, cwd: opened.append((argv, cwd)) or "")
+    window = MainWindow()
+    panel = window.tree
+    panel.analysis.setText(str(tmp_path / "ana" / "analysis.json"))
+    assert window.project.open_project(str(root)) and panel.load()
+    _run_all(app_instance, window)
+    harness = next((root / "build").rglob("harness.c"))
+    marker = "/* ectt:generated-cases begin */"
+    written = 'void ectt_test_by_hand(void) { if (add(7, 8) != 15) { ectt_fail("a", "15", "x", "h.c", 1u); } }\n'
+    harness.write_text(harness.read_text(encoding="utf-8").replace(marker, written + marker), encoding="utf-8")
+    assert panel.load()
+
+    _select(window, "c_two")
+    panel.debug_button.click()
+    _finish_debug(app_instance, panel)
+
+    assert opened, panel.console.toPlainText()
+    ((argv, cwd),) = opened
+    assert _hits(_batch(argv, cwd)) == [("add", "a=5, b=6")]
+    assert "not generated again" in panel.console.toPlainText()
     window.close()
 
 

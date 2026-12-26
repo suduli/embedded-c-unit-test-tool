@@ -216,8 +216,10 @@ class RunUnit:
         (test,) = self.select
         kept = [part for option in ("--root", "--unit", "--harness", "--test-cases", "--cflags") if option in build
                 for part in (option, build[build.index(option) + 1])]
-        folder = tree.output / self.environment / "results" / unit_key(self.unit)
-        folder /= "debug-" + hashlib.sha256(test.encode("utf-8")).hexdigest()[:8]
+        # Beside the unit's results folder, not in it: ``build-run`` refuses to take over a folder
+        # that it did not make and that holds something.
+        name = f"debug-{unit_key(self.unit)}-{hashlib.sha256(test.encode('utf-8')).hexdigest()[:8]}"
+        folder = tree.output / self.environment / "results" / name
         return [*commands[:-1], ["debug-prepare", *kept, "--output", str(folder), "--test", test]], ""
 
 
@@ -231,11 +233,11 @@ def _exposure(harness: Path) -> list[str]:
 
 
 def can_build_anyway(build: list[str]) -> bool:
-    """After a refused ``generate-harness``: is there a harness for ``build-run`` to use?
+    """After a refused ``generate-harness``: is there a harness for ``build-run`` or ``debug-prepare``?
 
-    It is safe to use: ``build-run`` itself refuses a harness whose cases are out of date.
+    It is safe to use: both refuse a harness whose cases are out of date.
     """
-    if not build or build[0] != "build-run":
+    if not build or build[0] not in ("build-run", "debug-prepare"):
         return False
     return (Path(build[build.index("--harness") + 1]) / "harness.c").is_file()
 

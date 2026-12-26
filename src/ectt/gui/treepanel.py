@@ -147,6 +147,8 @@ class TreePanel(QWidget):
         self._complaints: list[str] = []  # what the running command itself said went wrong
         self._loading: EngineRun | None = None
         self._debug: EngineRun | None = None  # building a test for the debugger
+        self._debug_commands: list[list[str]] = []
+        self._debug_said = ""  # of a command refused on the way, kept above the result
         self._after: list[Callable[[], None]] = []  # what waits for the load under way
         self._entry: LogEntry | None = None
         self._cancelled = False
@@ -637,6 +639,10 @@ class TreePanel(QWidget):
             self._tell(why)
             return
         self._tell(text_for("gui.debug.preparing", test=node.test_id))
+        self._start_debug(commands)
+
+    def _start_debug(self, commands: list[list[str]], said: str = "") -> None:
+        self._debug_commands, self._debug_said = commands, said
         self._debug = EngineRun(commands, self)
         self._debug.done.connect(self._debug_prepared)
         self._selected()
@@ -650,15 +656,19 @@ class TreePanel(QWidget):
             return
         last = results[-1]
         view = last.data or {}
+        if len(results) < len(self._debug_commands) and can_build_anyway(self._debug_commands[-1]):
+            # As Run does: a harness that is not generated again is built as it is.
+            self._start_debug(self._debug_commands[-1:], f"{last.error}\n{text_for('gui.tree.harness_kept')}")
+            return
         self.lower_tabs.setCurrentWidget(self.console)
         if last.code or "argv" not in view:
-            self.console.setPlainText("\n".join([*view.get("diagnostics", []), last.error]).strip())
+            said = [self._debug_said, *view.get("diagnostics", []), last.error]
+            self.console.setPlainText("\n".join(said).strip())
             self._tell(text_for("gui.debug.failed"))
             return
-        self.console.setPlainText(
-            text_for("gui.debug.launch_json", path=view["launch_json"])
-            if view["launch_json"] else view["launch_json_kept"]
-        )
+        where = (text_for("gui.debug.launch_json", path=view["launch_json"])
+                 if view["launch_json"] else view["launch_json_kept"])
+        self.console.setPlainText("\n".join(filter(None, [self._debug_said, where])))
         opened = "gui.debug.opened" if view["stops_at"] == "function" else "gui.debug.opened_test"
         self._tell(
             debuglaunch.open_console(view["argv"], view["cwd"])
