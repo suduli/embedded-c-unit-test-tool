@@ -253,6 +253,20 @@ it. The HTML view inside the window is simpler than a browser's: the report's ow
 the colours of the source lines, and nothing the report links to is loaded. Certification, summary, trend and archive
 reports are not offered here.
 
+## Traceability tab
+
+The **Traceability** tab shows what `trace-matrix` answers for the project tree last loaded: each requirement with its
+verdict, the test cases linked to it, and each case's outcome in every environment. It is read when you open the tab,
+and again after the tree is reloaded. Name a requirements file (ReqIF, CSV or `ID: title` text; a relative path is
+from the project folder) and press **Refresh** to see requirement titles, requirements with no test and links to
+requirements the file does not have. Tests with no requirement are listed at the end.
+
+Choose a test or one of its results to see the case where it is defined, with the failure or the reason it is out of
+date above it. **Show source** opens the unit at the function under test (the line needs an analysis file on the Tree
+tab), and **Show in Results** goes to the result. The filter box keeps the requirements whose id, title, tests or units
+contain the text. To link a case to a requirement, add it to the case's `requirements` in the `.tests` file. While a
+`.tests` file cannot be read, no matrix is shown and the message names the file.
+
 ## Console tab
 
 The **Console** tab lists every engine command the window runs, in order: each action on every tab, including

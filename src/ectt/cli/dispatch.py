@@ -105,6 +105,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         report_generate,
         scope_commands,
         test_case_commands,
+        trace_matrix,
         tree_command,
         version_command,
     )
@@ -120,6 +121,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         **scope_commands.HANDLERS,
         **test_case_commands.HANDLERS,
         **tree_command.HANDLERS,
+        **trace_matrix.HANDLERS,
         **coverage_annotate.HANDLERS,
         **report_generate.HANDLERS,
         **justification_commands.HANDLERS,

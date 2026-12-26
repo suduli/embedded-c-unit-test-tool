@@ -84,6 +84,7 @@ from ectt.gui.resultspanel import FAILED, ResultsPanel, show_source
 from ectt.gui.runview import ElidedLabel, RunView
 from ectt.gui.scopepanel import ScopePanel
 from ectt.gui.startpage import Facts, StartPage
+from ectt.gui.traceview import TracePanel
 from ectt.gui.treepanel import TreePanel
 from ectt.rep.tree import OUTCOMES, Node, find_node, unit_key
 
@@ -190,6 +191,7 @@ class MainWindow(QMainWindow):
         self.results = ResultsPanel()
         self.coverage = CoveragePanel()
         self.reports = ReportsPanel()
+        self.trace = TracePanel()
         self.console_pane = ConsolePane()
         self.start_page = StartPage()
         self.run_view = RunView()
@@ -198,7 +200,7 @@ class MainWindow(QMainWindow):
         for panel, name in (
             (self.start_page, "start"), (self.run_view, "run"), (self.project, "project"), (self.scope, "scope"),
             (self.build, "build"), (self.editor, "cases"),
-            (self.c_editor, "csource"), (self.coverage, "coverage"), (self.reports, "reports"),
+            (self.c_editor, "csource"), (self.coverage, "coverage"), (self.reports, "reports"), (self.trace, "trace"),
             (operations, "operations"),
         ):
             self.tabs.addTab(panel, text_for(f"gui.tab.{name}"))
@@ -208,7 +210,7 @@ class MainWindow(QMainWindow):
         self.output_tabs.addTab(self.console_pane, text_for("gui.tab.console"))
         for area in (self.project, self.scope, self.build, self.editor, self.c_editor, self.coverage, self.reports, operations,
                      self.tree,
-                     self.results, self.console_pane):
+                     self.results, self.console_pane, self.trace):
             theme.apply_spacing(area)
             for view in area.findChildren(QAbstractScrollArea):
                 if not isinstance(view, QHeaderView):
@@ -352,7 +354,7 @@ class MainWindow(QMainWindow):
         self.c_editor.saved.connect(self._source_saved)
         self.editor.save_failed.connect(self._show_editor)
         for show in (self.results.show_tree, self.coverage.show_tree, self.run_view.show_tree,
-                     self.reports.show_tree):
+                     self.reports.show_tree, self.trace.show_tree):
             self.tree.loaded.connect(show)
         self.tree.loaded.connect(lambda _tree: self._refresh())
         self.tree.load_changed.connect(self._refresh_actions)
@@ -378,6 +380,9 @@ class MainWindow(QMainWindow):
         self.run_view.cancel_requested.connect(self.cancel)
         self.run_view.problems_requested.connect(self.show_failures)
         self.run_view.result_chosen.connect(self._show_result)
+        self.trace.result_requested.connect(
+            lambda environment, unit, test: self._show_result(FinishedTest(environment, unit, test, ""))
+        )
         self.start_page.step_chosen.connect(self._open_step)
         self.toasts.said.connect(self._remember)
 
@@ -462,6 +467,7 @@ class MainWindow(QMainWindow):
         if moved:
             self._finished_build = ""
             self.run_view.show_tree(None)
+            self.trace.show_tree(None)
             if not self.tree.running and self.tree.tree is not None:
                 self.tree.forget()  # running it now would run the project before
             self.toasts.clear()  # they, and the state, speak of the project before
@@ -964,6 +970,7 @@ class MainWindow(QMainWindow):
             return
         self.tree.stop()
         self.build.stop()
+        self.trace.stop()
         self._stop_operation()
         self.coverage.stop()
         self.reports.stop()
