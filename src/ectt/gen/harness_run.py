@@ -197,7 +197,7 @@ def write_harness_and_stubs(
         model, uut_path=unit_path, tool_version=tool_version, expose_statics=expose_statics
     ).generate()
     ordered_stubs = tuple(sorted(stubs, key=lambda s: s.name))
-    programmable = any(case.stubs for case in cases)
+    programmable = any(case.stubs or case.expected.call_order for case in cases)
     if cases:
         harness = HarnessGenerator(
             model,
