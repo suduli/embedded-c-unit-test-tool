@@ -38,10 +38,10 @@ PLAN-001 records none for this package; these are taken from the requirement and
 | 6 | The engine says what each dependency allows | `test_the_form_names_each_dependency_and_why_one_cannot_be_programmed`, `test_a_return_value_is_not_offered_for_a_struct` |
 | 7 | Argument checks and call order set in the view are saved, kept by edits and copies, and run | `test_argument_checks_and_call_order_set_in_the_view_are_saved_run_and_fail`, `test_an_order_alone_still_runs_and_a_name_that_is_no_dependency_is_not_taken` (real GCC) |
 | 8 | A right and a wrong argument, a missing call, a value left by the previous case, journal and order-log overflow, a right and a wrong order | `tests/cli/test_stub_expectations.py` (real GCC) |
-| 9 | What cannot be generated is refused and nothing is written | `test_what_cannot_be_generated_is_refused_and_nothing_is_written` |
+| 9 | What cannot be generated is refused and nothing is written | `test_what_cannot_be_generated_is_refused_and_nothing_is_written` (`tests/cli/test_stub_expectations.py`) |
 | 10 | The fields survive the file, CSV, edit, copy and range, and count in digests and candidate ids | `tests/tcm/test_stub_expectation_fields.py` |
-| 11 | An empty call order in a `.tests` or CSV file is refused; `[]` in a save still removes the order | `test_a_malformed_value_is_refused`, `test_an_empty_order_typed_into_the_csv_is_refused`, `test_an_order_alone_still_runs_and_a_name_that_is_no_dependency_is_not_taken` |
-| 12 | A struct or union return given as an object, element or member builds and runs; a value that names nothing is refused | `test_a_struct_return_given_as_any_object_expression_still_builds` (real GCC), `test_a_struct_return_that_names_something_is_left_to_the_compiler`, `test_a_struct_return_that_names_nothing_is_refused` |
+| 11 | An empty call order in a `.tests` or CSV file is refused; `[]` in a save still removes the order | `test_a_malformed_value_is_refused`, `test_an_empty_order_typed_into_the_csv_is_refused` (`tests/tcm/test_stub_expectation_fields.py`), `test_an_order_alone_still_runs_and_a_name_that_is_no_dependency_is_not_taken` |
+| 12 | A struct or union return given as an object, element or member builds and runs; a value that names nothing is refused | `test_a_struct_return_given_as_any_object_expression_still_builds` (real GCC, `tests/cli/test_stub_expectations.py`), `test_a_struct_return_that_names_something_is_left_to_the_compiler` and `test_a_struct_return_that_names_nothing_is_refused` (`tests/gen/test_stubctl.py`) |
 
 ## Limits
 
@@ -65,9 +65,8 @@ PLAN-001 records none for this package; these are taken from the requirement and
   A value that names anything (an object, element, member, macro or call), written by hand, is left to the compiler.
   In a sequence, a `static const` array, an object does not build (it is not a constant), and a named value that is only
   a number (a scalar macro, `(int)0`) fills one member of a struct rather than a whole value, so the sequence can be read
-  past its end. The
-  type is recognised when it is spelled `struct`/`union` or recorded in the analysis; a typedef name of a struct that
-  only the stubbed prototype uses is not recorded, so a number for it still stops the unit's build.
+  past its end. The type is recognised when it is spelled `struct`/`union` or recorded in the analysis; a typedef name of
+  a struct that only the stubbed prototype uses is not recorded, so a number for it still stops the unit's build.
 - A floating literal as an expected argument value is refused; a floating macro or cast is truncated to an integer, as
   `expected.return` already is.
 - An older version importing a CSV export drops `expect_args` and reports only a digest mismatch; a CSV with the
