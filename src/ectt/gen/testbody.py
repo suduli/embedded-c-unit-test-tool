@@ -37,7 +37,11 @@ from dataclasses import dataclass
 
 from ectt.ana.model import TypeModel
 from ectt.gen.errors import GenError
-from ectt.gen.stubctl import render_stub_expectations, render_stub_setup
+from ectt.gen.stubctl import (
+    _checked_value,
+    render_stub_expectations,
+    render_stub_setup,
+)
 from ectt.gen.stubs import FunctionSignature
 from ectt.tcm.datacases import StubSpec
 
@@ -51,6 +55,7 @@ __all__ = [
     "StubbedCase",
     "TestCaseRender",
     "UutCall",
+    "argument_refusal",
     "case_render",
     "render_back_end_sections",
     "render_case_functions",
@@ -134,6 +139,8 @@ class StubbedCase:
     global_inits: tuple[GlobalValue, ...] = ()
     global_expectations: tuple[GlobalValue, ...] = ()
     local_arguments: tuple[LocalArgument, ...] = ()
+    #: Every stub call of the case, in order; empty: not checked.
+    call_order: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -232,6 +239,96 @@ def scalar_kind(c_type: str, types: Mapping[str, TypeModel] | None = None) -> st
     if model.kind == "enum":
         return "signed"
     return _builtin_kind(model.name or "") if model.kind == "builtin" else None
+
+
+#: The types of the analysis are those of the project's own declarations, so a stubbed
+#: function's ``uint8_t`` may not be among them.
+_STANDARD_INTEGER = re.compile(r"(u?)int(8|16|32|64)_t|size_t")
+
+
+def argument_refusal(c_type: str, types: Mapping[str, TypeModel] | None = None) -> tuple[str, str]:
+    """``(how a stub's recorded argument is compared, "")``, or ``("", why it cannot be)``."""
+    spelled = " ".join(word for word in c_type.split() if word not in ("const", "volatile"))
+    kind = scalar_kind(spelled, types)
+    if kind is None and _STANDARD_INTEGER.fullmatch(spelled):
+        kind = "unsigned" if spelled.startswith(("u", "size")) else "signed"
+    if kind == "float":
+        return "", f"'{c_type}' is floating point, and an argument check has no tolerance"
+    if kind is None:
+        return "", (
+            f"'{c_type}' cannot be compared by value (a pointer, a struct or union, "
+            "or a type the analysis does not record as a scalar)"
+        )
+    return kind, ""
+
+
+def _argument_check_lines(
+    spec: StubSpec,
+    signature: FunctionSignature,
+    types: Mapping[str, TypeModel] | None,
+    case_id: str,
+) -> list[str]:
+    """One block per checked argument of one call.
+
+    ``call_order`` of the stub API is 0 for a call that was not made in this case and for one past
+    the journal, and only then: the argument is read in neither, where the journal would answer
+    with an earlier case's or the first call's value.
+    """
+    name = spec.name
+    declared = {pname: c_type for c_type, pname in signature.parameters if c_type.strip() != "..."}
+    lines: list[str] = []
+    for pname, values in sorted(spec.expect_args.items()):
+        where = f"case '{case_id}': stub '{name}'"
+        if pname not in declared:
+            raise GenError(f"{where} has no parameter '{pname}'", reason="unknown_argument")
+        kind, why = argument_refusal(declared[pname], types)
+        if why:
+            raise GenError(f"{where} parameter '{pname}': {why}", reason="unsupported_argument_type")
+        for index, value in enumerate(values):
+            if not value.strip():
+                continue
+            call = index + 1
+            what = f"parameter '{pname}' of call {call} of '{name}'"
+            expected = _checked_value(value, f"case '{case_id}': {what}")
+            assertion = f"{name}_call{call}_{pname}"
+            compared = _comparison_lines(
+                assertion=assertion,
+                actual=f"ectt_stub_{name}_arg_{pname}({index}u)",
+                expected=expected,
+                kind=kind,
+                tolerance=None,
+                what=what,
+                case_id=case_id,
+            )
+            lines += [
+                f"if (ectt_stub_{name}_call_order({index}u) != 0ul) {{",
+                *(f"    {line}" for line in compared),
+                "} else {",
+                f'    ectt_fail("{assertion}", "{expected}", '
+                f'ectt_stub_{name}_call_count() < {call}u ? "not-called" : "not-recorded", '
+                f'"{GENERATED_FILE_TOKEN}", 1u);',
+                "}",
+            ]
+    return lines
+
+
+def _call_order_lines(order: Sequence[str]) -> tuple[str, ...]:
+    """The check that the stubs were called exactly in ``order``; the names are stub names."""
+    count = len(order)
+    names = ", ".join(f'"{name}"' for name in order)
+    return (
+        "{",
+        f"    static const char *const ectt_order[] = {{{names}}};",
+        f"    if (!ectt_stub_verify_order(ectt_order, {count}u)) {{",
+        f'        ectt_fail("stub_call_order", "{",".join(order)}",',
+        '            ectt_stub_order_overflowed() ? "not-recorded"',
+        f"            : ectt_stub_global_call_count() != {count}u",
+        "            ? ectt_number_token(ectt_stub_global_call_count())",
+        '            : "other-order",',
+        f'            "{GENERATED_FILE_TOKEN}", 1u);',
+        "    }",
+        "}",
+    )
 
 
 def _is_finite_number(literal: str) -> bool:
@@ -557,6 +654,7 @@ def case_render(
     """
     setup: list[str] = []
     expressions: list[str] = []
+    checks: list[str] = []
     for spec in case.stubs:
         signature = signatures.get(spec.name)
         if signature is None:
@@ -569,11 +667,28 @@ def case_render(
             expressions.extend(render_stub_expectations(signature, spec))
         except GenError as exc:
             raise GenError(f"case '{case.case_id}': {exc.message}", reason=exc.reason) from exc
+        checks.extend(_argument_check_lines(spec, signature, types, case.case_id))
+    if case.call_order:
+        for name in case.call_order:
+            signature = signatures.get(name)
+            if signature is None:
+                raise GenError(
+                    f"case '{case.case_id}' has '{name}' in its call order, which is not in the stub set",
+                    reason="unknown_stub",
+                )
+            try:
+                render_stub_setup(signature, StubSpec(name, "default"), types=types)
+            except GenError as exc:
+                raise GenError(f"case '{case.case_id}': {exc.message}", reason=exc.reason) from exc
+        # The state reset is registered after the first case's setup has run, so a hand-written
+        # test's calls can still be in the order log. A clean log keeps what a setup hook programmed.
+        setup.insert(0, "if (ectt_stub_global_call_count() != 0u) { ectt_stub_reset_all(); }")
+        checks.extend(_call_order_lines(case.call_order))
     return TestCaseRender(
         case_id=case.case_id,
         setup_lines=tuple(setup),
         expectation_expressions=tuple(expressions),
-        call_lines=tuple(call_lines),
+        call_lines=(*call_lines, *checks),
     )
 
 

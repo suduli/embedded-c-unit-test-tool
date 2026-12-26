@@ -18,7 +18,8 @@ BANNED = frozenset(
     }
 )
 #: The Qt modules the window may use. Others, such as QtCharts and QtNetworkAuth, are GPL-only.
-ALLOWED_QT = frozenset({"QtCore", "QtGui", "QtWidgets", "QtSvg"})
+#: QtPdf is offered under the LGPL (the wheel's SBOM and doc.qt.io/qt-6/qtpdf-index.html).
+ALLOWED_QT = frozenset({"QtCore", "QtGui", "QtWidgets", "QtSvg", "QtPdf", "QtPdfWidgets"})
 
 
 def _banned(name: str) -> bool:
