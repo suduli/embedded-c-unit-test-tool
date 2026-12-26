@@ -208,6 +208,18 @@ them. **NOT shown** does not mean the condition never had that value: it may hav
 not listed, because GCC records no test vectors. Without an analysis file on the Tree tab the decisions have no names
 and the missing outcome reads **unknown**. Decisions the compiler recorded nothing for are listed with the reason.
 
+## Reports tab
+
+The **Reports** tab makes a report of the latest results with `report-generate` and shows it in the window. Choose the
+kind (HTML, PDF, text, JUnit XML, LCOV or Cobertura XML), the environment and either one unit or all of them, then
+**Make report**. Nothing is built or run. A partial report is marked as such beneath it, with the reason.
+
+**Recent reports** lists the files in the chosen environment's `reports` folder, newest first, including those made by
+**Generate report**. Choose one to read it again. **Open outside** opens the shown file in the system's program for
+it. The HTML view inside the window is simpler than a browser's: the report's own styling is not applied, apart from
+the colours of the source lines, and nothing the report links to is loaded. Certification, summary, trend and archive
+reports are not offered here.
+
 ## Console tab
 
 The **Console** tab lists every engine command the window runs, in order: each action on every tab, including

@@ -245,6 +245,48 @@ ones and `stale` is `true`. Measure again after a checkout.
 | `--environment` | yes | the environment whose coverage is read |
 | `--unit` | yes | the unit, as the tree names it (a source path) |
 
+## `report-generate`
+
+Write one report of the latest results of an environment, or of one of its units, and print where it is, as JSON.
+It builds and runs nothing.
+
+```
+ectt report-generate --root . --environment host --kind html
+ectt report-generate --root . --environment host --unit src/a.c --kind junit
+```
+
+| kind | file name ends | content |
+|---|---|---|
+| `html` | `.html` | tests, coverage and annotated source |
+| `pdf` | `.pdf` | tests and coverage, paginated |
+| `text` | `.txt` | tests and coverage |
+| `junit` | `.junit.xml` | test results |
+| `lcov` | `.info` | line and function coverage |
+| `cobertura` | `.cobertura.xml` | line counts and rates of each unit; the per-line detail is in `lcov` |
+
+The file is `<output folder>/<environment>/reports/environment<ending>`, or `<unit>-latest<ending>` for one unit, and
+replaces the one made before. Results and coverage are read as `project-tree` reads them, so the two agree: a result
+older than its case or its sources is `not_run`. A report is partial when a test has no current result, a unit has a
+note, such as a failed build, a unit of the scope has no test or, where coverage is measured, no current coverage,
+or a file of the project or of its results cannot be read; `partial` and `notes` in the output say so and why. A unit
+without current coverage is not listed in the coverage figures at all, so those cover less than the scope. The HTML, PDF and text reports say `partial: yes`, without the notes. JUnit XML, LCOV and
+Cobertura XML have no place for it, so there only the command's output and the window say it (in JUnit a test without
+a current result is `skipped`). When the scope covers several units, a test is named `<unit>:<test>`. White space in a
+name is written `%20`.
+
+`tests` in the output counts the outcomes. The HTML, PDF and text reports name the tool version, the compiler as the
+run recorded it, the target and `executed_at`, which is when the newest run behind the report ended, or `unknown`
+when no current result exists. JUnit XML, LCOV and Cobertura XML carry none of these. When the scope has no data for
+the kind (no test for `junit`, no coverage for `lcov` and `cobertura`, neither for the others), nothing is written and
+the command is refused.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project directory |
+| `--environment` | yes | the environment whose results are reported |
+| `--kind` | yes | `html`, `pdf`, `text`, `junit`, `lcov` or `cobertura` |
+| `--unit` | no | report only this unit, as the tree names it; without it, every unit |
+
 ## `host-run`
 
 Run a recorded suite on the host, only if host and target plans match.

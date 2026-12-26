@@ -41,7 +41,7 @@ from ectt.cov.justification import AnnotatedLine, annotate_coverage
 from ectt.cov.merge import _merge_files
 from ectt.cov.metrics import branch_coverage, function_coverage
 from ectt.cov.model import GcovDocument, GcovFile, GcovFunction, GcovLine
-from ectt.exh.results import ResultRecord
+from ectt.exh.results import ExecutionMetadata, ResultRecord
 from ectt.prj.environments import Environment, list_environments
 from ectt.prj.errors import ProjectError
 from ectt.prj.project import Project
@@ -107,6 +107,14 @@ class Node:
     branch_total: int = 0
     function_covered: int = 0
     function_total: int = 0
+    #: What a report needs and the tree does not show (not part of :meth:`to_dict`): of a test that
+    #: ran, the digest of the definition it ran, where it ran and when (file time, ns); of a case,
+    #: its definition; of a unit, its measured lines.
+    digest: str = ""
+    execution: ExecutionMetadata | None = None
+    ran_at: int = 0
+    case: DataDrivenTestCase | None = None
+    unit_coverage: UnitCoverage | None = None
 
     def mark_stale(self, why: str) -> None:
         self.stale = True
@@ -151,6 +159,8 @@ class _Run:
     record: ResultRecord
     sources: dict[str, str]  # project-relative path -> sha256
     harness: str  # project-relative path of harness.c
+    execution: ExecutionMetadata | None
+    ran_at: int
 
 
 @dataclass(frozen=True)
@@ -165,6 +175,7 @@ class _Attempt:
     cases: tuple[str, ...]
     tests: tuple[str, ...] | None  # hand-written; None: the harness was never read
     records: tuple[ResultRecord, ...]
+    execution: ExecutionMetadata | None
 
 
 @dataclass
@@ -309,9 +320,11 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
     if status not in ("done", "build_failed", "incomplete"):
         raise ValueError(f"unknown run status {status!r}")
     records: tuple[ResultRecord, ...] = ()
+    execution: ExecutionMetadata | None = None
     if status == "done":
         try:
-            records = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME)))).results
+            result_set = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME))))
+            records, execution = result_set.results, result_set.execution
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             # The run happened and its results are lost: it still supersedes older ones.
             problems.append(f"results {label}: {exc}")
@@ -320,7 +333,9 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
         try:
             # The text after the last newline is a line the run was stopped while writing.
             lines = _read(path.with_name(JOURNAL_NAME)).split(b"\n")[:-1]
-            records = tuple(r for line in lines for r in result_set_from_dict(json.loads(line)).results)
+            sets = [result_set_from_dict(json.loads(line)) for line in lines]
+            records = tuple(r for one in sets for r in one.results)
+            execution = sets[0].execution if sets else None
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             problems.append(f"results {label}: {exc}")
     selected, tests = data["selected"], data["tests"]
@@ -333,6 +348,7 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
         cases=tuple(str(i) for i in data["cases"]),
         tests=None if tests is None else tuple(str(i) for i in tests),
         records=records,
+        execution=execution,
     )
 
 
@@ -356,7 +372,9 @@ def _current(attempts: list[_Attempt]) -> _Current:
             for test_id in attempt.selected:
                 out.runs.pop(test_id, None)
         for record in attempt.records:
-            out.runs[record.test_id] = _Run(record, attempt.sources, attempt.harness)
+            out.runs[record.test_id] = _Run(
+                record, attempt.sources, attempt.harness, attempt.execution, attempt.order[0]
+            )
     out.hand_written = tuple(sorted(names))
     out.superseded = frozenset(a.order[1] for a in attempts) - frozenset(a.order[1] for a in layers)
     last = layers[-1] if layers else None
@@ -707,6 +725,9 @@ def _case_node(
                 f"({failure.location.file}:{failure.location.line})"
             )
     node.outcome = outcome
+    node.case = case
+    if run is not None and outcome != "not_run":
+        node.digest, node.execution, node.ran_at = run.record.test_digest, run.execution, run.ran_at
     if case is not None:
         node.source_file, node.source_line = cases_file, sources.case_line(cases_file, test_id)
     elif run is not None and run.harness:
@@ -779,6 +800,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
                 file=unit,
             )
             env_node.children.append(unit_node)
+            unit_node.unit_coverage = coverage.get(unit)
             if sources.digest(unit) is None:
                 unit_node.mark_stale("the source file is missing")
             elif unit in digests and sources.digest(unit) != digests[unit]:

@@ -78,6 +78,7 @@ from ectt.gui.coveragepanel import CoveragePanel
 from ectt.gui.errors import ErrorReader, ask_for_error_fields, ended, explain_fields
 from ectt.gui.feedback import RunChip, ToastHost
 from ectt.gui.projectpanel import ProjectPanel
+from ectt.gui.reportspanel import ReportsPanel
 from ectt.gui.results import FinishedTest, RunOutcome
 from ectt.gui.resultspanel import FAILED, ResultsPanel, show_source
 from ectt.gui.runview import ElidedLabel, RunView
@@ -188,6 +189,7 @@ class MainWindow(QMainWindow):
         self.c_editor = CEditorPanel(lambda: self.project.session.root, self._unit_files)
         self.results = ResultsPanel()
         self.coverage = CoveragePanel()
+        self.reports = ReportsPanel()
         self.console_pane = ConsolePane()
         self.start_page = StartPage()
         self.run_view = RunView()
@@ -196,14 +198,16 @@ class MainWindow(QMainWindow):
         for panel, name in (
             (self.start_page, "start"), (self.run_view, "run"), (self.project, "project"), (self.scope, "scope"),
             (self.build, "build"), (self.editor, "cases"),
-            (self.c_editor, "csource"), (self.coverage, "coverage"), (operations, "operations"),
+            (self.c_editor, "csource"), (self.coverage, "coverage"), (self.reports, "reports"),
+            (operations, "operations"),
         ):
             self.tabs.addTab(panel, text_for(f"gui.tab.{name}"))
         self.output_tabs = QTabWidget()
         self.output_tabs.setDocumentMode(True)
         self.output_tabs.addTab(self.results, text_for("gui.tab.results"))
         self.output_tabs.addTab(self.console_pane, text_for("gui.tab.console"))
-        for area in (self.project, self.scope, self.build, self.editor, self.c_editor, self.coverage, operations, self.tree,
+        for area in (self.project, self.scope, self.build, self.editor, self.c_editor, self.coverage, self.reports, operations,
+                     self.tree,
                      self.results, self.console_pane):
             theme.apply_spacing(area)
             for view in area.findChildren(QAbstractScrollArea):
@@ -347,7 +351,8 @@ class MainWindow(QMainWindow):
         self.editor.saved.connect(self._cases_saved)
         self.c_editor.saved.connect(self._source_saved)
         self.editor.save_failed.connect(self._show_editor)
-        for show in (self.results.show_tree, self.coverage.show_tree, self.run_view.show_tree):
+        for show in (self.results.show_tree, self.coverage.show_tree, self.run_view.show_tree,
+                     self.reports.show_tree):
             self.tree.loaded.connect(show)
         self.tree.loaded.connect(lambda _tree: self._refresh())
         self.tree.load_changed.connect(self._refresh_actions)
@@ -961,6 +966,7 @@ class MainWindow(QMainWindow):
         self.build.stop()
         self._stop_operation()
         self.coverage.stop()
+        self.reports.stop()
         self._save_layout()
         super().closeEvent(event)
 
