@@ -185,6 +185,38 @@ Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
 
+## `debug-prepare`
+
+Build one test for a debugger and print the command that starts it. Nothing is run and no debugger is started.
+
+| argument | required | meaning |
+| --- | --- | --- |
+| `--root` | yes | project root, as for `build-run` |
+| `--unit` | yes | the unit under test |
+| `--harness` | yes | the folder holding `harness.c` |
+| `--output` | yes | build folder outside the project |
+| `--test` | yes | the test or test case to debug |
+| `--sources` | no | further sources to link, as for `build-run` |
+| `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
+| `--cflags` | no | JSON list of extra compiler flags |
+| `--function` | no | function to stop in. Default: the case's function; a hand-written test names none, so it stops at the start of the test |
+| `--debugger` | no | `gdb` or `lldb`, by name or path. Default: `gdb`, else `lldb`, from PATH |
+
+The harness is built with `-g -O0`, without coverage or sanitizers. The output is JSON: `argv` (the command, as a
+list of arguments), `cwd` to start it in, `program`, `test`, `breakpoint`, `stops_at` (`function` or `test`),
+`debugger` and `launch_json`. A harness that does not build gives the output of `build-run` with
+`outcome` `build_failed`.
+
+What gdb is to do is in `ectt_debug.gdb` in the `--output` folder, and `argv` names it and the program relative to
+`cwd`, so start the command there. No argument holds a space: the `gdb.exe` of some MinGW builds is a wrapper that
+splits one at a space.
+
+`.vscode/launch.json` in the `--output` folder holds the same launch for VS Code: open that folder, and use the
+C/C++ extension for gdb or CodeLLDB for lldb. A file there that was edited by hand is left as it is, and
+`launch_json_kept` says so. The project's own `.vscode` is never written.
+
+On Windows, MinGW gcc and gdb cannot open a path with characters outside the system's code page.
+
 ## `project-tree`
 
 Print the project as a tree of environments, units, functions and test cases, as JSON.

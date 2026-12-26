@@ -32,9 +32,10 @@ _PLAIN_WORD = re.compile(r"[A-Za-z0-9_./:\\=-]+")
 @dataclass
 class LogEntry:
     number: int  # 1, 2, ... for the session; numbers the command and its outcome in the Console tab
-    argv: tuple[str, ...]  # the arguments after ``ectt.cli``, exactly as executed
+    argv: tuple[str, ...]  # the arguments after ``ectt.cli``, or after ``program``, exactly as executed
     cwd: str  # relative paths in argv resolve against this
     outcome: str = ""  # empty while the command runs
+    program: str = ""  # another program the window started, such as a debugger; "" for an engine command
 
     @property
     def finished(self) -> bool:
@@ -49,9 +50,9 @@ class CommandLog:
         self._listeners: list[Listener] = []
         self._count = 0
 
-    def begin(self, argv: Sequence[str], cwd: str | None = None) -> LogEntry:
+    def begin(self, argv: Sequence[str], cwd: str | None = None, program: str = "") -> LogEntry:
         self._count += 1
-        entry = LogEntry(self._count, tuple(argv), os.getcwd() if cwd is None else cwd)
+        entry = LogEntry(self._count, tuple(argv), os.getcwd() if cwd is None else cwd, program=program)
         self._entries.append(entry)
         self._emit(entry, finished=False)
         return entry
@@ -111,7 +112,7 @@ def console_lines(entry: LogEntry, *, finished: bool, last_dir: str | None) -> l
     if finished:
         return [text_for("gui.console.outcome", number=entry.number, outcome=entry.outcome)]
     lines = [change_directory_line(entry.cwd)] if entry.cwd != last_dir else []
-    return [*lines, runnable_line(entry.argv)]
+    return [*lines, runnable_line(entry.argv, program=entry.program)]
 
 
 def change_directory_line(path: str, windows: bool | None = None) -> str:
@@ -121,17 +122,21 @@ def change_directory_line(path: str, windows: bool | None = None) -> str:
     return f"pushd {_windows_word(path)}" if windows else f"cd {shlex.quote(path)}"
 
 
-def runnable_line(argv: Sequence[str], windows: bool | None = None) -> str:
+def runnable_line(argv: Sequence[str], windows: bool | None = None, program: str = "") -> str:
     """The line to paste into a terminal to run ``argv`` with the interpreter that runs the window.
 
     The project installs no ``ectt`` command, so the line names the interpreter and the module, as
     the window itself runs them. POSIX shells get shell quoting. On Windows a word is quoted only
     when it holds a character that cmd.exe or PowerShell would read as syntax, so ``&``, ``|``,
     ``<``, ``>`` and ``^`` stay literal inside the quotes, and the interpreter path stays bare.
+    With ``program`` the line runs that instead of the engine; on Windows a path that would need
+    quotes is named bare, to be found on PATH.
     """
     if windows is None:
         windows = sys.platform == "win32"
-    words = [sys.executable, "-m", "ectt.cli", *argv]
+    if program and windows and not _PLAIN_WORD.fullmatch(program):
+        program = program.replace("\\", "/").rsplit("/", 1)[-1]
+    words = [program, *argv] if program else [sys.executable, "-m", "ectt.cli", *argv]
     if not windows:
         return shlex.join(words)
     return " ".join(_windows_word(word) for word in words)

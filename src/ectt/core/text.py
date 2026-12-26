@@ -380,6 +380,19 @@ _DEFAULT_MESSAGES = {
     'gui.csource.note.characters': 'Read only: the file holds characters that saving here would change.',
     'gui.csource.note.harness': 'Generated harness: write only between the user-region comments, or it cannot be generated again.',
     'gui.tree.edit': 'Edit tests',
+    'gui.tree.debug': 'Debug test',
+    'gui.console.detached': 'started in its own console',
+    'gui.debug.preparing': 'Building {test} for the debugger...',
+    'gui.debug.opened': 'Debugger opened on {test}; it stops in {function}.',
+    'gui.debug.opened_test': (
+        'Debugger opened on {test}. A hand-written test does not name the function it tests, so it stops at the '
+        'start of the test.'
+    ),
+    'gui.debug.launch_json': 'VS Code configuration: {path}',
+    'gui.debug.failed': 'The test could not be built for the debugger; see the output.',
+    'gui.debug.cancelled': 'Cancelled; no debugger was opened.',
+    'gui.debug.no_terminal': 'No terminal was found to run the debugger in. Run this in a terminal: {command}',
+    'gui.debug.console_failed': 'The console could not be opened: {why}',
     'gui.cases.column.id': 'Id',
     'gui.cases.column.notes': 'Notes',
     'gui.cases.none': 'Choose a function or a test case in the project tree and press Edit tests.',
@@ -837,6 +850,19 @@ _DEFAULT_MESSAGES = {
     'cli.op.cbt-subset-run.summary': 'execute the selected tests of a recorded suite',
     'cli.op.coverage-run.summary': 'plan and measure MC/DC-aware coverage for one unit',
     'cli.op.build-run.summary': "build a generated harness with the host GCC and run its tests",
+    'cli.op.debug-prepare.summary': "build one test for a debugger and give the command that starts gdb or lldb on it",
+    'cli.arg.debug_prepare.output': 'build directory outside the project; launch.json goes into its .vscode folder',
+    'cli.arg.debug_prepare.test': 'the test or test case to debug',
+    'cli.arg.debug_prepare.function': "function to stop in; default: the case's function, or a hand-written test itself",
+    'cli.arg.debug_prepare.debugger': 'gdb or lldb, by name or path; default: gdb, else lldb, from PATH',
+    'cli.debug.no_debugger': (
+        'no debugger was found. Install GDB (on Windows it comes with MinGW-w64) or LLDB and put it on PATH, '
+        'or name one with --debugger'
+    ),
+    'cli.debug.debugger_not_found': "debugger '{name}' was not found; give --debugger the path of gdb or lldb",
+    'cli.debug.not_a_function_name': '--function must be a C function name',
+    'cli.debug.program_in_use': '{path} cannot be replaced; close the debugger that is still open on it',
+    'cli.debug.launch_kept': '{path} was not replaced: it was changed after ectt wrote it',
     'cli.op.generate-harness.summary': "write a unit's harness and external stubs into an output root",
     'cli.op.host-run.summary': 'parity-gated, profile-labelled execution of a recorded suite',
     'cli.op.operation.cancel.summary': 'Request cancellation of a running operation by its session ID.',
