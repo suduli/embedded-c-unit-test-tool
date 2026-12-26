@@ -255,6 +255,7 @@ def _convert(
         global_inits=inits,
         global_expectations=finals,
         local_arguments=local_arguments,
+        call_order=case.expected.call_order,
     )
 
 

@@ -80,7 +80,17 @@ set:
 - `expected.comparison`: `<target>: {absolute: "0.001"}`, where the target is
   `return` or a name in `expected.globals`; required for every float/double
   expectation and allowed for nothing else;
-- `stubs`: behaviour and `expect_calls` for functions listed in `--stubs`.
+- `stubs`: behaviour, `expect_calls` and `expect_args` for functions listed in `--stubs`;
+- `expected.call_order`: every stub call the case makes, in order, as a list of names.
+
+```yaml
+expected:
+  call_order: ["bus_lock", "bus_read", "bus_unlock"]
+stubs:
+  bus_read:
+    mode: "default"
+    expect_args: {"address": ["0x10", "", "0x12"]}
+```
 
 ```yaml
 inputs:
@@ -108,8 +118,29 @@ A global must be defined or declared in the unit's source file and not be
 leaves in them, so give every global the function reads an initial value if you
 call the cases yourself in one process (`build-run` starts a process per case).
 
-When any case sets `stubs`, `stubs.c` is the programmable form and
+When any case sets `stubs` or `expected.call_order`, `stubs.c` is the programmable form and
 `ectt_stubs.h` is written beside it.
+
+`expect_args` names parameters of the stubbed function; entry n of a list is call n of this case,
+and `""` leaves that call unchecked. Only integers, `_Bool` and enums can be checked: a pointer,
+struct, union, float or unrecorded type is refused. A floating literal as the expected value is refused
+too, but a floating macro or cast (`HALF`, `(float)3/2`) is not seen as one and is truncated to an
+integer, as one given for `expected.return` already is. A check on a call the case did not make fails
+with `not-called`, whatever an earlier case passed; a check past the stub's 16-call journal fails
+with `not-recorded`. A wrong value is reported as `<name>_call<n>_<parameter>`.
+
+`call_order` is the exact sequence over all the stubs, so a call that is missing, added or moved
+fails it, also a call to a stub the list does not name. It is reported as `stub_call_order`; the
+actual value is the number of calls made, `other-order` when that number matches, or
+`not-recorded` past 64 calls. A dependency whose stub cannot be programmed (variadic, or with a function
+pointer or array parameter) records no call, so its calls are not part of the order. A case that gives it starts from reset stubs when an earlier test in
+the same process left calls behind. An empty list in the file is refused, since it would check
+nothing: leave the key out.
+
+A newer tool is needed for both keys: an older one refuses the file, naming the unknown key. A
+file that uses neither is read and written as before. The CSV interchange is not protected the same
+way: an older version importing one drops `expect_args` and reports only a digest mismatch (a CSV
+with the call order column it refuses).
 
 Anything else is refused by name and nothing is written: globals that are
 static, whole arrays, structs or unions, pointers (their members and elements
@@ -184,6 +215,43 @@ on the command line. Cross compilers are also **not yet available**.
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
+Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
+folder written as `.`) and, for the unit and each further source, the project files it is compiled from and the files
+the compiler takes arguments from (`@file`, nested ones too, and `-specs=`), with their SHA-256, line endings read as
+LF (`null`: cannot be told). It also says whether the unit was compiled inside the harness (`--expose-statics`) and,
+for a unit that uses `__has_include`, holds a digest of the lines its conditionals kept.
+
+## `debug-prepare`
+
+Build one test for a debugger and print the command that starts it. Nothing is run and no debugger is started.
+
+| argument | required | meaning |
+| --- | --- | --- |
+| `--root` | yes | project root, as for `build-run` |
+| `--unit` | yes | the unit under test |
+| `--harness` | yes | the folder holding `harness.c` |
+| `--output` | yes | build folder outside the project |
+| `--test` | yes | the test or test case to debug |
+| `--sources` | no | further sources to link, as for `build-run` |
+| `--test-cases` | no | the `.tests` file given to `generate-harness`; needed when the harness holds cases |
+| `--cflags` | no | JSON list of extra compiler flags |
+| `--function` | no | function to stop in. Default: the case's function; a hand-written test names none, so it stops at the start of the test |
+| `--debugger` | no | `gdb` or `lldb`, by name or path. Default: `gdb`, else `lldb`, from PATH |
+
+The harness is built with `-g -O0`, without coverage or sanitizers. The output is JSON: `argv` (the command, as a
+list of arguments), `cwd` to start it in, `program`, `test`, `breakpoint`, `stops_at` (`function` or `test`),
+`debugger` and `launch_json`. A harness that does not build gives the output of `build-run` with
+`outcome` `build_failed`.
+
+What gdb is to do is in `ectt_debug.gdb` in the `--output` folder, and `argv` names it and the program relative to
+`cwd`, so start the command there. No argument holds a space: the `gdb.exe` of some MinGW builds is a wrapper that
+splits one at a space.
+
+`.vscode/launch.json` in the `--output` folder holds the same launch for VS Code: open that folder, and use the
+C/C++ extension for gdb or CodeLLDB for lldb. A file there that was edited by hand is left as it is, and
+`launch_json_kept` says so. The project's own `.vscode` is never written.
+
+On Windows, MinGW gcc and gdb cannot open a path with characters outside the system's code page.
 
 ## `project-tree`
 
@@ -272,9 +340,14 @@ ectt coverage-annotate --root . --environment host --unit src/a.c
 
 Each line of the unit is `covered` (executed), `partial` (executed, but a block of it was not) or `uncovered`.
 When a line was executed in several runs, the counts add up, and a block counts as unexecuted if any run left it
-unexecuted. `justified` is not produced yet: recording justifications is WP-COV-09, and the fields that will carry
-them (`justification_id`, `invalidated`, `justifications`) are already in the output with empty values, so that
-adding them changes no format.
+unexecuted. A line that did not run, and that a justification of what was compiled covers, is `justified` and carries
+its `justification_id` (see `justification-add`); a line that ran is never shown as justified. `justifications` is
+`recorded` when the unit has any, of lines or of conditions, and `not_recorded` otherwise. `invalidated` lists the ids
+of those that no longer apply because the source, an included file, a build flag or the way it is compiled changed.
+`unverifiable` lists those
+not counted because what was compiled cannot be told, and `problems` says so; with no coverage document at all, neither
+list names any. A justification changes no
+coverage figure: `project-tree` and the thresholds count only what ran. A damaged `coverage/justifications.yaml` is an error.
 
 When the unit has no coverage, `measured` is false and `reason` is `no_coverage_data`. When its source file is
 missing, `reason` is `source_missing` and there are no lines. Coverage measured before the source changed is left
@@ -287,6 +360,119 @@ ones and `stale` is `true`. Measure again after a checkout.
 | `--root` | yes | project root directory |
 | `--environment` | yes | the environment whose coverage is read |
 | `--unit` | yes | the unit, as the tree names it (a source path) |
+
+## `report-generate`
+
+Write one report of the latest results of an environment, or of one of its units, and print where it is, as JSON.
+It builds and runs nothing.
+
+```
+ectt report-generate --root . --environment host --kind html
+ectt report-generate --root . --environment host --unit src/a.c --kind junit
+```
+
+| kind | file name ends | content |
+|---|---|---|
+| `html` | `.html` | tests, coverage and annotated source |
+| `pdf` | `.pdf` | tests and coverage, paginated |
+| `text` | `.txt` | tests and coverage |
+| `junit` | `.junit.xml` | test results |
+| `lcov` | `.info` | line and function coverage |
+| `cobertura` | `.cobertura.xml` | line counts and rates of each unit; the per-line detail is in `lcov` |
+
+The file is `<output folder>/<environment>/reports/environment<ending>`, or `<unit>-latest<ending>` for one unit, and
+replaces the one made before. Results and coverage are read as `project-tree` reads them, so the two agree: a result
+older than its case or its sources is `not_run`. A report is partial when a test has no current result, a unit has a
+note, such as a failed build, a unit of the scope has no test or, where coverage is measured, no current coverage,
+or a file of the project or of its results cannot be read; `partial` and `notes` in the output say so and why. A unit
+without current coverage is not listed in the coverage figures at all, so those cover less than the scope. The HTML, PDF and text reports say `partial: yes`, without the notes. JUnit XML, LCOV and
+Cobertura XML have no place for it, so there only the command's output and the window say it (in JUnit a test without
+a current result is `skipped`). When the scope covers several units, a test is named `<unit>:<test>`. White space in a
+name is written `%20`.
+
+`tests` in the output counts the outcomes. The HTML, PDF and text reports name the tool version, the compiler as the
+run recorded it, the target and `executed_at`, which is when the newest run behind the report ended, or `unknown`
+when no current result exists. JUnit XML, LCOV and Cobertura XML carry none of these. When the scope has no data for
+the kind (no test for `junit`, no coverage for `lcov` and `cobertura`, neither for the others), nothing is written and
+the command is refused.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project directory |
+| `--environment` | yes | the environment whose results are reported |
+| `--kind` | yes | `html`, `pdf`, `text`, `junit`, `lcov` or `cobertura` |
+| `--unit` | no | report only this unit, as the tree names it; without it, every unit |
+
+## `justification-add`
+
+Record why a line or a condition cannot be covered by test (coverage by analysis). It is written to
+`coverage/justifications.yaml` in the project and printed as JSON.
+
+```
+ectt justification-add --root . --environment host --unit src/a.c --line 12 \
+    --author "A. Reviewer" --date 2026-12-25 --rationale "Defensive: the caller never passes a negative length"
+```
+
+The construct must be uncovered in the unit's current coverage, merged over the environment's runs as `project-tree`
+merges it. A line that ran (`covered` or `partial`), a line with no instrumented code, a unit with no coverage or with
+coverage measured before the source changed, a construct already justified, and coverage whose build cannot be told
+(see below) are refused.
+
+One condition of a decision is justified by adding `--condition`, `--expression` and `--analysis`; `--line` is then the
+decision's line, and all three are as `coverage-run` shows them in `measurement.decisions`. It needs GCC 14 or later
+and an analysis of the source as it is now. A condition shown both ways, one that cannot be told apart from another
+decision on the same line, and one whose missing outcome is not known (some ternaries) are refused.
+
+```
+ectt justification-add --root . --environment host --unit src/a.c --line 20 --condition 1 \
+    --expression "a > 0 && b > 0" --analysis build/analysis/analysis.json \
+    --author "A. Reviewer" --date 2026-12-25 --rationale "b is checked by the caller"
+```
+
+Each record holds its id, file, lines, author, date, rationale and `source_digest` (a condition also its index,
+expression and function). The digest is of what the coverage was compiled from, as `build-run` recorded it: the unit,
+the files below the project root that it includes, the compiler flags and the files they are read from (`@file`,
+nested ones too, and `-specs=`, wherever they are), and whether the unit was compiled inside the harness
+(`--expose-statics`). For a unit that uses `__has_include` it is also of the lines its conditionals kept, so a header
+that is only asked for counts. A change to any of them stops the record applying: it is then reported as invalidated
+and the construct reads as uncovered until you justify it again. Coverage whose files have changed since it was
+measured cannot be justified, whatever their time stamps say. A file added since (a header earlier on the include
+path, or one `__has_include` asks for) is seen when you measure again. A clean rebuild, another checkout folder or
+other line endings change nothing.
+
+A record does not count, and is reported as unverifiable, when that cannot be told: a gcov document without the
+`inputs.json` of its run beside it (copied in by hand, or from an earlier version of the tool), a listed file that is
+gone or cannot be read, or coverage merged from runs with different flags or files. Measure again with
+`build-run --coverage`. A `-specs=` file that only the compiler finds, in its own folders, cannot be read, and one with
+`%include` in it is treated the same: a record is not counted for such a build.
+
+Not checked: other files outside the project root (compiler and vendor headers), objects and libraries that are
+linked in, the compiler version, environment variables such as `CPATH`, and, with `--expose-statics`, the text of the
+harness itself. A flag that names a folder outside the project differs between machines, so a record made with it
+applies only where the flag reads the same; so does an argument file that spells out the project folder. With
+`__has_include`, conditionals that follow the platform keep other lines on another platform, and the record lapses
+there.
+
+The store is an authored file to keep under version control; to withdraw a justification, delete its entry, and delete
+the file with the last one (a `justifications:` key with nothing under it is refused). There is no command for that
+yet. A record names no environment: it applies wherever the construct did not run and the same files and flags were
+compiled. Where they differ it is listed as invalidated, and the construct can be justified again for that build. The
+old record stays listed until you delete its entry.
+
+`justified` is never counted as covered.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--environment` | yes | the environment whose coverage shows the construct uncovered |
+| `--unit` | yes | the unit, as the tree names it (a source path) |
+| `--line` | yes | the line, or the line of the condition's decision |
+| `--author` | yes | who justifies it |
+| `--date` | yes | the date of the justification, `YYYY-MM-DD`; the engine does not read the clock |
+| `--rationale` | yes | why it cannot be covered by test |
+| `--condition` | no | the condition's index from 0 |
+| `--expression` | no | the decision's expression (with `--condition`) |
+| `--analysis` | no | the analysis model of this source (with `--condition`) |
 
 ## `host-run`
 
@@ -308,6 +494,13 @@ Run a recorded suite on the host, only if host and target plans match.
 
 Plan and measure MC/DC-aware coverage for one unit. It does not build or run
 anything; it reads a gcov document you captured.
+
+When the project at `--root` has justifications for the unit and `--gcov` is given, the output adds
+`justifications`, each with a `state` of
+`valid`, `invalidated` or `unverifiable` (the `--gcov` document is not the one `build-run` published, or has no
+`inputs.json` beside it; see `justification-add`), and the HTML report lists them with author, date and rationale, shows a justified line as
+`justified` and marks a justified condition. The measurement and every coverage figure are the same with or without
+them.
 
 | option | required | value |
 |---|---|---|
@@ -497,7 +690,7 @@ Print what a case of one function can hold: its parameters in declaration order,
 name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). Each parameter and global has a `shape`, the tree of its members and elements (`kind`, `type`, `members`,
 `length`, `element`, enumeration `names`, integer `min` and `max`); `return_shape` is the same for the return. A
 parameter whose shape cannot be given is not `usable`;
-`return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `input` and `expected` say whether the harness can set or check a global,
+`return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `stubs` lists the unit's external dependencies, the functions its harness stubs: `name`, `return` (the declared type, `""` for `void`), `return_why_not` (why no return value can be given, as for a struct, else `""`), `outs` (the parameters a stub can write through), `args` (the parameters whose value a case can check) and `why_not` (why a case cannot program it, else `""`). `input` and `expected` say whether the harness can set or check a global,
 with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
 or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
 static function are refused. Run `analyze` first.
@@ -513,7 +706,9 @@ static function are refused. Run `analyze` first.
 Print the cases of one `.tests` file, with the SHA-256 `digest` of the file and the number of `comments` in it. A file
 that does not exist gives no cases and an empty digest. With `--unit`, `unit_files` lists the files holding cases of
 that unit and `taken_ids` the ids it uses in files other than the one shown; `--file` may then be left out, and the
-unit's first file (or `tests/<unit key>.tests`) is used.
+unit's first file (or `tests/<unit key>.tests`) is used. Each case names its stubbed dependencies in `stubs` and gives
+their settings, as the file holds them, in `stub_specs`; `call_order` is the expected sequence of stub calls, `[]` when
+not checked.
 
 | option | required | value |
 |---|---|---|
@@ -525,7 +720,7 @@ unit's first file (or `tests/<unit key>.tests`) is used.
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
 `unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
-`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. Only edited cases change. The save is refused
+`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text), `expect_args` (parameter name to a list of values, one per call, `""` for a call not checked) and `out_parameters` (parameter name to value). `call_order` is a list of dependency names; `[]` or `null` removes it. A value that is not a plain C expression, an expected argument with a quote or backslash, a name that is not a C identifier, and any other key, are refused. Save does not read the analysis: a setting or call order for a function that is not a dependency of the unit, a return value for a `void` function, a number for a struct or union return, an argument that cannot be compared or an output parameter the stub does not have is saved, and `generate-harness` then refuses the whole unit, naming the case. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
 stays stale. Removing an expected global also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
