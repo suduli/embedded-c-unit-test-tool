@@ -25,3 +25,37 @@ runtime-evidence run.
 |---|---|---|---|
 | **TOOL-TGT-030** | The tool shall execute the test harness on physical target hardware via a debug probe. | `src/ectt/ext/probe.py` (`ProbeDescriptor`, `plan_probe_run`, `ProbePlan`, `UnknownProbeError`), re-exported by `src/ectt/ext/__init__.py` | **Guarantee:** probe execution is planned from declarative frozen descriptors for the documented probe families (OpenOCD, pyOCD, J-Link) — the plan carries the composed run command, target and harness path, deterministically serialisable; unknown families, templates without `{target}`/`{harness}` slots and blank targets/harnesses are named errors.<br><br>**This is why WP-EXT-02 lands as PARTIAL:** plan composition is verified here; executing against physical hardware with real probes is outside this environment and is recorded as pending a runtime-evidence run.<br><br>**Test evidence:** `tests/ext/test_probe.py` — `test_probe_run_plan_composed`, `test_unknown_probe_family_is_named_error`, `test_blank_target_or_harness_are_named_errors`, `test_template_without_slots_is_named_error`, `test_descriptors_are_frozen_and_deterministic`. |
 | **TOOL-TGT-040** | The tool shall support flashing target hardware via OpenOCD, pyOCD, and J-Link. | `src/ectt/ext/probe.py` (`plan_flash`, `openocd_descriptor`, `pyocd_descriptor`, `jlink_descriptor`, `PROBE_FAMILIES`) | **Guarantee:** all three documented flashing tools have concrete flash command compositions — OpenOCD (`program <harness> verify reset exit`), pyOCD (`pyocd flash --target <target> <harness>`), J-Link (`-device <device> -if swd` with command file) — each carrying target and harness from the plan inputs; blank target or harness refuses the plan with a named error.<br><br>**Test evidence:** `tests/ext/test_probe.py` — `test_documented_flashing_tools_have_descriptors`, `test_flash_plan_composed_for_each_tool` (7 tests total, green in the WP-EXT-02 gate run: 797 passed, 4 skipped). |
+
+## Human checklist: real debug probe (#78)
+
+Not yet done by anyone. Needs a board, a probe and at least one of OpenOCD, pyOCD or J-Link.
+
+**Prerequisites.** The link step (`ectt.bld.crosslink`, PR 525) on your checkout, and
+`arm-none-eabi-gcc`. Generate a harness with tests in it. Then:
+
+- in the unit's header, declare `void target_write(const char *text);` and
+  `#define ECTT_STREAM_WRITE(text) target_write(text)`, so the harness does not use `stdio`
+  (as `tests/tch/test_cross_compile_real.py` does);
+- write `target_write` for your target's UART (or semihosting), from that target's own manual;
+- write a `main` that runs each test as `ectt_begin_test("<name>"); ectt_test_<name>();
+  ectt_end_test();` (without these calls no `RESULT` line is printed);
+- link with `write_cortex_m_support` and `cortex_m_link_command` (the pattern is in
+  `tests/tch/test_cross_link_real.py`).
+
+The shipped linker script has a generic memory map
+(256 KiB flash at 0, 64 KiB RAM at 0x20000000); a part with another map needs its own script. No C
+library is linked. No `ectt` command links or runs anything: you run the composed lines yourself.
+
+| Step | Action | Expected | Record |
+|---|---|---|---|
+| 1 | Note board, part number, probe, and each tool's version | | The list |
+| 2 | `plan_flash(openocd_descriptor("<board cfg>"), "<target>", "<image.elf>").command_line`, then run it | Programming and verification succeed | Command line, output |
+| 3 | The same with `pyocd_descriptor("<pyOCD target>")` | Flashing succeeds | Command line, output |
+| 4 | The same with `jlink_descriptor("<device>")`, after writing the `flash.jlink` command file it names (`ectt` does not write it) | Flashing succeeds | Command line, command file, output |
+| 5 | `plan_probe_run(...)` for each tool, or reset the board, and capture the UART | The harness's `RESULT` lines appear | Command line, serial log |
+| 6 | Break one expected value, relink, flash, run | That test reports `fail` | Serial log |
+
+The composed lines have never been run. Read them before running: the OpenOCD flash line ends
+`reset exit` and then passes a further `target` command, the pyOCD run line starts a GDB server
+rather than running the image, and both J-Link lines need command files you write. Record any line
+that had to change; that is the evidence for a follow-up fix.
