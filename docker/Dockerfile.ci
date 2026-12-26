@@ -1,0 +1,37 @@
+# ectt with a host GCC, for CI pipelines (TOOL-INS-090, #173).
+#
+# The base image is not named here: pass a gcc:14 image pinned by digest, so that no
+# digest is ever invented and a rebuild starts from the same bytes. VERSION must be the
+# version in pyproject.toml, and should also be the tag:
+#
+#   docker build -f docker/Dockerfile.ci \
+#       --build-arg BASE_IMAGE=gcc:14@sha256:<digest> \
+#       --build-arg VERSION=<version> -t ectt-ci:<version> .
+#
+# Debian package versions are not pinned: rebuilds may pick up security updates.
+# NOT YET BUILT OR RUN by anyone.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG VERSION
+ARG ECTT_BUILD_ID=unset
+LABEL org.opencontainers.image.version="${VERSION}"
+ENV ECTT_BUILD_ID="${ECTT_BUILD_ID}"
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml README.md LICENSE /opt/ectt/
+COPY src /opt/ectt/src
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir /opt/ectt
+ENV PATH="/opt/venv/bin:${PATH}"
+
+# The image version and the installed version move together.
+RUN test "$(python -c "from importlib.metadata import version; print(version('ectt'))")" = "${VERSION}"
+
+# Run the CLI with: python -m ectt.cli <operation>
+RUN gcc --version && python -m ectt.cli version
+
+RUN useradd --create-home ectt
+USER ectt
+WORKDIR /work
