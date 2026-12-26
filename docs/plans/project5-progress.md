@@ -47,12 +47,12 @@
 | 3.2 | #136 | feature/136-ranged-inputs | 557 | merged; TOOL-UIX-010 not met (no CLI for ranges); a float global saved blank loses its tolerance | |
 | 3.4 | #137 | feature/137-c-test-editor | 554 | merged; a separate .c test file can be edited but not built | |
 | 3.5 | #139 | feature/139-mcdc-detail | 556 | merged; no independence pairs (GCC records none) | |
-| 3.3 | #135 | feature/135-stub-view | 558 | draft, CI green; argument and call-order checks added; stubbing cannot be switched off per function; only integer and enum arguments are compared | review |
+| 3.3 | #135 | feature/135-stub-view | 558 | merged; stubbing cannot be switched off per function; only integer and enum arguments are compared | |
 | 3.6 | #140 | | | blocked: no control-flow-graph provider (TOOL-PAR-070 deferred, #28) | answer the question below |
-| 3.7 | #142 | feature/142-justification | 559 | draft, CI green; a justification lapses when the build differs; project tree, summary, certification and (with 562) `report-generate` reports ignore justifications | review |
-| 3.8 | #144 #118 | feature/144-trace-matrix | 561 | draft, CI green; refuses the matrix on unreadable or left-out results, but after a source rename it can read `pass` until every environment is rerun; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | review |
-| 3.9 | #138 | feature/138-debugger-launch | 560 | draft, CI green; lldb, the console window and launch.json in VS Code not tried; Debug can leave earlier results stale | review |
-| 3.10 | #143 | feature/143-report-panel | 562 | draft, CI green; a unit with no test makes a report that covers it partial; a case whose unit is in no environment is left out and the report still says `partial: no`; REP-060/110/120/140/150 not met, REP-070 partly | confirm the partial rule |
+| 3.7 | #142 | feature/142-justification | 559 | merged; project tree, summary, certification and `report-generate` reports ignore justifications | |
+| 3.8 | #144 #118 | feature/144-trace-matrix | 561 | merged; refuses the matrix on unreadable or left-out results, but after a source rename it can read `pass` until every environment is rerun; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | |
+| 3.9 | #138 | feature/138-debugger-launch | 560 | merged; lldb, the console window and launch.json in VS Code not tried; Debug can leave earlier results stale | |
+| 3.10 | #143 | feature/143-report-panel | 562 | merged; a unit with no test makes a report that covers it partial; a case whose unit is in no environment is left out and the report still says `partial: no`; REP-060/110/120/140/150 not met, REP-070 partly | confirm the partial rule |
 
 ## Waiting on the owner
 
@@ -65,8 +65,8 @@
 - #50: CBMC needs one value per parameter, so struct parameters need a change to the test case format.
 - TASKING and Green Hills compiler options need the vendors' current manuals.
 - #152, #161 and #182 wait on you.
-- #142: `design/SDD-003-data-model.md` binds a justification to the justified source region; PR 559 binds it to
-  what the unit was compiled from. Proposed wording: "a justification is bound to the digest of what the unit is
+- #142: `design/SDD-003-data-model.md` binds a justification to the justified source region; main now binds it to
+  what the unit was compiled from (PR 559), so the two disagree. Proposed wording: "a justification is bound to the digest of what the unit is
   compiled from: flags, defines, the project files it includes and the argument files". Approve it or say which you want.
 - #140: may a builder over libclang's C syntax tree be the control-flow-graph provider (DSN-ANA-040)?
 
@@ -79,10 +79,13 @@
 - Windows: `test-case-show` and `test-case-save` fail on redirected output for text outside the code page; save has
   already written the file. `analyze` fails the same way for such a unit name.
 - A test whose expected return is written as `ectt_actual_value`, the harness's own name, compares the result with
-  itself and passes. PR 558's argument checks use the same comparison.
+  itself and passes. Argument checks (`expect_args`) use the same comparison.
 - A flag changed inside an `@file` passed to `--cflags` leaves the tree's results current and passing until the unit
   is run again.
 - `docs/user/gui.md` says the window does nothing a terminal cannot; the ranged inputs of 3.2 have no command.
+- `report-generate` ignores justifications: a line `coverage-annotate` shows as justified reads uncovered.
+- A report reads `partial: no` while a case whose unit is in no environment is left out. For a mis-cased unit
+  `trace-matrix` refuses over the same project.
 
 ## Merge check
 
@@ -145,10 +148,11 @@ Order: 555, 557, then 554 and 556. Squash-merging 555 makes 557 conflict in `doc
 
 ## Merging Phase 3 batch 2
 
-Not merged. Tested locally in the order 558, 560, 562, 559, 561 on main at e5faea6: 6258 passed,
-15 skipped, coverage 96 % (tree 64a493a), ruff, mypy, plan_check, trace_check and licence_check clean (a first run failed one load-sensitive timing
-test, `test_reexecute_isolated_reports_a_hang_as_a_timeout`; the rerun was clean).
-Heads: 8c5098f, 37b5a65, 0b843b8, d39d40d, 80e71b5. Nothing was tried on a real desktop.
+Done on 2026-12-26 at e23071c, in the order 558, 560, 562, 559, 561, with main merged into each branch before
+its squash merge. The resulting tree (64a493a) is the one tested beforehand: 6258 passed, 15 skipped, coverage
+96 %, ruff, mypy, plan_check, trace_check and licence_check clean (a first run failed one load-sensitive timing
+test, `test_reexecute_isolated_reports_a_hang_as_a_timeout`; the rerun was clean). Nothing was tried on a real
+desktop. The notes below are the record of the conflicts.
 
 1. 558, 560 and 562 merge without conflicts.
 2. **559** conflicts in `docs/user/commands.md`, `api/catalogue.py`, `cli/dispatch.py`, `cli/test_case_commands.py`
@@ -159,8 +163,4 @@ Heads: 8c5098f, 37b5a65, 0b843b8, d39d40d, 80e71b5. Nothing was tried on a real 
    sections, both sets of messages, both tabs in `window.py` (panel, tab list, spacing, tree listeners) and both new
    fields in `tree.py` (`execution` and `lost`). Join its two `collections.abc` imports into one line.
 
-After each squash merge, merge main into the next branch before merging it.
-
-After all five are merged, one follow-up is needed for two clashes no single branch can fix: `report-generate`
-ignores justifications that `coverage-annotate` shows, and a report reads `partial: no` over a mis-cased unit while
-`trace-matrix` refuses.
+Still to do, in one follow-up: the two report items and the `@file` item under "Found on main".
