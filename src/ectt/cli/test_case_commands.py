@@ -24,6 +24,7 @@ from ectt.gen.errors import GenError
 from ectt.gen.globals import resolve_global_exposures, spell_type
 from ectt.gen.harness_run import external_direct_callees
 from ectt.gen.stubctl import (
+    _IDENTIFIER,
     STUB_MODES,
     _checked_value,
     out_parameter_names,
@@ -270,7 +271,10 @@ def _json(text: str, option: str) -> list[Any]:
 
 
 def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
-    """The stub entry an edit asks for, refused when no harness could be generated from it."""
+    """The stub entry an edit asks for, refused when badly formed.
+
+    Save does not read the analysis, so whether the stub and its outputs exist is left to ``generate-harness``.
+    """
     if spec is None:
         return None
 
@@ -283,7 +287,7 @@ def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
         stub = parse_stub(name, spec, case_id=case_id)
     except TcmError as exc:
         raise CliError(text_for("cli.test_case.invalid_edit", why=exc.message), reason="invalid_edit") from exc
-    if not name.isidentifier() or not all(out.isidentifier() for out in stub.out_parameters):
+    if not all(_IDENTIFIER.match(n) for n in (name, *stub.out_parameters)):  # ASCII, as the generator takes it
         raise refuse("has a name that is not a C identifier")
     if stub.mode not in STUB_MODES:
         raise refuse(f"has unknown mode '{stub.mode}' (expected one of {', '.join(STUB_MODES)})")
@@ -292,7 +296,7 @@ def _stub(name: str, spec: Any, case_id: str) -> StubSpec | None:
     if stub.mode == "sequence" and not stub.returns:
         raise refuse("needs at least one return value")
     if stub.mode == "callback":
-        if len(stub.returns) != 1 or not stub.returns[0].isidentifier():
+        if len(stub.returns) != 1 or not _IDENTIFIER.match(stub.returns[0].strip()):
             raise refuse("needs the callback's C name as its single entry")
         values: tuple[str, ...] = tuple(stub.out_parameters.values())
     else:

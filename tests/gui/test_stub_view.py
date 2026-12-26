@@ -13,6 +13,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication
 
+from ectt.gui.rangedialog import RangeDialog
 from ectt.gui.stubview import StubDialog
 from ectt.gui.window import MainWindow
 from ectt.prj.environments import (
@@ -173,7 +174,7 @@ def test_stubs_set_in_the_view_are_saved_run_and_fail_when_the_expectation_is_wr
     # c.1 sees 1 + 2 + 10; c.2 programs nothing, so its stubs return 0.
     counts = _run(app_instance, window)
     assert (counts.get("pass"), counts.get("fail")) == (1, 1), window.tree.console.toPlainText()
-    assert [f[0] for f in _failures(window)] != ["get_value_expect_calls"]
+    assert [f[1:] for f in _failures(window)] == [("13", "0")]
 
     _open(window)
     _configure(window, monkeypatch, {"get_value": {"mode": "sequence", "returns": "1\n2", "expect": "3"}})
@@ -198,8 +199,19 @@ def test_copies_and_ranges_keep_their_stubs_and_removing_the_last_one_still_runs
     stored = _stored(root)
     assert stored[copied].stubs == stored["c.1"].stubs != ()
 
-    ranged = session.copy("c.1")  # what Ranges does for each value
-    assert window.editor.save() and _stored(root)[ranged].stubs == stored["c.1"].stubs
+    def one_value(dialog: RangeDialog) -> int:
+        dialog.table.item(0, 1).setText("5")
+        dialog.table.item(0, 2).setText("5")
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(RangeDialog, "exec", one_value)
+    _open(window)
+    window.editor.ranges_button.click()
+    (ranged,) = set(window.editor.session.rows()) - set(stored)
+    assert window.editor.save(), window.editor.message.text()
+    session = window.editor.session
+    assert _stored(root)[ranged].stubs == stored["c.1"].stubs
     session.remove(ranged)
     session.remove(copied)
     assert window.editor.save()
@@ -237,10 +249,12 @@ def _expect_return(root: Path, case_id: str, value: str) -> None:
         ({"mode": "nonsense"}, "unknown mode"),
         ({"mode": "default", "out_parameters": {"a b": "1"}}, "not a C identifier"),
         ({"mode": "callback", "returns": ["f()"]}, "callback"),
+        ({"mode": "callback", "returns": ["größe"]}, "callback"),  # a Python identifier, not a C one here
+        ({"mode": "default", "out_parameters": {"wért": "1"}}, "not a C identifier"),
         ({"mode": "default", "argument_checks": {}}, "unknown key"),
     ],
 )
-def test_a_stub_setting_no_harness_could_be_made_from_is_not_written(
+def test_a_badly_formed_stub_setting_is_not_written(
     root: Path, spec: dict[str, object], why: str
 ) -> None:
     path = root / "tests" / "calc.tests"
