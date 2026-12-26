@@ -46,6 +46,7 @@ from ectt.cov.justification import (
     compute_source_digest,
     evaluate_justification,
 )
+from ectt.cov.llvm_mcdc import LLVM_MCDC_FORM, LLVM_MCDC_MECHANISM, measure_llvm_mcdc
 from ectt.cov.mcdc import (
     MCDC_FORM,
     MCDC_MECHANISM,
@@ -106,6 +107,9 @@ __all__ = [
     "DecisionCoverage",
     "McdcResult",
     "UnmeasuredDecision",
+    "LLVM_MCDC_FORM",
+    "LLVM_MCDC_MECHANISM",
+    "measure_llvm_mcdc",
     "mcdc_totals",
     "measure_mcdc",
     "COMPLETENESS_STATES",
