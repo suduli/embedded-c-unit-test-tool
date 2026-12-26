@@ -24,6 +24,7 @@ from ectt.prj.environments import (
     create_environment,
 )
 from ectt.prj.project import Project
+from ectt.prj.scopes import Scope, create_scope
 from ectt.rep.tree import unit_key
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
@@ -281,3 +282,62 @@ def test_an_unreadable_test_file_never_leaves_its_requirement_passing(tmp_path: 
     code, out, err = _cli("trace-matrix", "--root", str(made.root))
 
     assert code != 0 and not out and "tests/b.tests" in err, out + err
+
+
+def _failing_in_other(made: Made) -> Path:
+    """R1 passes in ``host`` and fails in ``other``; the folder of the failing results is returned."""
+    made.analyze()
+    made.run("host", A, "a")
+    made.run("other", A, "a", "--cflags", '["-DBROKEN"]')
+    assert rows(made.matrix())["R1"]["verdict"] == "failed"
+    return made.root / "build/ectt/other/results" / unit_key(A)
+
+
+@needs_gcc
+@pytest.mark.parametrize("damaged", ["results", "inputs", "no inputs", "journal", "environment", "scope"])
+def test_no_matrix_while_a_recorded_failure_could_be_missing(tmp_path: Path, damaged: str) -> None:
+    made = Made(tmp_path)
+    if damaged == "scope":
+        project = Project.open(made.root)
+        create_scope(project, Scope("both", (A, B)))
+        (made.root / "environments" / "other.env").unlink()
+        create_environment(project, Environment("other", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], scope="both"))
+    folder = _failing_in_other(made)
+    if damaged == "results":
+        (folder / "results.json").write_text("{", encoding="utf-8")
+    elif damaged == "inputs":
+        (folder / "inputs.json").write_text("{", encoding="utf-8")
+    elif damaged == "no inputs":
+        (folder / "inputs.json").unlink()
+    elif damaged == "journal":
+        inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+        (folder / "inputs.json").write_text(json.dumps({**inputs, "status": "incomplete"}), encoding="utf-8")
+        (folder / "results.partial.jsonl").write_text("not a result\n", encoding="utf-8")
+    elif damaged == "environment":
+        (made.root / "environments" / "other.env").write_text("name: [", encoding="utf-8")
+    else:
+        (made.root / "scopes" / "both.scope").write_text("name: [", encoding="utf-8")
+
+    code, out, err = _cli("trace-matrix", "--root", str(made.root))
+
+    assert code != 0 and not out, out
+    assert "no matrix" in err and "other" in err, err
+
+
+@needs_gcc
+def test_damage_that_cannot_hide_a_failure_leaves_the_matrix(tmp_path: Path) -> None:
+    """An older run a newer full run replaced, and coverage, say nothing about pass or fail."""
+    made = Made(tmp_path)
+    folder = _failing_in_other(made)
+    old = folder.parent / "older run"
+    shutil.copytree(folder, old)
+    (old / "results.json").write_text("{", encoding="utf-8")
+    os.utime(old / "inputs.json", ns=(1, 1))
+    for document in folder.rglob("*.gcov.json*"):
+        document.write_bytes(b"not coverage")
+
+    answer = made.matrix()
+
+    assert rows(answer)["R1"]["verdict"] == "failed"
+    assert any("older run" in problem for problem in answer["problems"])
+

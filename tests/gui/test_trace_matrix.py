@@ -174,3 +174,18 @@ def test_the_units_of_the_fixture_are_the_ones_shown(tmp_path: Path, window: Mai
 
     (link,) = _children(_top(panel)["R4"])
     assert link.text(0) == f"c.1 ({B})"
+
+
+def test_results_that_cannot_be_read_take_the_matrix_away(tmp_path: Path, window: MainWindow) -> None:
+    made = Made(tmp_path)
+    panel = _open(window, made)
+    assert "R1" in _top(panel)
+    folder = made.root / "build/ectt/host/results/somewhere"
+    folder.mkdir(parents=True)
+    (folder / "inputs.json").write_text("{", encoding="utf-8")
+
+    panel.refresh.click()
+    _wait(lambda: not panel.busy)
+
+    assert panel.tree.topLevelItemCount() == 0 and "no matrix" in panel.summary.text()
+

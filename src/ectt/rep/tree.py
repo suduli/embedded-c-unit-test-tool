@@ -166,6 +166,7 @@ class _Attempt:
     cases: tuple[str, ...]
     tests: tuple[str, ...] | None  # hand-written; None: the harness was never read
     records: tuple[ResultRecord, ...]
+    lost: str = ""  # why results this run recorded cannot be read
 
 
 @dataclass
@@ -178,6 +179,7 @@ class _Current:
     sources: frozenset[str] = frozenset()
     note: str = ""
     superseded: frozenset[str] = frozenset()  # folders of runs a newer full run replaced
+    lost: tuple[str, ...] = ()  # of the runs that count: results that cannot be read
 
 
 def unit_key(unit: str) -> str:
@@ -310,12 +312,14 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
     if status not in ("done", "build_failed", "incomplete"):
         raise ValueError(f"unknown run status {status!r}")
     records: tuple[ResultRecord, ...] = ()
+    lost = ""
     if status == "done":
         try:
             records = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME)))).results
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             # The run happened and its results are lost: it still supersedes older ones.
-            problems.append(f"results {label}: {exc}")
+            lost = f"results {label}: {exc}"
+            problems.append(lost)
             status = "incomplete"
     elif status == "incomplete" and path.with_name(JOURNAL_NAME).is_file():
         try:
@@ -323,7 +327,8 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
             lines = _read(path.with_name(JOURNAL_NAME)).split(b"\n")[:-1]
             records = tuple(r for line in lines for r in result_set_from_dict(json.loads(line)).results)
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            problems.append(f"results {label}: {exc}")
+            lost = f"results {label}: {exc}"
+            problems.append(lost)
     selected, tests = data["selected"], data["tests"]
     return _posix(str(data["unit"])), _Attempt(
         order=(path.stat().st_mtime_ns, label),
@@ -334,6 +339,7 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
         cases=tuple(str(i) for i in data["cases"]),
         tests=None if tests is None else tuple(str(i) for i in tests),
         records=records,
+        lost=lost,
     )
 
 
@@ -360,6 +366,7 @@ def _current(attempts: list[_Attempt]) -> _Current:
             out.runs[record.test_id] = _Run(record, attempt.sources, attempt.harness)
     out.hand_written = tuple(sorted(names))
     out.superseded = frozenset(a.order[1] for a in attempts) - frozenset(a.order[1] for a in layers)
+    out.lost = tuple(a.lost for a in layers if a.lost)
     last = layers[-1] if layers else None
     if last is not None and last.status != "done":
         out.note = "the last build failed" if last.status == "build_failed" else "the last run did not finish"
@@ -368,8 +375,8 @@ def _current(attempts: list[_Attempt]) -> _Current:
     return out
 
 
-def _load_results(directory: Path, problems: list[str]) -> dict[str, _Current]:
-    """What the runs below ``directory`` say, per unit."""
+def _load_results(directory: Path, problems: list[str], unread: list[str] | None = None) -> dict[str, _Current]:
+    """What the runs below ``directory`` say, per unit; ``unread`` gets the folders nothing is known of."""
     attempts: dict[str, list[_Attempt]] = {}
     for path in _files(directory, INPUTS_NAME):
         label = path.parent.relative_to(directory).as_posix()
@@ -377,12 +384,16 @@ def _load_results(directory: Path, problems: list[str]) -> dict[str, _Current]:
             unit, attempt = _attempt(path, label, problems)
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             problems.append(f"results {label}: {exc}")
+            if unread is not None:  # not even its unit is known
+                unread.append(problems[-1])
             continue
         attempts.setdefault(unit, []).append(attempt)
     for path in _files(directory, RESULTS_NAME):
         if not path.with_name(INPUTS_NAME).is_file():
             label = path.relative_to(directory).as_posix()
             problems.append(f"results {label}: ignored, there is no {INPUTS_NAME} saying what it was built from")
+            if unread is not None:
+                unread.append(problems[-1])
     return {unit: _current(found) for unit, found in attempts.items()}
 
 
@@ -732,8 +743,14 @@ def _aggregate(node: Node) -> None:
             node.function_total += child.function_total
 
 
-def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[Node, list[str]]:
-    """The whole tree of ``project`` and what could not be read."""
+def build_tree(
+    project: Project, model: AnalysisModel | None = None, lost: list[str] | None = None
+) -> tuple[Node, list[str]]:
+    """The whole tree of ``project`` and what could not be read.
+
+    ``lost`` gets what may hide a result, so a caller that gives a verdict can refuse to.
+    """
+    lost = [] if lost is None else lost
     problems: list[str] = []
     root = Node(id="project", kind="project", name=project.name, file="ectt.project")
     sources = _Sources(project.root)
@@ -757,11 +774,17 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         root.children.append(env_node)
         if entry.environment is None:
             env_node.notes.append(f"not usable: {entry.problem}")
+            lost.append(f"environment {entry.name}: {entry.problem}")
             continue
         results_dir = output / entry.name / "results"
+        before = len(problems)
         units = _environment_units(project, entry.environment, problems)
+        lost.extend(problems[before:])  # an unread scope drops its units and their results
         used_units.update(units)
-        ran = _load_results(results_dir, problems)
+        unread: list[str] = []
+        ran = _load_results(results_dir, problems, unread)
+        unread += (why for unit in units if unit in ran for why in ran[unit].lost)
+        lost.extend(f"environment {entry.name}: {why}" for why in unread)
         coverage = _load_unit_coverage(
             results_dir,
             project,

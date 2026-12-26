@@ -111,7 +111,11 @@ def _matrix(
     if unread:
         # A link, and the failing result behind it, would be missed and its requirement could read pass.
         raise CliError(text_for("cli.trace.tests_unreadable", problem="; ".join(unread)), reason="unreadable_test_cases")
-    tree, problems = build_tree(project, model)
+    lost: list[str] = []
+    tree, problems = build_tree(project, model, lost)
+    if lost:
+        # A failing result may be among what was not read, and a requirement could read pass.
+        raise CliError(text_for("cli.trace.results_unreadable", problem="; ".join(lost)), reason="unreadable_results")
     cases = {
         (unit, case.case_id): (case, path)
         for unit, found in loaded.items()
