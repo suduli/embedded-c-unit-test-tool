@@ -102,6 +102,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         project_commands,
         scope_commands,
         test_case_commands,
+        trace_matrix,
         tree_command,
         version_command,
     )
@@ -117,6 +118,7 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         **scope_commands.HANDLERS,
         **test_case_commands.HANDLERS,
         **tree_command.HANDLERS,
+        **trace_matrix.HANDLERS,
         **coverage_annotate.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,
         build_run.BUILD_RUN_COMMAND: build_run.run_build_run_command,

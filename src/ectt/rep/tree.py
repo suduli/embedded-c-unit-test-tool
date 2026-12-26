@@ -26,9 +26,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
-from collections.abc import Iterator
+import stat
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +63,7 @@ __all__ = [
     "build_tree",
     "filter_tree",
     "find_node",
+    "load_cases",
     "output_root_of",
     "unit_key",
 ]
@@ -165,6 +169,7 @@ class _Attempt:
     cases: tuple[str, ...]
     tests: tuple[str, ...] | None  # hand-written; None: the harness was never read
     records: tuple[ResultRecord, ...]
+    lost: str = ""  # why results this run recorded cannot be read
 
 
 @dataclass
@@ -177,6 +182,7 @@ class _Current:
     sources: frozenset[str] = frozenset()
     note: str = ""
     superseded: frozenset[str] = frozenset()  # folders of runs a newer full run replaced
+    lost: tuple[str, ...] = ()  # of the runs that count: results that cannot be read
 
 
 def unit_key(unit: str) -> str:
@@ -196,18 +202,104 @@ def _posix(path: str) -> str:
     return text
 
 
-def _files(directory: Path, pattern: str) -> list[Path]:
-    """Matching files really inside ``directory``, in name order."""
-    if not directory.is_dir():
-        return []
-    base = directory.resolve()
-    found: list[Path] = []
-    for path in directory.rglob(pattern):
-        if len(found) >= _MAX_FILES:
+def _is_link(entry: os.DirEntry[str]) -> bool:
+    """A symbolic link or a junction, told from what listing its folder already gave."""
+    if entry.is_symlink():
+        return True
+    if os.name != "nt":
+        return False
+    attributes = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
+    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _is_folder(entry: os.DirEntry[str]) -> bool:
+    try:
+        return entry.is_dir()
+    except OSError:  # a loop of links
+        return False
+
+
+def _walk(top: str, failed: Callable[[OSError], None]) -> Iterator[tuple[list[os.DirEntry[str]], list[os.DirEntry[str]]]]:
+    """The folders and the other entries of each folder from ``top`` down.
+
+    As ``os.walk``, symbolic folders are not entered; nor is a junction leading back to a folder it is in.
+    """
+    real = os.path.realpath(top)
+    pending = [(top, real, frozenset({real}))]
+    while pending:
+        folder, real, above = pending.pop()
+        try:
+            with os.scandir(folder) as listed:
+                entries = list(listed)
+        except OSError as error:
+            failed(error)
+            continue
+        folders = [e for e in entries if _is_folder(e)]
+        yield folders, [e for e in entries if e not in folders]
+        for entry in folders:  # without those the caller dropped
+            if entry.is_symlink():
+                continue
+            inner = os.path.realpath(entry.path) if _is_link(entry) else os.path.join(real, entry.name)
+            if inner not in above:
+                pending.append((entry.path, inner, above | {inner}))
+
+
+def _not_a_folder(directory: Path) -> Path | None:
+    """What stands where ``directory`` or a parent of it should be, such as a link to nothing."""
+    for part in (directory, *directory.parents):
+        if part.is_dir():
             break
-        if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(base):
-            found.append(path)
+        if os.path.lexists(part):
+            return part
+    return None
+
+
+def _files(directory: Path, pattern: str, left_out: list[str] | None = None) -> list[Path]:
+    """Matching files really inside ``directory``, in name order.
+
+    ``left_out`` gets what could hold a match and was not read.
+    """
+    missed = [] if left_out is None else left_out
+    if not directory.is_dir():
+        if (part := _not_a_folder(directory)) is not None:
+            missed.append(f"{part}: not a folder that can be read")
+        return []
+    base = os.path.realpath(directory)
+    found: list[Path] = []
+
+    def unlistable(error: OSError) -> None:
+        missed.append(f"{error.filename}: {error.strerror}")
+
+    def inside(path: str) -> bool:
+        return Path(os.path.realpath(path)).is_relative_to(base)
+
+    for folders, others in _walk(os.fspath(directory), unlistable):
+        for entry in list(folders):
+            if not _is_link(entry) or inside(entry.path):
+                continue
+            folders.remove(entry)  # a link that leads out is not followed
+            if any(fnmatch(f.name, pattern) for _, files in _walk(entry.path, unlistable) for f in files):
+                missed.append(f"{entry.path}: a link that leads elsewhere, not read")
+        for entry in others:
+            leads_out = _is_link(entry) and not inside(entry.path)
+            if leads_out and not os.path.exists(entry.path):
+                missed.append(f"{entry.path}: a link to nothing")
+            elif not fnmatch(entry.name, pattern):
+                continue
+            elif leads_out:
+                missed.append(f"{entry.path}: a link that leads elsewhere, not read")
+            elif entry.is_file() and not entry.is_symlink():
+                if len(found) >= _MAX_FILES:
+                    missed.append(f"{directory}: more than {_MAX_FILES} files named {pattern}, the rest not read")
+                    return sorted(found)
+                found.append(Path(entry.path))
     return sorted(found)
+
+
+def _recorded_name(root: Path, unit: str) -> str:
+    """The name ``build-run`` records for ``unit``: that of the file as it is on disk."""
+    real = (root / unit).resolve()
+    return real.relative_to(root).as_posix() if real.is_relative_to(root) else real.as_posix()
 
 
 def _read(path: Path) -> bytes:
@@ -277,11 +369,11 @@ class _Sources:
         return self._seen[relpath]
 
 
-def _load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
+def load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
     """Cases by unit path, each with the file it lives in."""
     by_unit: dict[str, list[tuple[DataDrivenTestCase, str]]] = {}
     seen: set[tuple[str, str]] = set()
-    for path in _files(root / "tests", "*.tests"):
+    for path in _files(root / "tests", "*.tests", problems):
         relpath = path.relative_to(root).as_posix()
         try:
             if path.stat().st_size > _MAX_BYTES:
@@ -309,12 +401,14 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
     if status not in ("done", "build_failed", "incomplete"):
         raise ValueError(f"unknown run status {status!r}")
     records: tuple[ResultRecord, ...] = ()
+    lost = ""
     if status == "done":
         try:
             records = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME)))).results
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             # The run happened and its results are lost: it still supersedes older ones.
-            problems.append(f"results {label}: {exc}")
+            lost = f"results {label}: {exc}"
+            problems.append(lost)
             status = "incomplete"
     elif status == "incomplete" and path.with_name(JOURNAL_NAME).is_file():
         try:
@@ -322,7 +416,8 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
             lines = _read(path.with_name(JOURNAL_NAME)).split(b"\n")[:-1]
             records = tuple(r for line in lines for r in result_set_from_dict(json.loads(line)).results)
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            problems.append(f"results {label}: {exc}")
+            lost = f"results {label}: {exc}"
+            problems.append(lost)
     selected, tests = data["selected"], data["tests"]
     return _posix(str(data["unit"])), _Attempt(
         order=(path.stat().st_mtime_ns, label),
@@ -333,6 +428,7 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
         cases=tuple(str(i) for i in data["cases"]),
         tests=None if tests is None else tuple(str(i) for i in tests),
         records=records,
+        lost=lost,
     )
 
 
@@ -359,6 +455,7 @@ def _current(attempts: list[_Attempt]) -> _Current:
             out.runs[record.test_id] = _Run(record, attempt.sources, attempt.harness)
     out.hand_written = tuple(sorted(names))
     out.superseded = frozenset(a.order[1] for a in attempts) - frozenset(a.order[1] for a in layers)
+    out.lost = tuple(a.lost for a in layers if a.lost)
     last = layers[-1] if layers else None
     if last is not None and last.status != "done":
         out.note = "the last build failed" if last.status == "build_failed" else "the last run did not finish"
@@ -367,21 +464,34 @@ def _current(attempts: list[_Attempt]) -> _Current:
     return out
 
 
-def _load_results(directory: Path, problems: list[str]) -> dict[str, _Current]:
-    """What the runs below ``directory`` say, per unit."""
+def _load_results(directory: Path, problems: list[str], unread: list[str] | None = None) -> dict[str, _Current]:
+    """What the runs below ``directory`` say, per unit; ``unread`` gets the folders nothing is known of."""
     attempts: dict[str, list[_Attempt]] = {}
-    for path in _files(directory, INPUTS_NAME):
+    left_out: list[str] = []
+    for path in _files(directory, INPUTS_NAME, left_out):
         label = path.parent.relative_to(directory).as_posix()
         try:
             unit, attempt = _attempt(path, label, problems)
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             problems.append(f"results {label}: {exc}")
+            if unread is not None:  # not even its unit is known
+                unread.append(problems[-1])
             continue
         attempts.setdefault(unit, []).append(attempt)
-    for path in _files(directory, RESULTS_NAME):
-        if not path.with_name(INPUTS_NAME).is_file():
+    for name in (RESULTS_NAME, JOURNAL_NAME):
+        for path in _files(directory, name, left_out):
+            if path.with_name(INPUTS_NAME).is_file():
+                continue
             label = path.relative_to(directory).as_posix()
-            problems.append(f"results {label}: ignored, there is no {INPUTS_NAME} saying what it was built from")
+            why = f"results {label}: ignored, there is no {INPUTS_NAME} saying what it was built from"
+            if name == RESULTS_NAME:
+                problems.append(why)
+            if unread is not None:
+                unread.append(why)
+    missed = list(dict.fromkeys(left_out))  # the same link is met once for each name
+    problems.extend(f"results {why}" for why in missed)
+    if unread is not None:
+        unread.extend(missed)
     return {unit: _current(found) for unit, found in attempts.items()}
 
 
@@ -731,12 +841,19 @@ def _aggregate(node: Node) -> None:
             node.function_total += child.function_total
 
 
-def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[Node, list[str]]:
-    """The whole tree of ``project`` and what could not be read."""
+def build_tree(
+    project: Project, model: AnalysisModel | None = None, lost: list[str] | None = None
+) -> tuple[Node, list[str]]:
+    """The whole tree of ``project`` and what could not be read.
+
+    ``lost`` gets what may hide a result, so a caller that gives a verdict can refuse to.
+    """
+    lost = [] if lost is None else lost
     problems: list[str] = []
     root = Node(id="project", kind="project", name=project.name, file="ectt.project")
+    root_path = project.root.resolve()
     sources = _Sources(project.root)
-    cases = _load_cases(project.root, problems)
+    cases = load_cases(project.root, problems)
     analysed: dict[str, Any] = {}
     digests: dict[str, str] = {}
     if model is not None:
@@ -756,11 +873,25 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         root.children.append(env_node)
         if entry.environment is None:
             env_node.notes.append(f"not usable: {entry.problem}")
+            lost.append(f"environment {entry.name}: {entry.problem}")
             continue
         results_dir = output / entry.name / "results"
+        before = len(problems)
         units = _environment_units(project, entry.environment, problems)
+        lost.extend(problems[before:])  # an unread scope drops its units and their results
         used_units.update(units)
-        ran = _load_results(results_dir, problems)
+        unread: list[str] = []
+        ran = _load_results(results_dir, problems, unread)
+        unread += (why for unit in units if unit in ran for why in ran[unit].lost)
+        # Results of a file the environment spells another way would be left out without a word.
+        for unit in units:
+            recorded = _recorded_name(root_path, unit)
+            if recorded != unit and recorded in ran and recorded not in units:
+                unread.append(
+                    f"results are recorded for {recorded}, which the environment or its scope names {unit}: "
+                    f"name it {recorded} there and in its test cases"
+                )
+        lost.extend(f"environment {entry.name}: {why}" for why in unread)
         coverage = _load_unit_coverage(
             results_dir,
             project,
@@ -848,6 +979,10 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         _aggregate(env_node)
     _aggregate(root)
 
+    for unit in sorted(set(cases) - used_units):
+        recorded = _recorded_name(root_path, unit)
+        if recorded != unit and recorded in used_units:  # their file is built, under its own name
+            lost.append(f"test cases name the unit {unit}, which is {recorded}: name it {recorded} in the .tests files")
     problems.extend(
         f"{len(cases[unit])} test case(s) for {unit} are in no environment"
         for unit in sorted(set(cases) - used_units)

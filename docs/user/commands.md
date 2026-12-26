@@ -218,6 +218,49 @@ in the harness. A failed case lists its `failures`: `assertion`, `expected`, `ac
 `file` and `line` to open. A generated case points at its own entry in the `.tests` file. When no file is found,
 `file` is empty. Blanks inside expected and actual values are printed by the harness as `_`.
 
+## `trace-matrix`
+
+Print the traceability matrix of the project, as JSON: each requirement, the test cases linked to it, and how each
+ended.
+
+```
+ectt trace-matrix --root . --requirements requirements.csv
+```
+
+A case is linked by the `requirements` list in its `tests/*.tests` entry; there is no command that edits it. Adding a
+link by hand changes the case: its earlier results count as `not_run` until it is run again, and it stays marked as
+edited since its digest was recorded. The results are the ones `project-tree` shows, so a result from before the case
+or a source changed counts as `not_run`.
+
+- A test is one case of one unit. Where several units use the same case id, its `test_id` is `<id>@<unit>`, the unit
+  with each blank written as `%20` and each `%` as `%25`.
+- A test's `status` is the worst outcome among the environments that ran it (`fail`, `error`, `timeout`, `pass`), or
+  `not_run` when none did. `locations` gives each environment's own `outcome`, `stale`, `notes`, and the `file` and
+  `line` of the test.
+- A requirement's `verdict` is `failed` when a linked test that ran failed, errored or timed out, `pass` when those
+  that ran passed, and `unverified` when none ran. A generated test whose expected values are not reviewed does not
+  count. A verdict is never inferred from coverage.
+- `unlinked_tests` are tests with no requirement, including C tests written by hand.
+- `--requirements` names the requirements to report on. With it, `unlinked_requirements` are those no test names and
+  `unknown_requirements` are those a test names that the file does not have. Without it neither can be known, and both
+  are empty. Links written in a ReqIF file are not used.
+
+A `.tests` file that cannot be read, or a case defined in two files, is an error and no matrix is given: a failing test
+could be missing from it. No matrix is given either while a result could be missing from it: results that cannot be
+read or have no `inputs.json`; an environment file that cannot be used or a scope that cannot be read; a folder under
+`tests/` or an environment's results that cannot be listed, or that is a link leading elsewhere or to nothing; results recorded, or
+test cases written, under another spelling of a source than the file's own. The message names what is wrong.
+
+Coverage data that cannot be read does not stop the matrix, nor does a damaged `results.json` of a run that a newer
+full run replaced. An older results folder whose `inputs.json` is missing or cannot be read does, since its unit cannot
+be known. `problems` lists what else could not be read or linked, for example a requirement id with a blank in it.
+
+| option | required | value |
+|---|---|---|
+| `--root` | yes | project root directory |
+| `--requirements` | no | requirements as ReqIF (`.reqif`, `.xml`), CSV (`.csv`: `id`, optional `title`, `text`) or `ID: title` lines |
+| `--analysis` | no | analysis model; gives each test's `function_line` |
+
 ## `coverage-annotate`
 
 Print the per-line coverage status of one unit in one environment, as JSON. It reads the same gcov documents as
