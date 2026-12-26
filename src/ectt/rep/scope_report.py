@@ -81,7 +81,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     missing = [f"{node.unit}: no test of it is known" for node in units
                if not any(below.kind == "case" for below in node.walk())]
     missing += [f"{node.unit}: no current coverage of it" for node in units if measuring and not node.total]
-    notes = [*unread, *missing]
+    notes = list(unread)
     for holder in units:
         notes += [f"{holder.unit}: {note}" for note in holder.notes]
         for node in holder.walk():
@@ -92,6 +92,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
             cases.append((label, node))
             if node.stale:
                 notes += [f"{label}: {note}" for note in node.notes]
+    notes += missing  # last: the window shows the first few, and what a run said matters more
     # A file with nothing in it would read as a clean report.
     needs = {"junit": cases, "lcov": measured, "cobertura": measured}.get(kind, cases or measured)
     if not needs:

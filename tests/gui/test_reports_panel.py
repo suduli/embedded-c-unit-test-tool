@@ -132,6 +132,12 @@ def test_a_unit_with_no_test_or_no_coverage_is_not_left_out_in_silence(made) -> 
     assert not any(note.startswith(f"{UNIT}: ") for note in _report(root, "text")["notes"])
     assert _report(root, "text", "--unit", UNIT)["partial"] is False  # the other unit is not in this scope
 
+    (root / UNIT).write_text((root / UNIT).read_text(encoding="utf-8") + "/* changed */\n", encoding="utf-8")
+    notes = _report(root, "text")["notes"]
+    # The window shows only the first few notes: what a run said must not be pushed out by what was never run.
+    first_missing = next(i for i, note in enumerate(notes) if note.startswith("src/other.c: no test"))
+    assert any("changed" in note for note in notes[:first_missing]), notes
+
 
 @needs_gcc
 def test_a_result_older_than_its_case_is_not_reported_as_run(made) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
