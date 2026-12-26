@@ -167,7 +167,8 @@ that returns a struct or union is offered no return value.
 
 **Call order**, below, belongs to the case: list every stub call the case makes, one dependency per line. The run
 fails when the calls differ in any way, also by a call you did not list; leave it blank to check no order. Only
-dependencies of the case's own unit are accepted.
+dependencies of the case's own unit are accepted; calls to one that cannot be programmed are not recorded and are
+not part of the order.
 
 OK holds it all in the editor and **Save** writes it. Dependencies of other units are listed for you to set from their
 own cases, and a setting for a function that is no longer a dependency can only be removed. The view cannot turn

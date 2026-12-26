@@ -203,6 +203,7 @@ def export_cases(cases: Sequence[DataDrivenTestCase]) -> InterchangeExport:
     losses: list[str] = []
     seen: set[str] = set()
     rows: list[list[str]] = []
+    header = (*COLUMNS, _CALL_ORDER_COLUMN) if any(c.expected.call_order for c in cases) else COLUMNS
     for case in cases:
         if case.case_id in seen:
             raise InterchangeError(
@@ -210,13 +211,10 @@ def export_cases(cases: Sequence[DataDrivenTestCase]) -> InterchangeExport:
             )
         seen.add(case.case_id)
         row, case_losses = _case_row(case)
+        if header is not COLUMNS:
+            row.append(canonical_json(list(case.expected.call_order)) if case.expected.call_order else "")
         rows.append(row)
         losses.extend(case_losses)
-    header = COLUMNS
-    orders = {case.case_id: case.expected.call_order for case in cases}
-    if any(orders.values()):
-        header = (*COLUMNS, _CALL_ORDER_COLUMN)
-        rows = [[*row, canonical_json(list(orders[row[1]])) if orders[row[1]] else ""] for row in rows]
     rows.sort(key=lambda row: row[1])  # deterministic: sorted by id
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")

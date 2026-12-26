@@ -51,7 +51,9 @@ PLAN-001 records none for this package; these are taken from the requirement and
   `size_t`; another typedef that only a stubbed prototype uses is refused as unrecorded.
 - The journal keeps 16 calls of a stub and the order log 64 calls; a check beyond them fails as `not-recorded`. The
   capacities are the generator's and no case can raise them.
-- The call order covers every stub call of the case; a partial order ("A before B") cannot be written.
+- The call order covers every call to a programmable stub; a partial order ("A before B") cannot be written. A stub
+  that cannot be programmed (variadic, function-pointer or array parameter) records nothing, so its calls are neither
+  counted nor ordered.
 - A callback stub is checked like any other: calls and arguments are recorded before the callback runs.
 - CSV import of a mapped (foreign) table has no target for either field.
 - A dependency of another unit is listed but set from that unit's cases. Listing asks `scope-preview` once per unit.

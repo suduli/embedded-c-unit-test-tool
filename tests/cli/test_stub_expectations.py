@@ -107,6 +107,13 @@ def _build_run(project: Path, out: Path) -> tuple[int, dict[str, list[tuple[str,
     }
 
 
+def _run_whole(out: Path) -> list[str]:
+    """The built executable without a selection: every test in one process, sharing the stubs' state."""
+    (executable,) = (p for p in (out / "build").rglob("ectt_tests*") if p.suffix in ("", ".exe"))
+    whole = subprocess.run([str(executable)], capture_output=True, text=True, timeout=60, check=False)
+    return [line for line in whole.stdout.splitlines() if line.startswith(("RESULT", "FAILURE"))]
+
+
 def _run(project: Path, out: Path, cases: list[dict[str, Any]]) -> dict[str, list[tuple[str, str, str]]]:
     code, err = _generate(project, out, cases)
     assert code == EXIT_SUCCESS, err
@@ -149,6 +156,15 @@ def test_a_call_an_earlier_case_made_does_not_satisfy_a_check(project: Path, tmp
         "b.3": [],
         "b.4": [("stub_call_order", "open_it,get_value,close_it", "0")],
     }
+    # build-run gives each case its own process; only here does the earlier call still sit in the journal.
+    assert _run_whole(tmp_path) == [
+        "RESULT b.1 pass",
+        "FAILURE b.2 get_value_call1_key 5 not-called ectt-generated 1",
+        "RESULT b.2 fail",
+        "RESULT b.3 pass",
+        "FAILURE b.4 stub_call_order open_it,get_value,close_it 0 ectt-generated 1",
+        "RESULT b.4 fail",
+    ]
 
 
 def test_a_call_the_journal_could_not_keep_never_passes(project: Path, tmp_path: Path) -> None:
@@ -191,13 +207,7 @@ def test_calls_of_a_hand_written_test_are_not_in_the_first_cases_order(project: 
     )
 
     assert _build_run(project, tmp_path) == (EXIT_SUCCESS, {"warm": [], "h.1": []})
-    # build-run gives each test its own process; the executable run whole shares the stubs' state.
-    (executable,) = (p for p in (tmp_path / "build").rglob("*") if p.stem == "ectt_tests" and p.suffix in ("", ".exe"))
-    whole = subprocess.run([str(executable)], capture_output=True, text=True, timeout=60, check=True)
-    assert [line for line in whole.stdout.splitlines() if line.startswith(("RESULT", "FAILURE"))] == [
-        "RESULT warm pass",
-        "RESULT h.1 pass",
-    ]
+    assert _run_whole(tmp_path) == ["RESULT warm pass", "RESULT h.1 pass"]
 
 
 @pytest.mark.parametrize(

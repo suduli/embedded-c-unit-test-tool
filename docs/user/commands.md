@@ -130,7 +130,8 @@ with `not-recorded`. A wrong value is reported as `<name>_call<n>_<parameter>`.
 `call_order` is the exact sequence over all the stubs, so a call that is missing, added or moved
 fails it, also a call to a stub the list does not name. It is reported as `stub_call_order`; the
 actual value is the number of calls made, `other-order` when that number matches, or
-`not-recorded` past 64 calls. A case that gives it starts from reset stubs when an earlier test in
+`not-recorded` past 64 calls. A dependency whose stub cannot be programmed (variadic, or with a function
+pointer or array parameter) records no call, so its calls are not part of the order. A case that gives it starts from reset stubs when an earlier test in
 the same process left calls behind.
 
 A newer tool is needed for both keys: an older one refuses the file, naming the unknown key. A
