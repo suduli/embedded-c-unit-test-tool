@@ -18,6 +18,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtPdf import QPdfDocument
 
 from ectt.cli.dispatch import run
+from ectt.gui.environments import EnvironmentForm
 from ectt.gui.reportspanel import _why_partial
 from ectt.tcm.datacases import (
     DataDrivenTestCase,
@@ -110,6 +111,26 @@ def test_every_kind_reports_what_the_project_tree_shows(made) -> None:  # type: 
     for kind, data in written.items():
         shown = data.decode("utf-8", errors="replace") if kind != "pdf" else pdf
         assert "projekt" not in shown, kind  # the local folder of the project is in no report
+
+
+@needs_gcc
+def test_a_unit_with_no_test_or_no_coverage_is_not_left_out_in_silence(made) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    window, root, analysis = made
+    _ran(window, root, analysis)
+    (root / "src" / "other.c").write_text("int other(int x) { return x; }\n", encoding="utf-8")
+    assert window.project.save_environment(  # added to the environment, never tested
+        EnvironmentForm(name="host", sources_text=f"{UNIT}\nsrc/other.c", coverage="line"), existing=True
+    ), window.project.status.text()
+
+    for kind in KINDS:
+        result = _report(root, kind)
+        assert result["partial"] is True, (kind, result)
+        assert any(note.startswith("src/other.c: no test") for note in result["notes"]), (kind, result)
+        measured = any(note.startswith("src/other.c: no current coverage") for note in result["notes"])
+        assert measured is (kind != "junit"), (kind, result)  # JUnit holds no coverage
+    assert "partial: yes" in Path(_report(root, "text")["report"]).read_text(encoding="utf-8")
+    assert not any(note.startswith(f"{UNIT}: ") for note in _report(root, "text")["notes"])
+    assert _report(root, "text", "--unit", UNIT)["partial"] is False  # the other unit is not in this scope
 
 
 @needs_gcc

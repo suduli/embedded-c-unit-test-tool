@@ -2,8 +2,8 @@
 """One report of the latest results of an environment, or of one unit of it.
 
 The statuses and coverage are those of the project tree, so a report and the tree cannot disagree:
-a result older than its case or its sources is ``not_run``, and a report with any such test, or
-any note on a unit, says it is partial.
+a result older than its case or its sources is ``not_run``, and a report with any such test, any
+note on a unit, or a unit with no test or no measured coverage, says it is partial.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from ectt.core.determinism import FixedClock
 from ectt.core.provenance import build_provenance
 from ectt.cov.justification import annotate_coverage
 from ectt.cov.model import GcovDocument, GcovFile
+from ectt.prj.environments import list_environments
 from ectt.prj.project import Project
 from ectt.rep.coverage_interchange import export_lcov
 from ectt.rep.html import render_html
@@ -71,7 +72,16 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     # What could not be read can have taken cases or coverage with it, so the report is then partial.
     # A case in no environment is in no scope, this one included.
     unread = [problem for problem in problems if not problem.endswith("are in no environment")]
-    notes = list(unread)
+    measured = [node for node in units if node.total]
+    # Nothing known about a unit is not the same as nothing wrong with it. JUnit holds no coverage.
+    measuring = kind != "junit" and (bool(measured) or any(
+        entry.name == environment and entry.environment is not None and entry.environment.coverage != "none"
+        for entry in list_environments(project)
+    ))
+    missing = [f"{node.unit}: no test of it is known" for node in units
+               if not any(below.kind == "case" for below in node.walk())]
+    missing += [f"{node.unit}: no current coverage of it" for node in units if measuring and not node.total]
+    notes = [*unread, *missing]
     for holder in units:
         notes += [f"{holder.unit}: {note}" for note in holder.notes]
         for node in holder.walk():
@@ -82,7 +92,6 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
             cases.append((label, node))
             if node.stale:
                 notes += [f"{label}: {note}" for note in node.notes]
-    measured = [node for node in units if node.total]
     # A file with nothing in it would read as a clean report.
     needs = {"junit": cases, "lcov": measured, "cobertura": measured}.get(kind, cases or measured)
     if not needs:
@@ -106,7 +115,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
         run_id=_id(f"report:{environment}:{unit}" if unit else f"report:{environment}"),
         tests=tests,
         coverage=tuple(coverage_entry(_id(node.unit), node.covered, node.total) for node in measured),
-        partial=bool(unread)
+        partial=bool(unread or missing)
         or any(t.status == "not_run" for t in tests)
         or any(node.stale or node.notes for node in units),
         generated_at=when.isoformat() if when else "",

@@ -267,8 +267,9 @@ ectt report-generate --root . --environment host --unit src/a.c --kind junit
 The file is `<output folder>/<environment>/reports/environment<ending>`, or `<unit>-latest<ending>` for one unit, and
 replaces the one made before. Results and coverage are read as `project-tree` reads them, so the two agree: a result
 older than its case or its sources is `not_run`. A report is partial when a test has no current result, a unit has a
-note, such as a failed build, or a file of the project or of its results cannot be read; `partial` and `notes` in the
-output say so and why. The HTML, PDF and text reports say `partial: yes`, without the notes. JUnit XML, LCOV and
+note, such as a failed build, a unit of the scope has no test or, where coverage is measured, no current coverage,
+or a file of the project or of its results cannot be read; `partial` and `notes` in the output say so and why. A unit
+without current coverage is not listed in the coverage figures at all, so those cover less than the scope. The HTML, PDF and text reports say `partial: yes`, without the notes. JUnit XML, LCOV and
 Cobertura XML have no place for it, so there only the command's output and the window say it (in JUnit a test without
 a current result is `skipped`). When the scope covers several units, a test is named `<unit>:<test>`. White space in a
 name is written `%20`.
