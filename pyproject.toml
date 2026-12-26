@@ -38,6 +38,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ectt.ana.schema" = ["*.json"]
+"ectt.rep.schema" = ["*.json"]
 "ectt.gui" = ["assets/fonts/*.ttf", "assets/icons/*.svg"]
 
 [tool.pytest.ini_options]
