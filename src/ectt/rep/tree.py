@@ -564,19 +564,33 @@ def _merge_counts(existing: GcovFile, incoming: GcovFile) -> GcovFile:
     )
 
 
+def _reads_the_same(document: Path, hashes: _Sources) -> bool:
+    """Whether every file the run of ``document`` recorded is still what it was, whatever its time says now."""
+    if document.name != PUBLISHED:  # copied in by hand: it has no run that says what it was built from
+        return False
+    try:
+        recorded = json.loads(_read(document.with_name(INPUTS_NAME)))["sources"]
+        return bool(recorded) and all(hashes.digest(name) == digest for name, digest in recorded.items())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def _load_unit_coverage(
     directory: Path,
     project: Project,
     units: dict[str, list[str]],
     problems: list[str],
     superseded: frozenset[str] = frozenset(),
+    hashes: _Sources | None = None,
 ) -> dict[str, UnitCoverage]:
     """Each unit's coverage, merged over the gcov documents of one environment.
 
     ``units`` maps each unit to its source files. A document older than one of them was measured
-    from other code: it is left out and the unit is marked outdated. This is the one loader for the
-    tree's coverage counts and for the per-line annotation, so they cannot disagree.
+    from other code: it is left out and the unit is marked outdated, unless what its own run was built
+    from still reads the same. This is the one loader for the tree's coverage counts and for the
+    per-line annotation, so they cannot disagree.
     """
+    hashes = hashes or _Sources(project.root)
     merged: dict[str, GcovFile] = {}
     files: dict[str, str] = {}
     outdated: set[str] = set()
@@ -602,7 +616,7 @@ def _load_unit_coverage(
                 name = map_unit_path_to_gcov_file(unit, document, root=str(project.root))
             except EcttError:
                 continue  # this document does not record the unit
-            if measured < changed[unit]:
+            if measured < changed[unit] and not _reads_the_same(path, hashes):
                 outdated.add(unit)
                 older.setdefault(unit, []).append(path)
                 continue
@@ -935,6 +949,7 @@ def build_tree(
             {unit: [unit, *sorted(ran[unit].sources if unit in ran else ())] for unit in units},
             problems,
             frozenset().union(*(current.superseded for current in ran.values())),
+            sources,
         )
         for unit in units:
             current = ran.get(unit, _Current())

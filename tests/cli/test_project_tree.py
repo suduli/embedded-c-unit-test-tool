@@ -265,7 +265,9 @@ def test_a_harness_and_sources_outside_the_project_are_not_stale(tmp_path: Path)
     assert _shown(root, analysis)["stale"] is True
 
 
-def _build_with(root: Path, analysis: Path, *flags: str) -> None:
+def _build_with(
+    root: Path, analysis: Path, *flags: str, more: tuple[str, ...] = (), folder: str = "cli", code_expected: int = EXIT_TEST_FAILURE
+) -> None:
     """The unit's cases built and run with extra compiler flags: one passes, one fails."""
     tests = str(root / "tests" / "calc.tests")
     generated = root / "build" / "ectt" / "host" / "generated"
@@ -274,9 +276,9 @@ def _build_with(root: Path, analysis: Path, *flags: str) -> None:
     assert code == EXIT_SUCCESS, err
     code, out, err = _ectt(
         "build-run", "--root", str(root), "--unit", UNIT, "--harness", str(generated / "calc"), "--test-cases", tests,
-        "--output", str(root / "build" / "ectt" / "host" / "results" / "cli"), "--cflags", json.dumps(flags),
+        "--output", str(root / "build" / "ectt" / "host" / "results" / folder), "--cflags", json.dumps(flags), *more,
     )
-    assert code == EXIT_TEST_FAILURE, (out, err)
+    assert code == code_expected, (out, err)
 
 
 @pytest.mark.parametrize(
@@ -324,6 +326,44 @@ def test_a_specs_file_only_the_compiler_finds_does_not_make_results_stale(tmp_pa
 
     shown = _shown(root, analysis)
     assert shown["stale"] is False and shown["counts"]["pass"] == 1
+
+
+def test_the_null_device_as_a_specs_file_does_not_leave_results_stale_for_ever(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - it reads, but it is no file that could be compared later."""
+    root, analysis = _project(tmp_path)
+
+    _build_with(root, analysis, f"-specs={os.devnull}")
+
+    shown = _shown(root, analysis)
+    assert shown["stale"] is False and shown["counts"]["pass"] == 1
+
+
+@pytest.mark.skipif(shutil.which("gcov") is None, reason="needs gcov on PATH")
+def test_coverage_stays_while_what_its_own_run_was_built_from_reads_the_same(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - a time that moved, or another run's argument file, is not a change."""
+    root, analysis = _project(tmp_path)
+
+    def unit() -> tuple[bool, object]:
+        node = _shown(root, analysis)["children"][0]["children"][0]
+        return node["stale"], node["coverage"]
+
+    (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")
+    _build_with(root, analysis, "@a.rsp", more=("--coverage",))
+    full = unit()
+    assert full[0] is False and full[1] is not None
+
+    (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")  # written again, as a build script does
+    assert unit() == full
+    (root / "a.rsp").write_bytes(b"-DUNUSED=3\n")
+    assert unit() == (True, None)
+    (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")
+    assert unit() == full
+
+    (root / "b.rsp").write_bytes(b"-DUNUSED=2\n")
+    _build_with(root, analysis, "@b.rsp", more=("--coverage", "--select", '["c.good"]'), folder="one",
+                code_expected=EXIT_SUCCESS)
+
+    assert unit() == full
 
 
 def test_a_refused_run_does_not_bring_old_coverage_back(tmp_path: Path) -> None:

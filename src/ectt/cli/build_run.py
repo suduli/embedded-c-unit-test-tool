@@ -315,7 +315,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
     # A change in a file the flags are read from leaves the results out of date like a change in a source.
     for f in taken:
         with contextlib.suppress(OSError, ValueError):  # a specs file only the compiler finds cannot be watched
-            sources_read[relative(f)] = hashlib.sha256(f.read_bytes()).hexdigest()
+            if f.is_file():  # the null device reads, but could never be compared later
+                sources_read[relative(f)] = hashlib.sha256(f.read_bytes()).hexdigest()
     record(
         sources=sources_read,
         compiled={"cflags": [_portable(flag, root) for flag in cflags], "files": files, "how": how},
