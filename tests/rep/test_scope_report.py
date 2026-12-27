@@ -1,4 +1,4 @@
-# verifies: TOOL-UIX-300, TOOL-REP-070
+# verifies: TOOL-UIX-300
 """What a report says of itself. No compiler: results and coverage are written as the engine writes them."""
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _partial(project: Project, unit: str = "") -> tuple[bool, list[str]]:
 def test_a_case_left_out_for_how_it_names_its_unit_makes_the_report_partial(
     tmp_path: Path, named: str, unit: str
 ) -> None:
-    """verifies: TOOL-REP-070 - it never ran, and the report must not read as complete."""
+    """verifies: TOOL-UIX-300 - it never ran, and the report must not read as complete."""
     project = _complete(tmp_path, ("c.stray", named))
     (project.root / "src/calc.h").write_text("int add(int a);\n", encoding="utf-8")
 
@@ -48,7 +48,7 @@ def test_a_case_left_out_for_how_it_names_its_unit_makes_the_report_partial(
 
 
 def test_cases_of_a_unit_that_no_environment_has_leave_a_report_complete(tmp_path: Path) -> None:
-    """verifies: TOOL-REP-070 - that unit is in no scope, this one included."""
+    """verifies: TOOL-UIX-300 - that unit is in no scope, this one included."""
     cases = [_case("c.0", "add"), _case("c.io", "add", unit=OTHER)]
     project = _project(tmp_path, cases)
     (project.root / OTHER).write_text("int io;\n", encoding="utf-8")
@@ -61,7 +61,7 @@ def test_cases_of_a_unit_that_no_environment_has_leave_a_report_complete(tmp_pat
 
 
 def test_a_report_of_one_unit_is_not_partial_for_another_units_stray_case(tmp_path: Path) -> None:
-    """verifies: TOOL-REP-070 - ``src/Io.c`` is ``src/io.c`` where case does not count, so it is not of calc.c."""
+    """verifies: TOOL-UIX-300 - ``src/Io.c`` is ``src/io.c`` where case does not count, so it is not of calc.c."""
     project = _complete(tmp_path, ("c.stray", "src/Io.c"), sources=(UNIT, OTHER))
     if not (project.root / "src/Io.c").is_file():
         pytest.skip("here the name is of no file, so it could be of any unit")
