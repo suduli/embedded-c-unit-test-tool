@@ -29,7 +29,7 @@ import json
 import os
 import re
 import stat
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from pathlib import Path
@@ -42,7 +42,7 @@ from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.cov import read_gcov_document
-from ectt.cov.justification import AnnotatedLine, annotate_coverage
+from ectt.cov.justification import AnnotatedLine, Justification, annotate_coverage
 from ectt.cov.justification_store import load_justifications, source_digest
 from ectt.cov.merge import _merge_files
 from ectt.cov.metrics import branch_coverage, function_coverage
@@ -68,6 +68,7 @@ __all__ = [
     "build_tree",
     "filter_tree",
     "find_node",
+    "judged",
     "load_cases",
     "output_root_of",
     "unit_coverage",
@@ -1095,6 +1096,14 @@ def build_digest(project: Project, unit: str, documents: Collection[Path]) -> st
     """
     found = {_built_from(project, unit, document) for document in documents}
     return found.pop() if len(found) == 1 else ""
+
+
+def judged(records: Iterable[Justification], digest: str) -> tuple[tuple[Justification, str], ...]:
+    """Each record with what it is for coverage whose ``build_digest`` is ``digest``, as a report lists it."""
+    return tuple(
+        (record, ("valid" if record.source_digest == digest else "invalidated") if digest else "unverifiable")
+        for record in records
+    )
 
 
 def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:

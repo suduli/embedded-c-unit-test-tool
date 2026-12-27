@@ -394,6 +394,10 @@ Cobertura XML have no place for it, so there only the command's output and the w
 a current result is `skipped`). When the scope covers several units, a test is named `<unit>:<test>`. White space in a
 name is written `%20`.
 
+The HTML report treats justifications (see `justification-add`) as the HTML report of `coverage-run` does: a line a
+valid one covers reads `justified`, and each record of a unit with measured coverage is listed with its state. No
+figure changes, the other kinds do not show them, and a damaged `coverage/justifications.yaml` is an error.
+
 `tests` in the output counts the outcomes. The HTML, PDF and text reports name the tool version, the compiler as the
 run recorded it, the target and `executed_at`, which is when the newest run behind the report ended, or `unknown`
 when no current result exists. JUnit XML, LCOV and Cobertura XML carry none of these. When the scope has no data for

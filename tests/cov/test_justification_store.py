@@ -632,6 +632,36 @@ def test_the_same_build_anywhere_keeps_a_justification(tmp_path: Path) -> None:
     assert _line(made) == ("justified", [], [])
 
 
+@needs_gcc
+def test_the_environment_report_shows_a_justification_as_the_unit_report_does(tmp_path: Path) -> None:
+    """verifies: TOOL-COV-140, TOOL-UIX-300 - valid, unverifiable and lapsed; the figures do not move."""
+    made, record = _limited(tmp_path)
+
+    def page() -> str:
+        answer = _ok("report-generate", "--root", str(made.root), "--environment", "host", "--kind", "html")
+        return Path(answer["report"]).read_text(encoding="utf-8")
+
+    def figures(html: str) -> list[str]:
+        return re.findall(r"<tr><td>src/calc\.c</td>.*?</tr>", html)
+
+    valid = page()
+    assert 'class="justified"' in valid and record in valid and "applies to this build" in valid
+    store = (made.root / STORE).read_bytes()
+    (made.root / STORE).unlink()
+    without = page()
+    assert 'class="justified"' not in without and record not in without
+    assert figures(valid) and figures(valid) == figures(without)
+    (made.root / STORE).write_bytes(store)
+
+    _forget_the_build(made)
+    unverifiable = page()
+    assert 'class="justified"' not in unverifiable and "cannot be told" in unverifiable
+
+    made.measure(cflags=("-Iinc", "-DCALIBRATION=2"))
+    lapsed = page()
+    assert 'class="justified"' not in lapsed and record in lapsed and "no longer applies" in lapsed
+
+
 def _forget_the_build(made: _Made) -> None:
     record = made.results() / "inputs.json"
     data = json.loads(record.read_text(encoding="utf-8"))

@@ -54,7 +54,7 @@ from ectt.cov.mcdc import McdcResult
 from ectt.cov.metrics import branch_coverage, function_coverage, statement_coverage
 from ectt.cov.model import GcovDocument
 from ectt.prj.project import Project
-from ectt.rep.tree import build_digest
+from ectt.rep.tree import build_digest, judged
 from ectt.tch.builtin import register_host_builtins
 from ectt.tch.config import CompilerConfigRegistry
 from ectt.tch.mcdc import ConditionLimitProbe
@@ -202,11 +202,7 @@ def _justifications(args: argparse.Namespace) -> tuple[tuple[Justification, str]
     except ValueError:
         return ()  # a source outside the project has no justifications in it
     digest = build_digest(project, unit, (Path(args.gcov),))
-    return tuple(
-        (record, ("valid" if record.source_digest == digest else "invalidated") if digest else "unverifiable")
-        for record in load_justifications(project)
-        if record.file == unit
-    )
+    return judged((record for record in load_justifications(project) if record.file == unit), digest)
 
 
 def _write_html_report(

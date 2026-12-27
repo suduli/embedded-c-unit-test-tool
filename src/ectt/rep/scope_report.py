@@ -16,7 +16,8 @@ from pathlib import Path
 
 from ectt.core.determinism import FixedClock
 from ectt.core.provenance import build_provenance
-from ectt.cov.justification import annotate_coverage
+from ectt.cov.justification import Justification, annotate_coverage
+from ectt.cov.justification_store import load_justifications
 from ectt.cov.model import GcovDocument, GcovFile
 from ectt.prj.environments import list_environments
 from ectt.prj.project import Project
@@ -32,7 +33,7 @@ from ectt.rep.model import (
 )
 from ectt.rep.pdf import render_pdf
 from ectt.rep.render import render_text
-from ectt.rep.tree import Node, build_tree, load_cases
+from ectt.rep.tree import Node, build_digest, build_tree, judged, load_cases
 
 __all__ = ["REPORT_SUFFIXES", "ScopeReport", "build_scope_report"]
 
@@ -78,6 +79,17 @@ def _strays(root: Path, tree: Node, units: Sequence[Node]) -> list[str]:
             continue
         if not path.is_file() or any((root / n.unit).is_file() and path.samefile(root / n.unit) for n in units):
             found.append(f"{len(cases)} test case(s) for {name} are in no environment")
+    return found
+
+
+def _justifications(project: Project, units: Sequence[Node]) -> list[tuple[Justification, str]]:
+    """The records of ``units`` with their state against the runs their coverage was read from."""
+    store = load_justifications(project)  # a damaged store is an error
+    found: list[tuple[Justification, str]] = []
+    for node in units:
+        mine = [record for record in store if record.file == node.unit]
+        if mine and node.unit_coverage is not None:
+            found += judged(mine, build_digest(project, node.unit, node.unit_coverage.documents))
     return found
 
 
@@ -162,7 +174,10 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
             for node in measured
             if project.resolve_path(node.unit).is_file()  # the report lists the others as not available
         }
-        data = render_html(model, annotate_coverage(document, (), {}), sources, cases=marked).encode("utf-8")
+        records = _justifications(project, measured)
+        valid = [record for record, state in records if state == "valid"]
+        annotated = annotate_coverage(document, valid, {record.file: record.source_digest for record in valid})
+        data = render_html(model, annotated, sources, cases=marked, justifications=records).encode("utf-8")
     else:
         text = {
             "text": lambda: render_text(model, cases=marked),
