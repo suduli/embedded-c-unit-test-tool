@@ -265,6 +265,67 @@ def test_a_harness_and_sources_outside_the_project_are_not_stale(tmp_path: Path)
     assert _shown(root, analysis)["stale"] is True
 
 
+def _build_with(root: Path, analysis: Path, *flags: str) -> None:
+    """The unit's cases built and run with extra compiler flags: one passes, one fails."""
+    tests = str(root / "tests" / "calc.tests")
+    generated = root / "build" / "ectt" / "host" / "generated"
+    code, _out, err = _ectt("generate-harness", "--analysis", str(analysis), "--unit", UNIT,
+                            "--output", str(generated), "--test-cases", tests)
+    assert code == EXIT_SUCCESS, err
+    code, out, err = _ectt(
+        "build-run", "--root", str(root), "--unit", UNIT, "--harness", str(generated / "calc"), "--test-cases", tests,
+        "--output", str(root / "build" / "ectt" / "host" / "results" / "cli"), "--cflags", json.dumps(flags),
+    )
+    assert code == EXIT_TEST_FAILURE, (out, err)
+
+
+@pytest.mark.parametrize(
+    ("flag", "edited"),
+    [
+        ("@flags.rsp", "flags.rsp"),
+        ("@outer.rsp", "flags.rsp"),
+        ("@../opts.rsp", "../opts.rsp"),
+        ("-specs=my.specs", "my.specs"),
+    ],
+    ids=["response-file", "nested", "outside-the-project", "specs-file"],
+)
+def test_a_result_is_stale_once_a_file_the_flags_are_read_from_changes(
+    tmp_path: Path, flag: str, edited: str
+) -> None:
+    """verifies: TOOL-UIX-120 - the flags read the same, what the compiler reads from them does not."""
+    root, analysis = _project(tmp_path)
+    for name, content in {
+        "flags.rsp": b"-DUNUSED=1\r\n",  # other line endings are not a change
+        "outer.rsp": b"@flags.rsp\r\n",
+        "../opts.rsp": b"-DUNUSED=1\r\n",
+        "my.specs": b"*cpp:\n+ -DUNUSED=1\n\n",
+    }.items():
+        (root / name).write_bytes(content)
+    _build_with(root, analysis, flag)
+    current = _shown(root, analysis)
+    assert current["stale"] is False and current["counts"]["pass"] == 1
+
+    (root / edited).write_bytes((root / edited).read_bytes().replace(b"=1", b"=2"))
+
+    changed = _shown(root, analysis)
+    assert changed["stale"] is True and changed["counts"]["pass"] == 0
+
+    (root / edited).unlink()
+    assert _shown(root, analysis)["stale"] is True
+
+
+def test_a_specs_file_only_the_compiler_finds_does_not_make_results_stale(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - a file that cannot be read here is not one that changed."""
+    root, analysis = _project(tmp_path)
+    (root / "specs").mkdir()
+    (root / "specs" / "mine.specs").write_bytes(b"*cpp:\n+ -DUNUSED=1\n\n")
+
+    _build_with(root, analysis, "-Bspecs/", "-specs=mine.specs")
+
+    shown = _shown(root, analysis)
+    assert shown["stale"] is False and shown["counts"]["pass"] == 1
+
+
 def test_a_refused_run_does_not_bring_old_coverage_back(tmp_path: Path) -> None:
     root, analysis = _project(tmp_path)
     _run_node(root, analysis, CALC)

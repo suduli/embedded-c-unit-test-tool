@@ -213,7 +213,9 @@ on the command line. Cross compilers are also **not yet available**.
 | `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build", "v": 1}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome`. `v` is the version of this line format; it changes when a field is renamed, removed or changes meaning, not when one is added |
 
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
-the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
+the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs, project headers and the
+files the compiler takes arguments from (`@file`, `-specs=`; not one only the compiler finds), so that a change in any
+of them leaves the results out of date, and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
 Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
 folder written as `.`) and, for the unit and each further source, the project files it is compiled from and the files

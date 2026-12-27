@@ -15,6 +15,7 @@ Satisfies: TOOL-EXE-010, TOOL-EXE-020.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -295,9 +296,8 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
 
     # What each unit is compiled from, which a justification binds to. Taken before the coverage flags,
     # which follow the compiler's version and not the project.
-    arguments = {
-        relative(f): content_digest(f) if told else None for f, told in argument_files(cflags, cwd=root).items()
-    }
+    taken = argument_files(cflags, cwd=root)
+    arguments = {relative(f): content_digest(f) if told else None for f, told in taken.items()}
     files: dict[str, dict[str, str | None]] = {}
     how: dict[str, dict[str, object]] = {}
     for source in dict.fromkeys([unit, *sources]):
@@ -311,8 +311,13 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             compiled_as = harness if inside else source
             lines = kept_lines(compiled_as, cwd=root, cflags=flags_of.get(compiled_as, cflags), files=read[source])
             how[name]["lines"] = None if lines is None else hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    sources_read = {relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built}
+    # A change in a file the flags are read from leaves the results out of date like a change in a source.
+    for f in taken:
+        with contextlib.suppress(OSError, ValueError):  # a specs file only the compiler finds cannot be watched
+            sources_read[relative(f)] = hashlib.sha256(f.read_bytes()).hexdigest()
     record(
-        sources={relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built},
+        sources=sources_read,
         compiled={"cflags": [_portable(flag, root) for flag in cflags], "files": files, "how": how},
     )
 

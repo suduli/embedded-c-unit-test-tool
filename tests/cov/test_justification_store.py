@@ -762,7 +762,8 @@ def test_a_justification_lapses_when_a_file_of_arguments_changes(
     record = _justified(made, 8)
 
     (made.root / changed).write_text(files[changed].replace("LIMIT=0", "LIMIT=-5"), encoding="utf-8", newline="\n")
-    assert _state(made, 8) == ("uncovered", [record], [])  # the document measured the old arguments
+    answer = made.annotate()  # the document measured the old arguments: left out, as after a changed header
+    assert (answer["reason"], answer["invalidated"]) == ("stale", [record])
     made.measure(cflags=(flags,))
 
     assert _state(made, 8) == ("uncovered", [record], [])
