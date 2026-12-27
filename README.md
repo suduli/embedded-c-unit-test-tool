@@ -11,9 +11,8 @@ Tessy.
 **Early implementation, not released.** From the command line the tool
 analyses a C project, generates a test harness and stubs, builds and runs the
 tests on the host with GCC, measures coverage and writes reports. A desktop
-window (PySide6) covers part of the same workflow. Target execution has not
-been run on a real simulator or debug probe. See
-[Project status](#project-status).
+window (PySide6) drives the same commands. Target execution has not been run
+on a real simulator or debug probe. See [Project status](#project-status).
 
 ## Try it
 
@@ -131,17 +130,17 @@ full rationale.
 
 | Area | State | Details |
 |---|---|---|
-| Analysis, harness and stub generation | Command line | [commands](docs/user/commands.md), [generation](docs/user/generation.md) |
+| Analysis, harness and stub generation | Command line and window | [commands](docs/user/commands.md), [generation](docs/user/generation.md) |
 | Build and run | Host, GCC | [`build-run`](docs/user/commands.md#build-run) |
-| Coverage, including MC/DC with GCC | Command line; the window shows line coverage only | [coverage](docs/user/coverage.md), [MC/DC](docs/user/mcdc.md) |
-| Reports | HTML coverage report from `coverage-run --html` | [`coverage-run`](docs/user/commands.md#coverage-run) |
-| Desktop window | Projects, scopes, test tree and runs, test case table, results, coverage, build, console | [GUI](docs/user/gui.md) |
+| Coverage | Line, branch and function; MC/DC with GCC 14 or later | [coverage](docs/user/coverage.md), [MC/DC](docs/user/mcdc.md) |
+| Reports | HTML, PDF, text, JUnit XML, LCOV and Cobertura XML | [`report-generate`](docs/user/commands.md#report-generate) |
+| Desktop window | Projects, scopes, test cases, runs, debugging, coverage, reports, traceability | [GUI](docs/user/gui.md) |
 | Target execution (simulator, probe) | Plans composed and tested; not run on real hardware | [verification notes](docs/verification/) |
-| AI assistance, packaging and installer | Not started | |
+| AI assistance, packaging and installer | Not available yet | |
 
-The window does not yet generate reports or stubs itself. Limits of each work
-package are recorded in [`docs/verification/`](docs/verification/). Live status
-is on [GitHub Project #5](https://github.com/users/suduli/projects/5).
+Limits of each work package are recorded in
+[`docs/verification/`](docs/verification/). Live status is on
+[GitHub Project #5](https://github.com/users/suduli/projects/5).
 
 ## License
 
