@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import datetime
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from ectt.core.determinism import FixedClock
 from ectt.core.provenance import build_provenance
@@ -31,7 +32,7 @@ from ectt.rep.model import (
 )
 from ectt.rep.pdf import render_pdf
 from ectt.rep.render import render_text
-from ectt.rep.tree import Node, build_tree
+from ectt.rep.tree import Node, build_tree, load_cases
 
 __all__ = ["REPORT_SUFFIXES", "ScopeReport", "build_scope_report"]
 
@@ -63,6 +64,23 @@ def _joined(values: Iterable[str]) -> str:
     return "; ".join(sorted(set(values)))
 
 
+def _strays(root: Path, tree: Node, units: Sequence[Node]) -> list[str]:
+    """A line for each unit that test cases name, no environment has, and that could be one of ``units``.
+
+    A file that is there under no environment is in no scope. A name of no file is a typo or a rename, and
+    nobody can tell where its cases belong. A file of ``units`` named another way is theirs.
+    """
+    built = {node.unit for environment in tree.children for node in environment.children}
+    found: list[str] = []
+    for name, cases in sorted(load_cases(root, []).items()):  # what cannot be read is in the tree's problems
+        path = root / name
+        if name in built:
+            continue
+        if not path.is_file() or any((root / n.unit).is_file() and path.samefile(root / n.unit) for n in units):
+            found.append(f"{len(cases)} test case(s) for {name} are in no environment")
+    return found
+
+
 def build_scope_report(project: Project, environment: str, unit: str, kind: str) -> ScopeReport | None:
     """The report of ``environment`` (of ``unit`` only, unless ""), or None when ``kind`` has nothing to report."""
     tree, problems = build_tree(project)
@@ -70,8 +88,9 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     units = [node for node in scope.children if not unit or node.unit == unit]
     cases: list[tuple[str, Node]] = []
     # What could not be read can have taken cases or coverage with it, so the report is then partial.
-    # A case in no environment is in no scope, this one included.
+    # Of the cases in no environment, only those that could be of this scope say anything about it.
     unread = [problem for problem in problems if not problem.endswith("are in no environment")]
+    unread += _strays(project.root, tree, units)
     measured = [node for node in units if node.total]
     # Nothing known about a unit is not the same as nothing wrong with it. JUnit holds no coverage.
     measuring = kind != "junit" and (bool(measured) or any(
