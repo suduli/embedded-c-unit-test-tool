@@ -190,7 +190,12 @@ def make_candidate(
     """Build a candidate whose id is derived from its content, so equal vectors share an id."""
     if not unit.strip() or not function.strip():
         raise AtgError("a candidate needs a unit and a function", reason="invalid_candidate")
-    stub_view = [(s.name, s.mode, list(s.returns), s.expect_calls, dict(s.out_parameters)) for s in sorted(stubs, key=lambda s: s.name)]
+    stub_view = [
+        (s.name, s.mode, list(s.returns), s.expect_calls, dict(s.out_parameters))
+        # Only when set, so the ids of candidates without argument checks do not move.
+        + (({name: list(values) for name, values in s.expect_args.items()},) if s.expect_args else ())
+        for s in sorted(stubs, key=lambda s: s.name)
+    ]
     digest = stable_id("atg-candidate", unit, function, dict(inputs.parameters), dict(inputs.global_inits), stub_view)
     return GenerationCandidate(
         candidate_id=f"atg.{digest[:16]}",
