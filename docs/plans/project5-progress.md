@@ -92,7 +92,8 @@ The `@file` item and the two report items below are fixed in draft PR 563, which
   whose name holds a no-break space, are not watched; with `-B` a bare `-specs=name` is looked for in the working
   folder first; a deleted or older-dated source leaves coverage shown as current while results go stale; an environment
   that spells a unit unlike the disk makes a report partial with no note; "nothing to report" does not name the cases
-  that caused it.
+  that caused it; a case naming `calc.h.` on Windows, or an existing file that is no C source or header, leaves a report
+  complete; a header outside the project is not watched at all.
 
 ## Merge check
 
