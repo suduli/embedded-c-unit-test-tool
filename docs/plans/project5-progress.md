@@ -97,9 +97,32 @@ The `@file` item and the two report items below are fixed on main by PR 563, mer
 
 ## Merge check
 
-A throwaway merge of 490 and 509-539, never pushed, passed: 5915 passed, 14 skipped, coverage 96.00 %,
-ruff, mypy, plan_check and trace_check clean. It predates the last 538/539 fix and everything merged since,
-so the drafts still open from that range have not been checked against the current main.
+2026-12-28: a throwaway `--no-ff` merge, never pushed, of twelve drafts into main at 90a2491 (local commit
+754c75d), in this order and with no conflicts: 510 f302c2a, 511 e906d43, 512 a5c31ad, 521 51800ec, 524 f20bfed,
+525 76f60eb, 526 124c6f1, 527 fdd14bd, 529 7bcf75f, 531 3f8b401, 533 ce60bd5, 536 7979956. Windows only, with the
+`credentials` extra installed. The merged CI workflow has never run. The other open drafts were not part of it.
+
+Result: 6321 passed, 16 skipped, 1 failed, coverage 96 %; ruff, mypy (also `--platform linux`), plan_check,
+trace_check and licence_check clean. The Arm link test of 525 was skipped (no `arm-none-eabi-gcc` here).
+
+The failed test came with 563, not with a draft, and no draft touches the code it tests:
+`test_coverage_from_before_a_header_that_only_a_later_run_read_is_not_counted[it-measures]` writes a header
+5-21 ms after a coverage file and needs the two timestamps to differ. Setting them equal gives the same
+assertion; alone it passed 8 times. Not fixed.
+
+Found by reading the merged tree. Fix before merging:
+
+- **526:** `docker/Dockerfile.toolchains` copies `LICENSE` but not `LICENSEES` or `LICENSES/`, so the image would
+  install the bundled fonts without their licence texts.
+- **533:** both hardware checklists tell the tester to call `ectt_test_<name>()`, which a harness with generated
+  cases does not have. A float expectation also needs `snprintf`, which the recipe's `ECTT_STREAM_WRITE` define
+  and `-nostdlib` link leave out.
+
+Smaller: 526's example and container page still say the unit needs a header (not true since 543); 533 says `main`
+never returns (the start-up code is what loops); 527 leaves the WP-TCH-01 note saying an empty `coverage.kinds`
+is rejected; 531's docstring says configuration keeps the credential name (nothing does yet), and the dependency
+audit does not install its `credentials` extra.
+
 Stacks still open: 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
 
 Merge the stack (532, 537, 538, 539) with a merge commit, not squash, and check that each child PR's base is
