@@ -29,13 +29,18 @@ def _partial(project: Project, unit: str = "") -> tuple[bool, list[str]]:
     return report.partial, report.notes
 
 
-@pytest.mark.parametrize("named", ["src/clac.c", "src/Calc.c"], ids=["typo", "other-case"])
+@pytest.mark.parametrize(
+    "named",
+    ["src/clac.c", "src/Calc.c", "src/calc.h", "src/" + "a" * 300 + ".c"],
+    ids=["typo", "other-case", "header", "longer-than-a-file-name"],
+)
 @pytest.mark.parametrize("unit", ["", UNIT], ids=["environment", "unit"])
 def test_a_case_left_out_for_how_it_names_its_unit_makes_the_report_partial(
     tmp_path: Path, named: str, unit: str
 ) -> None:
     """verifies: TOOL-REP-070 - it never ran, and the report must not read as complete."""
     project = _complete(tmp_path, ("c.stray", named))
+    (project.root / "src/calc.h").write_text("int add(int a);\n", encoding="utf-8")
 
     partial, notes = _partial(project, unit)
 
@@ -63,3 +68,15 @@ def test_a_report_of_one_unit_is_not_partial_for_another_units_stray_case(tmp_pa
 
     assert _partial(project)[0] and _partial(project, OTHER)[0]
     assert _partial(project, UNIT) == (False, [])
+
+
+def test_what_a_run_said_comes_before_the_cases_that_are_in_no_environment(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-300 - the window shows only the first few notes."""
+    project = _complete(tmp_path, ("c.stray", "src/clac.c"))
+    _write_run(project, "full-0", [], status="build_failed", age=1)
+
+    partial, notes = _partial(project)
+
+    said = [number for number, note in enumerate(notes) if "the last build failed" in note]
+    stray = [number for number, note in enumerate(notes) if "in no environment" in note]
+    assert partial and said and stray and max(said) < min(stray), notes

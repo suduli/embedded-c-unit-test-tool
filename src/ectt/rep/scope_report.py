@@ -9,6 +9,7 @@ note on a unit, or a unit with no test or no measured coverage, says it is parti
 from __future__ import annotations
 
 import datetime
+import os
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -47,6 +48,8 @@ REPORT_SUFFIXES = {
     "cobertura": ".cobertura.xml",
 }
 
+_HEADER_SUFFIXES = (".h", ".hh", ".hpp", ".hxx", ".inc", ".inl")
+
 
 @dataclass(frozen=True)
 class ScopeReport:
@@ -68,8 +71,9 @@ def _joined(values: Iterable[str]) -> str:
 def _strays(root: Path, tree: Node, units: Sequence[Node]) -> list[str]:
     """A line for each unit that test cases name, no environment has, and that could be one of ``units``.
 
-    A file that is there under no environment is in no scope. A name of no file is a typo or a rename, and
-    nobody can tell where its cases belong. A file of ``units`` named another way is theirs.
+    A source that is there under no environment is in no scope. A name of no file, or of a header, is a
+    typo or a rename, and nobody can tell where its cases belong. A file of ``units`` named another way
+    is theirs.
     """
     built = {node.unit for environment in tree.children for node in environment.children}
     found: list[str] = []
@@ -77,7 +81,12 @@ def _strays(root: Path, tree: Node, units: Sequence[Node]) -> list[str]:
         path = root / name
         if name in built:
             continue
-        if not path.is_file() or any((root / n.unit).is_file() and path.samefile(root / n.unit) for n in units):
+        # os.path.isfile, not Path.is_file: it answers False where the other raises.
+        if (
+            not os.path.isfile(path)
+            or path.suffix.lower() in _HEADER_SUFFIXES
+            or any(os.path.isfile(root / n.unit) and path.samefile(root / n.unit) for n in units)
+        ):
             found.append(f"{len(cases)} test case(s) for {name} are in no environment")
     return found
 
@@ -102,7 +111,6 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     # What could not be read can have taken cases or coverage with it, so the report is then partial.
     # Of the cases in no environment, only those that could be of this scope say anything about it.
     unread = [problem for problem in problems if not problem.endswith("are in no environment")]
-    unread += _strays(project.root, tree, units)
     measured = [node for node in units if node.total]
     # Nothing known about a unit is not the same as nothing wrong with it. JUnit holds no coverage.
     measuring = kind != "junit" and (bool(measured) or any(
@@ -112,6 +120,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     missing = [f"{node.unit}: no test of it is known" for node in units
                if not any(below.kind == "case" for below in node.walk())]
     missing += [f"{node.unit}: no current coverage of it" for node in units if measuring and not node.total]
+    missing += _strays(project.root, tree, units)
     notes = list(unread)
     for holder in units:
         notes += [f"{holder.unit}: {note}" for note in holder.notes]
