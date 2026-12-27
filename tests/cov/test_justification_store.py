@@ -490,6 +490,7 @@ def test_a_damaged_store_stops_the_annotation_and_the_report(tmp_path: Path) -> 
     for argv in (
         ["coverage-annotate", "--root", str(made.root), "--environment", "host", "--unit", UNIT],
         ["coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(made.root), "--gcov", made.gcov],
+        ["report-generate", "--root", str(made.root), "--environment", "host", "--kind", "html"],
     ):
         code, out, err = _cli(*argv)
         assert code != 0 and not out and "justifications.yaml" in err, err
@@ -636,6 +637,7 @@ def test_the_same_build_anywhere_keeps_a_justification(tmp_path: Path) -> None:
 def test_the_environment_report_shows_a_justification_as_the_unit_report_does(tmp_path: Path) -> None:
     """verifies: TOOL-COV-140, TOOL-UIX-300 - valid, unverifiable and lapsed; the figures do not move."""
     made, record = _limited(tmp_path)
+    add_justification(Project.open(made.root), _record(id="J-elsewhere", file="src/other.c"))
 
     def page() -> str:
         answer = _ok("report-generate", "--root", str(made.root), "--environment", "host", "--kind", "html")
@@ -646,6 +648,7 @@ def test_the_environment_report_shows_a_justification_as_the_unit_report_does(tm
 
     valid = page()
     assert 'class="justified"' in valid and record in valid and "applies to this build" in valid
+    assert "J-elsewhere" not in valid
     store = (made.root / STORE).read_bytes()
     (made.root / STORE).unlink()
     without = page()

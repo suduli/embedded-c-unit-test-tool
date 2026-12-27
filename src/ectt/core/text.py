@@ -633,7 +633,7 @@ _DEFAULT_MESSAGES = {
     'rep.html.justification_legend': 'Justified is not covered: no coverage figure in this report counts it.',
     'rep.html.justification.valid': 'applies to this build',
     'rep.html.justification.invalidated': 'no longer applies: the source, an included file, a build flag or the way it is compiled changed',
-    'rep.html.justification.unverifiable': 'not counted: what was compiled cannot be told from this coverage document',
+    'rep.html.justification.unverifiable': 'not counted: what was compiled cannot be told from this coverage',
     'rep.tree.justification_unverifiable': 'justification(s) {ids} not counted: what was compiled cannot be told (a coverage document without its run record, a file that is gone or cannot be read, or runs built differently). Measure again with build-run --coverage.',
     'cli.justification.build_unknown': 'what was compiled cannot be told (a coverage document without its run record, a file that is gone, cannot be read or changed since the run, or runs built differently): measure again with build-run --coverage',
     'cli.op.justification-add.summary': 'Record why an uncovered line or condition cannot be covered by test',

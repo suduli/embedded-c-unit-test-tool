@@ -220,8 +220,9 @@ are not counted as covered. After the source, a file it includes, a compiler fla
 justification stops applying, the summary says so, and the line reads `uncovered` again once measured. The summary also says when a
 justification is not counted because what was compiled cannot be told (see `justification-add`). In **Condition detail...**, the same button records it for the selected condition with an
 outcome not shown (GCC 14 or later, with an analysis of the current source), which is then marked `[justified]`.
-**Condition detail...** and the window's HTML report judge only the newest coverage document, so after runs of
-different builds they can count a justification that the Coverage tab, which merges the runs, reports as not counted.
+**Condition detail...** and the report of **Generate report** judge only the newest coverage document, so after runs of
+different builds they can count a justification that the Coverage tab and the **Reports** tab, which merge the runs,
+report as not counted.
 The window does not edit or remove a justification: delete its entry in `coverage/justifications.yaml` (see
 `justification-add` in [commands](commands.md)).
 
@@ -245,7 +246,8 @@ and the missing outcome reads **unknown**. Decisions the compiler recorded nothi
 
 The **Reports** tab makes a report of the latest results with `report-generate` and shows it in the window. Choose the
 kind (HTML, PDF, text, JUnit XML, LCOV or Cobertura XML), the environment and either one unit or all of them, then
-**Make report**. Nothing is built or run. A partial report is marked as such beneath it, with the reason.
+**Make report**. Nothing is built or run. A partial report is marked as such beneath it, with the reason. The HTML
+kind marks justified lines and lists their records.
 
 **Recent reports** lists the files in the chosen environment's `reports` folder, newest first, including those made by
 **Generate report**. Choose one to read it again. **Open outside** opens the shown file in the system's program for
