@@ -215,7 +215,9 @@ on the command line. Cross compilers are also **not yet available**.
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs, project headers and the
 files the compiler takes arguments from (`@file`, `-specs=`; not one only the compiler finds, nor one a specs file
-takes in with `%include`), so that a change in any of them leaves the results out of date, and
+takes in with `%include`), so that a change in any of them leaves the results out of date, `argument_files`, which of
+those only give compiler arguments (coverage is left out when one of these no longer reads as it did for the run that
+measured it, whatever its time says), and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
 Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
 folder written as `.`) and, for the unit and each further source, the project files it is compiled from and the files
@@ -355,9 +357,7 @@ When the unit has no coverage, `measured` is false and `reason` is `no_coverage_
 missing, `reason` is `source_missing` and there are no lines. Coverage measured before the source changed is left
 out, as the tree leaves it out: if no current coverage remains, `reason` is `stale` and there are no lines, because
 old line numbers are not applied to changed code. If current coverage remains beside it, the lines are the current
-ones and `stale` is `true`. A file that was only written again is not changed: the coverage of a `build-run` stays while
-every file its `inputs.json` records reads the same. Coverage copied in by hand has no such record, so measure it again
-after a checkout.
+ones and `stale` is `true`. Measure again after a checkout.
 
 | option | required | value |
 |---|---|---|

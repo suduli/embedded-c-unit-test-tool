@@ -339,8 +339,8 @@ def test_the_null_device_as_a_specs_file_does_not_leave_results_stale_for_ever(t
 
 
 @pytest.mark.skipif(shutil.which("gcov") is None, reason="needs gcov on PATH")
-def test_coverage_stays_while_what_its_own_run_was_built_from_reads_the_same(tmp_path: Path) -> None:
-    """verifies: TOOL-UIX-120 - a time that moved, or another run's argument file, is not a change."""
+def test_coverage_follows_what_its_own_run_took_arguments_from(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - by content, not by time; another run's argument file is not its own."""
     root, analysis = _project(tmp_path)
 
     def unit() -> tuple[bool, object]:
@@ -351,10 +351,14 @@ def test_coverage_stays_while_what_its_own_run_was_built_from_reads_the_same(tmp
     _build_with(root, analysis, "@a.rsp", more=("--coverage",))
     full = unit()
     assert full[0] is False and full[1] is not None
+    record = root / "build" / "ectt" / "host" / "results" / "cli" / "inputs.json"
+    assert json.loads(record.read_text(encoding="utf-8"))["argument_files"] == ["a.rsp"]
 
     (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")  # written again, as a build script does
     assert unit() == full
     (root / "a.rsp").write_bytes(b"-DUNUSED=3\n")
+    assert unit() == (True, None)
+    os.utime(root / "a.rsp", ns=(10**18, 10**18))  # restored with an older time
     assert unit() == (True, None)
     (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")
     assert unit() == full
@@ -364,6 +368,27 @@ def test_coverage_stays_while_what_its_own_run_was_built_from_reads_the_same(tmp
                 code_expected=EXIT_SUCCESS)
 
     assert unit() == full
+
+
+@pytest.mark.skipif(shutil.which("gcov") is None, reason="needs gcov on PATH")
+@pytest.mark.parametrize("measuring", [("--coverage",), ()], ids=["it-measures", "it-does-not"])
+def test_coverage_from_before_a_header_that_only_a_later_run_read_is_not_counted(
+    tmp_path: Path, measuring: tuple[str, ...]
+) -> None:
+    """verifies: TOOL-UIX-120 - the new header hides the old one, so the older figures are of other code."""
+    root, analysis = _project(tmp_path)
+    (root / "inc").mkdir()
+    (root / "inc" / "cfg.h").write_bytes(b"#define UNUSED 1\n")
+    (root / "src" / "calc.h").write_bytes(b'#include "cfg.h"\nint add(int a, int b);\n')
+    _build_with(root, analysis, "-Iinc", more=("--coverage",))
+
+    (root / "src" / "cfg.h").write_bytes(b"#define UNUSED 2\n")  # found before inc/ from now on
+    _build_with(root, analysis, "-Iinc", more=("--select", '["c.good"]', *measuring), folder="one",
+                code_expected=EXIT_SUCCESS)
+
+    node = _shown(root, analysis)["children"][0]["children"][0]
+    assert "coverage measured before the source changed is left out" in node["notes"], node["notes"]
+    assert (node["coverage"] is None) == (not measuring)
 
 
 def test_a_refused_run_does_not_bring_old_coverage_back(tmp_path: Path) -> None:

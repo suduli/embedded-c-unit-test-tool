@@ -272,6 +272,7 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
         "status": "incomplete",
         "selected": list(selected) if selected else None,
         "sources": {},
+        "argument_files": [],
         "harness": relative(harness),
         "cases": [],
         "tests": None,
@@ -313,12 +314,18 @@ def run_build_run_command(args: argparse.Namespace, stdout: TextIO) -> int:
             how[name]["lines"] = None if lines is None else hashlib.sha256("\n".join(lines).encode()).hexdigest()
     sources_read = {relative(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in built}
     # A change in a file the flags are read from leaves the results out of date like a change in a source.
+    # Those that are nothing else are also named: coverage judges them by content, never by their time.
+    only_arguments: list[str] = []
     for f in taken:
         with contextlib.suppress(OSError, ValueError):  # a specs file only the compiler finds cannot be watched
             if f.is_file():  # the null device reads, but could never be compared later
-                sources_read[relative(f)] = hashlib.sha256(f.read_bytes()).hexdigest()
+                name, digest = relative(f), hashlib.sha256(f.read_bytes()).hexdigest()
+                if name not in sources_read:
+                    only_arguments.append(name)
+                sources_read[name] = digest
     record(
         sources=sources_read,
+        argument_files=sorted(only_arguments),
         compiled={"cflags": [_portable(flag, root) for flag in cflags], "files": files, "how": how},
     )
 
