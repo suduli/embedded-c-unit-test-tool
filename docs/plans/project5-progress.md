@@ -113,15 +113,18 @@ assertion; alone it passed 8 times. Not fixed.
 Found by reading the merged tree. Fix before merging:
 
 - **526:** `docker/Dockerfile.toolchains` copies `LICENSE` but not `LICENSEES` or `LICENSES/`, so the image would
-  install the bundled fonts without their licence texts.
+  install the bundled fonts without their licence texts. The example workflow also reads `compile_commands.json`,
+  which no step creates and neither the example nor the container page asks for.
 - **533:** both hardware checklists tell the tester to call `ectt_test_<name>()`, which a harness with generated
   cases does not have. A float expectation also needs `snprintf`, which the recipe's `ECTT_STREAM_WRITE` define
-  and `-nostdlib` link leave out.
+  and `-nostdlib` link leave out. For hand-written tests the recipe also omits `ectt_run_setup` and
+  `ectt_run_teardown`, so stubs and state are not reset between tests as they are on the host.
 
 Smaller: 526's example and container page still say the unit needs a header (not true since 543); 533 says `main`
 never returns (the start-up code is what loops); 527 leaves the WP-TCH-01 note saying an empty `coverage.kinds`
 is rejected; 531's docstring says configuration keeps the credential name (nothing does yet), and the dependency
-audit does not install its `credentials` extra.
+audit does not install its `credentials` extra. 526's example installs ectt unpinned and restores the analysis
+cache by key prefix; the cache is keyed on version 0.1.0, so it can serve old analysis after an ectt update.
 
 Stacks still open: 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
 
