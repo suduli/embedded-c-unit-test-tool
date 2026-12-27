@@ -49,10 +49,10 @@
 | 3.5 | #139 | feature/139-mcdc-detail | 556 | merged; no independence pairs (GCC records none) | |
 | 3.3 | #135 | feature/135-stub-view | 558 | merged; stubbing cannot be switched off per function; only integer and enum arguments are compared | |
 | 3.6 | #140 | | | blocked: no control-flow-graph provider (TOOL-PAR-070 deferred, #28) | answer the question below |
-| 3.7 | #142 | feature/142-justification | 559 | merged; project tree, summary, certification and `report-generate` reports ignore justifications | |
+| 3.7 | #142 | feature/142-justification | 559 | merged; project tree, summary, certification and `report-generate` reports ignore justifications (the `report-generate` HTML is fixed in draft PR 563) | |
 | 3.8 | #144 #118 | feature/144-trace-matrix | 561 | merged; refuses the matrix on unreadable or left-out results, but after a source rename it can read `pass` until every environment is rerun; TOOL-UIX-010/330 not met for saving C source, cases from ranges and tree report bytes; links edited by hand | |
 | 3.9 | #138 | feature/138-debugger-launch | 560 | merged; lldb, the console window and launch.json in VS Code not tried; Debug can leave earlier results stale | |
-| 3.10 | #143 | feature/143-report-panel | 562 | merged; a unit with no test makes a report that covers it partial; a case whose unit is in no environment is left out and the report still says `partial: no`; REP-060/110/120/140/150 not met, REP-070 partly | confirm the partial rule |
+| 3.10 | #143 | feature/143-report-panel | 562 | merged; a unit with no test makes a report that covers it partial; a case whose unit is in no environment is left out and the report still says `partial: no` (mistyped or re-spelled units are fixed in draft PR 563); REP-060/110/120/140/150 not met, REP-070 partly | confirm the partial rule |
 
 ## Waiting on the owner
 
@@ -72,6 +72,8 @@
 
 ## Found on main during the Phase 3 reviews, not fixed
 
+The `@file` item and the two report items below are fixed in draft PR 563, which is not merged.
+
 - Run a selected case on a never fully run unit, then Run all: refused with `unmarked_output_root`, and the tree
   keeps the selected run's counts (the status line still says the run finished).
 - Windows: coverage fails for a source file name with a non-ASCII letter such as ö ("gcov document is not valid
@@ -86,6 +88,11 @@
 - `report-generate` ignores justifications: a line `coverage-annotate` shows as justified reads uncovered.
 - A report reads `partial: no` while a case whose unit is in no environment is left out. For a mis-cased unit
   `trace-matrix` refuses over the same project.
+- Seen while reviewing draft PR 563 and left as they are: a specs file taken in with `%include`, and a nested `@file`
+  whose name holds a no-break space, are not watched; with `-B` a bare `-specs=name` is looked for in the working
+  folder first; a deleted or older-dated source leaves coverage shown as current while results go stale; an environment
+  that spells a unit unlike the disk makes a report partial with no note; "nothing to report" does not name the cases
+  that caused it.
 
 ## Merge check
 
@@ -163,4 +170,4 @@ desktop. The notes below are the record of the conflicts.
    sections, both sets of messages, both tabs in `window.py` (panel, tab list, spacing, tree listeners) and both new
    fields in `tree.py` (`execution` and `lost`). Join its two `collections.abc` imports into one line.
 
-Still to do, in one follow-up: the two report items and the `@file` item under "Found on main".
+The follow-up for the two report items and the `@file` item under "Found on main" is draft PR 563.
