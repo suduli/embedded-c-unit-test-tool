@@ -490,6 +490,7 @@ def test_a_damaged_store_stops_the_annotation_and_the_report(tmp_path: Path) -> 
     for argv in (
         ["coverage-annotate", "--root", str(made.root), "--environment", "host", "--unit", UNIT],
         ["coverage-run", "--config", "gcc", "--source", UNIT, "--root", str(made.root), "--gcov", made.gcov],
+        ["report-generate", "--root", str(made.root), "--environment", "host", "--kind", "html"],
     ):
         code, out, err = _cli(*argv)
         assert code != 0 and not out and "justifications.yaml" in err, err
@@ -632,6 +633,38 @@ def test_the_same_build_anywhere_keeps_a_justification(tmp_path: Path) -> None:
     assert _line(made) == ("justified", [], [])
 
 
+@needs_gcc
+def test_the_environment_report_shows_a_justification_as_the_unit_report_does(tmp_path: Path) -> None:
+    """verifies: TOOL-COV-140, TOOL-UIX-300 - valid, unverifiable and lapsed; the figures do not move."""
+    made, record = _limited(tmp_path)
+    add_justification(Project.open(made.root), _record(id="J-elsewhere", file="src/other.c"))
+
+    def page() -> str:
+        answer = _ok("report-generate", "--root", str(made.root), "--environment", "host", "--kind", "html")
+        return Path(answer["report"]).read_text(encoding="utf-8")
+
+    def figures(html: str) -> list[str]:
+        return re.findall(r"<tr><td>src/calc\.c</td>.*?</tr>", html)
+
+    valid = page()
+    assert 'class="justified"' in valid and record in valid and "applies to this build" in valid
+    assert "J-elsewhere" not in valid
+    store = (made.root / STORE).read_bytes()
+    (made.root / STORE).unlink()
+    without = page()
+    assert 'class="justified"' not in without and record not in without
+    assert figures(valid) and figures(valid) == figures(without)
+    (made.root / STORE).write_bytes(store)
+
+    _forget_the_build(made)
+    unverifiable = page()
+    assert 'class="justified"' not in unverifiable and "cannot be told" in unverifiable
+
+    made.measure(cflags=("-Iinc", "-DCALIBRATION=2"))
+    lapsed = page()
+    assert 'class="justified"' not in lapsed and record in lapsed and "no longer applies" in lapsed
+
+
 def _forget_the_build(made: _Made) -> None:
     record = made.results() / "inputs.json"
     data = json.loads(record.read_text(encoding="utf-8"))
@@ -762,7 +795,8 @@ def test_a_justification_lapses_when_a_file_of_arguments_changes(
     record = _justified(made, 8)
 
     (made.root / changed).write_text(files[changed].replace("LIMIT=0", "LIMIT=-5"), encoding="utf-8", newline="\n")
-    assert _state(made, 8) == ("uncovered", [record], [])  # the document measured the old arguments
+    answer = made.annotate()  # the document measured the old arguments: left out, as after a changed header
+    assert (answer["reason"], answer["invalidated"]) == ("stale", [record])
     made.measure(cflags=(flags,))
 
     assert _state(made, 8) == ("uncovered", [record], [])

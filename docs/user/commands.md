@@ -213,7 +213,11 @@ on the command line. Cross compilers are also **not yet available**.
 | `--progress` | no | report progress on standard error, one JSON line each: `{"ectt_progress": {"event": "build", "v": 1}}`, then `start` and `done` events with `index`, `total`, `test` and, when done, `outcome`. `v` is the version of this line format; it changes when a field is renamed, removed or changes meaning, not when one is added |
 
 Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the unit, the selected tests, the harness,
-the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs and project headers, and
+the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs, project headers and the
+files the compiler takes arguments from (`@file`, `-specs=`; not one only the compiler finds, nor one a specs file
+takes in with `%include`), so that a change in any of them leaves the results out of date, `argument_files`, which of
+those only give compiler arguments (coverage is left out when the content of one differs from what the measuring run
+read, whatever its time says; a deleted one makes results out of date but not coverage), and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
 Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
 folder written as `.`) and, for the unit and each further source, the project files it is compiled from and the files
@@ -384,11 +388,18 @@ The file is `<output folder>/<environment>/reports/environment<ending>`, or `<un
 replaces the one made before. Results and coverage are read as `project-tree` reads them, so the two agree: a result
 older than its case or its sources is `not_run`. A report is partial when a test has no current result, a unit has a
 note, such as a failed build, a unit of the scope has no test or, where coverage is measured, no current coverage,
-or a file of the project or of its results cannot be read; `partial` and `notes` in the output say so and why. A unit
+a file of the project or of its results cannot be read, or test cases are in no environment and could be of this
+scope: the unit they name is no file (a typo, a rename), is a header, or is a unit of the report spelled another
+way (cases of a source file that no environment has leave it complete); `partial` and `notes` in the output say so and why. A unit
 without current coverage is not listed in the coverage figures at all, so those cover less than the scope. The HTML, PDF and text reports say `partial: yes`, without the notes. JUnit XML, LCOV and
 Cobertura XML have no place for it, so there only the command's output and the window say it (in JUnit a test without
 a current result is `skipped`). When the scope covers several units, a test is named `<unit>:<test>`. White space in a
 name is written `%20`.
+
+The HTML report shows justifications (see `justification-add`): a line a valid one covers reads `justified`, and each
+record of a unit with measured coverage is listed with its state, judged against all the runs that coverage was merged
+from, as `coverage-annotate` does. A justified condition is only listed, as this report has no MC/DC detail. No figure
+changes, the other kinds do not show them, and a damaged `coverage/justifications.yaml` is an error.
 
 `tests` in the output counts the outcomes. The HTML, PDF and text reports name the tool version, the compiler as the
 run recorded it, the target and `executed_at`, which is when the newest run behind the report ended, or `unknown`

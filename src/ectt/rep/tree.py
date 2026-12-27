@@ -29,7 +29,7 @@ import json
 import os
 import re
 import stat
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from pathlib import Path
@@ -42,7 +42,7 @@ from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
 from ectt.core.text import message as text_for
 from ectt.cov import read_gcov_document
-from ectt.cov.justification import AnnotatedLine, annotate_coverage
+from ectt.cov.justification import AnnotatedLine, Justification, annotate_coverage
 from ectt.cov.justification_store import load_justifications, source_digest
 from ectt.cov.merge import _merge_files
 from ectt.cov.metrics import branch_coverage, function_coverage
@@ -68,6 +68,7 @@ __all__ = [
     "build_tree",
     "filter_tree",
     "find_node",
+    "judged",
     "load_cases",
     "output_root_of",
     "unit_coverage",
@@ -189,6 +190,7 @@ class _Attempt:
     records: tuple[ResultRecord, ...]
     execution: ExecutionMetadata | None
     lost: str = ""  # why results this run recorded cannot be read
+    argument_files: frozenset[str] = frozenset()  # those of ``sources`` that only gave compiler arguments
 
 
 @dataclass
@@ -453,6 +455,7 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
         records=records,
         execution=execution,
         lost=lost,
+        argument_files=frozenset(_posix(str(name)) for name in data.get("argument_files", ())),
     )
 
 
@@ -465,7 +468,8 @@ def _current(attempts: list[_Attempt]) -> _Current:
     layers = ([baseline] if baseline is not None else []) + overlays
     out = _Current(
         cases=frozenset(i for a in layers for i in a.cases),
-        sources=frozenset(p for a in layers for p in a.sources),
+        # What coverage is timed against; a run's argument files are compared by content instead.
+        sources=frozenset(p for a in layers for p in a.sources if p not in a.argument_files),
     )
     # The last full run that got far enough to know which tests the harness has.
     hand = next((a.tests for a in reversed(full) if a.tests is not None), ())
@@ -563,19 +567,40 @@ def _merge_counts(existing: GcovFile, incoming: GcovFile) -> GcovFile:
     )
 
 
+def _arguments_changed(document: Path, hashes: _Sources) -> bool:
+    """Whether a file the run of ``document`` only took compiler arguments from reads differently now.
+
+    Such a file is judged by content and not by time: each run can be given its own, and builds write
+    them again. Nothing is known of a document copied in by hand or of a record that cannot be read, and a
+    file that is gone counts as a missing source does.
+    """
+    if document.name != PUBLISHED:
+        return False
+    try:
+        record = json.loads(_read(document.with_name(INPUTS_NAME)))
+        return any(
+            hashes.digest(name) not in (None, record["sources"][name]) for name in record.get("argument_files", ())
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def _load_unit_coverage(
     directory: Path,
     project: Project,
     units: dict[str, list[str]],
     problems: list[str],
     superseded: frozenset[str] = frozenset(),
+    hashes: _Sources | None = None,
 ) -> dict[str, UnitCoverage]:
     """Each unit's coverage, merged over the gcov documents of one environment.
 
     ``units`` maps each unit to its source files. A document older than one of them was measured
-    from other code: it is left out and the unit is marked outdated. This is the one loader for the
-    tree's coverage counts and for the per-line annotation, so they cannot disagree.
+    from other code, as was one whose run took arguments from a file that now reads differently: it is
+    left out and the unit is marked outdated. This is the one loader for the tree's coverage counts and
+    for the per-line annotation, so they cannot disagree.
     """
+    hashes = hashes or _Sources(project.root)
     merged: dict[str, GcovFile] = {}
     files: dict[str, str] = {}
     outdated: set[str] = set()
@@ -601,7 +626,7 @@ def _load_unit_coverage(
                 name = map_unit_path_to_gcov_file(unit, document, root=str(project.root))
             except EcttError:
                 continue  # this document does not record the unit
-            if measured < changed[unit]:
+            if measured < changed[unit] or _arguments_changed(path, hashes):
                 outdated.add(unit)
                 older.setdefault(unit, []).append(path)
                 continue
@@ -934,6 +959,7 @@ def build_tree(
             {unit: [unit, *sorted(ran[unit].sources if unit in ran else ())] for unit in units},
             problems,
             frozenset().union(*(current.superseded for current in ran.values())),
+            sources,
         )
         for unit in units:
             current = ran.get(unit, _Current())
@@ -1095,6 +1121,14 @@ def build_digest(project: Project, unit: str, documents: Collection[Path]) -> st
     """
     found = {_built_from(project, unit, document) for document in documents}
     return found.pop() if len(found) == 1 else ""
+
+
+def judged(records: Iterable[Justification], digest: str) -> tuple[tuple[Justification, str], ...]:
+    """Each record with what it is for coverage whose ``build_digest`` is ``digest``, as a report lists it."""
+    return tuple(
+        (record, ("valid" if record.source_digest == digest else "invalidated") if digest else "unverifiable")
+        for record in records
+    )
 
 
 def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:

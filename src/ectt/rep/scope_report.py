@@ -9,13 +9,16 @@ note on a unit, or a unit with no test or no measured coverage, says it is parti
 from __future__ import annotations
 
 import datetime
+import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from ectt.core.determinism import FixedClock
 from ectt.core.provenance import build_provenance
-from ectt.cov.justification import annotate_coverage
+from ectt.cov.justification import Justification, annotate_coverage
+from ectt.cov.justification_store import load_justifications
 from ectt.cov.model import GcovDocument, GcovFile
 from ectt.prj.environments import list_environments
 from ectt.prj.project import Project
@@ -31,7 +34,7 @@ from ectt.rep.model import (
 )
 from ectt.rep.pdf import render_pdf
 from ectt.rep.render import render_text
-from ectt.rep.tree import Node, build_tree
+from ectt.rep.tree import Node, build_digest, build_tree, judged, load_cases
 
 __all__ = ["REPORT_SUFFIXES", "ScopeReport", "build_scope_report"]
 
@@ -44,6 +47,8 @@ REPORT_SUFFIXES = {
     "lcov": ".info",
     "cobertura": ".cobertura.xml",
 }
+
+_HEADER_SUFFIXES = (".h", ".hh", ".hpp", ".hxx", ".inc", ".inl")
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,40 @@ def _joined(values: Iterable[str]) -> str:
     return "; ".join(sorted(set(values)))
 
 
+def _strays(root: Path, tree: Node, units: Sequence[Node]) -> list[str]:
+    """A line for each unit that test cases name, no environment has, and that could be one of ``units``.
+
+    A source that is there under no environment is in no scope. A name of no file, or of a header, is a
+    typo or a rename, and nobody can tell where its cases belong. A file of ``units`` named another way
+    is theirs.
+    """
+    built = {node.unit for environment in tree.children for node in environment.children}
+    found: list[str] = []
+    for name, cases in sorted(load_cases(root, []).items()):  # what cannot be read is in the tree's problems
+        path = root / name
+        if name in built:
+            continue
+        # os.path.isfile, not Path.is_file: it answers False where the other raises.
+        if (
+            not os.path.isfile(path)
+            or path.suffix.lower() in _HEADER_SUFFIXES
+            or any(os.path.isfile(root / n.unit) and path.samefile(root / n.unit) for n in units)
+        ):
+            found.append(f"{len(cases)} test case(s) for {name} are in no environment")
+    return found
+
+
+def _justifications(project: Project, units: Sequence[Node]) -> list[tuple[Justification, str]]:
+    """The records of ``units`` with their state against the runs their coverage was read from."""
+    store = load_justifications(project)  # a damaged store is an error
+    found: list[tuple[Justification, str]] = []
+    for node in units:
+        mine = [record for record in store if record.file == node.unit]
+        if mine and node.unit_coverage is not None:
+            found += judged(mine, build_digest(project, node.unit, node.unit_coverage.documents))
+    return found
+
+
 def build_scope_report(project: Project, environment: str, unit: str, kind: str) -> ScopeReport | None:
     """The report of ``environment`` (of ``unit`` only, unless ""), or None when ``kind`` has nothing to report."""
     tree, problems = build_tree(project)
@@ -70,7 +109,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     units = [node for node in scope.children if not unit or node.unit == unit]
     cases: list[tuple[str, Node]] = []
     # What could not be read can have taken cases or coverage with it, so the report is then partial.
-    # A case in no environment is in no scope, this one included.
+    # Of the cases in no environment, only those that could be of this scope say anything about it.
     unread = [problem for problem in problems if not problem.endswith("are in no environment")]
     measured = [node for node in units if node.total]
     # Nothing known about a unit is not the same as nothing wrong with it. JUnit holds no coverage.
@@ -81,6 +120,7 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
     missing = [f"{node.unit}: no test of it is known" for node in units
                if not any(below.kind == "case" for below in node.walk())]
     missing += [f"{node.unit}: no current coverage of it" for node in units if measuring and not node.total]
+    missing += _strays(project.root, tree, units)
     notes = list(unread)
     for holder in units:
         notes += [f"{holder.unit}: {note}" for note in holder.notes]
@@ -143,7 +183,10 @@ def build_scope_report(project: Project, environment: str, unit: str, kind: str)
             for node in measured
             if project.resolve_path(node.unit).is_file()  # the report lists the others as not available
         }
-        data = render_html(model, annotate_coverage(document, (), {}), sources, cases=marked).encode("utf-8")
+        records = _justifications(project, measured)
+        valid = [record for record, state in records if state == "valid"]
+        annotated = annotate_coverage(document, valid, {record.file: record.source_digest for record in valid})
+        data = render_html(model, annotated, sources, cases=marked, justifications=records).encode("utf-8")
     else:
         text = {
             "text": lambda: render_text(model, cases=marked),

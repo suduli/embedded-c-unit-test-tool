@@ -10,7 +10,7 @@ consumer. Tracked as issue #142.
 | Store `coverage/justifications.yaml` (SDD-003 §2.1), schema version 1 | `src/ectt/cov/justification_store.py` |
 | Record extended with condition, decision expression and function | `src/ectt/cov/justification.py` |
 | CLI operation `justification-add` | `src/ectt/cli/justification_commands.py`, `src/ectt/api/catalogue.py` |
-| Read path: `coverage-annotate`, `coverage-run` output and HTML report | `src/ectt/rep/tree.py` (`unit_annotation`), `src/ectt/cli/coverage_run.py`, `src/ectt/rep/html.py` |
+| Read path: `coverage-annotate`, `coverage-run` output and HTML report, `report-generate` HTML | `src/ectt/rep/tree.py` (`unit_annotation`, `judged`), `src/ectt/cli/coverage_run.py`, `src/ectt/rep/scope_report.py`, `src/ectt/rep/html.py` |
 | Window: dialog, **Justify...** on the Coverage tab and in Condition detail | `src/ectt/gui/justification.py`, `coveragepanel.py`, `mcdcdetail.py` |
 
 The window writes nothing itself; it runs `justification-add`.
@@ -67,8 +67,8 @@ The window writes nothing itself; it runs `justification-add`.
 - The certification report is given digests by its caller and no command does that; a stored record counts there only
   if the caller supplies `ectt.rep.tree.build_digest`, not a digest of the source text.
 - A partly run line, a single branch or a whole function cannot be justified, only a line no test ran or a condition.
-- TOOL-COV-140 is met in part: `coverage-annotate`, `coverage-run` and its HTML report show justifications, the other
-  reports do not.
+- TOOL-COV-140 is met in part: `coverage-annotate`, `coverage-run` and its HTML report, and the HTML report of
+  `report-generate` show justifications, the other reports do not.
 - A condition whose unshown outcome is unknown (a ternary GCC may have swapped) cannot be justified.
 - The certification report (`ectt.rep.certification`) accepts the records but no command feeds it the store.
 - The project tree and `summary-report` do not show justifications and do not read the store.
