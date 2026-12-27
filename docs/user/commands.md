@@ -216,8 +216,8 @@ Beside `results.json` the command writes `inputs.json` (`schema_version` 1): the
 the case ids and hand-written tests it holds, the SHA-256 of the unit, further sources, stubs, project headers and the
 files the compiler takes arguments from (`@file`, `-specs=`; not one only the compiler finds, nor one a specs file
 takes in with `%include`), so that a change in any of them leaves the results out of date, `argument_files`, which of
-those only give compiler arguments (coverage is left out when one of these no longer reads as it did for the run that
-measured it, whatever its time says), and
+those only give compiler arguments (coverage is left out when the content of one differs from what the measuring run
+read, whatever its time says; a deleted one makes results out of date but not coverage), and
 `status`: `done`, `build_failed` or `incomplete` (refused or stopped before it finished). `project-tree` needs it.
 Its `compiled` holds what a justification binds to: the compiler flags (`--cflags` and the sanitizers, the project
 folder written as `.`) and, for the unit and each further source, the project files it is compiled from and the files
