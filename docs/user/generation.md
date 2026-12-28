@@ -56,6 +56,10 @@ visible some other way, or it is defined twice: compile flags that force-include
 (`-include`) the file defining it, or an integration harness where an earlier
 unit's header includes it.
 
+`__attribute__((packed))` after the closing brace of such an `enum` is kept.
+Written between `enum` and `{`, the analysis records a named `enum` and the
+attribute is lost, so give the unit a header for that form.
+
 ## Stubs
 
 An external function you want to replace is described by its signature:

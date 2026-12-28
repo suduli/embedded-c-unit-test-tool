@@ -370,7 +370,10 @@ def _declare(
         if target.kind == "enum" and target.enumerators:
             # No tag to forward declare, so a use through a pointer needs the definition too.
             body = ",\n".join(f"  {e.name} = {e.value}" for e in target.enumerators)
-            declarations.setdefault(f"typedef enum {{\n{body}\n}} {model.name};", 0)
+            # Without the attribute a packed enum is int-sized here and narrower in the unit.
+            narrow = (target.underlying_type or "").endswith(("char", "short"))
+            attribute = " __attribute__((packed))" if narrow else ""
+            declarations.setdefault(f"typedef enum{attribute} {{\n{body}\n}} {model.name};", 0)
             return 0
         if needs_definition:
             if not target.members:

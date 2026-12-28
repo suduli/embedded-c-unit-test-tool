@@ -108,6 +108,7 @@ def test_a_unit_without_a_header_builds_and_runs(tmp_path: Path) -> None:
 
 
 MODES = "typedef enum { MODE_OFF, MODE_ON = 3 } mode_e;\n"
+PACKED_MODES = "typedef enum { MODE_OFF, MODE_ON = 3 } __attribute__((packed)) mode_e;\n"
 
 
 @pytest.mark.parametrize(
@@ -127,6 +128,17 @@ def test_an_anonymous_enum_typedef_from_a_shared_header_is_defined(tmp_path: Pat
     )
 
 
+def test_a_packed_enum_keeps_its_size(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - defined int-sized, the unit would read the array at the wrong stride (#565)."""
+    unit = '#include "src/modes.h"\nint second(const mode_e *m) { return m[1]; }\n'
+    root = _project(tmp_path, unit, shared=PACKED_MODES)
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_mode(void)\n{\n    mode_e a[2] = {MODE_OFF, MODE_ON};\n"
+        '    if (second(a) != 3) { ectt_fail("mode", "3", "?", "t.c", 1u); }\n}\n',
+    )
+
+
 def test_a_stubbed_headerless_unit_with_the_enum_builds_and_runs(tmp_path: Path) -> None:
     """verifies: TOOL-STB-030 - harness.c defines the enum, stubs.c takes it from the shared header (#565)."""
     root = _project(
@@ -141,13 +153,17 @@ def test_a_stubbed_headerless_unit_with_the_enum_builds_and_runs(tmp_path: Path)
     )
 
 
-@pytest.mark.parametrize("parameter", ["mode_e", "const mode_e *"])
-def test_programmed_stubs_do_not_define_the_enum_a_second_time(tmp_path: Path, parameter: str) -> None:
+@pytest.mark.parametrize(
+    ("modes", "parameter"), [(MODES, "mode_e"), (MODES, "const mode_e *"), (PACKED_MODES, "const mode_e *")]
+)
+def test_programmed_stubs_do_not_define_the_enum_a_second_time(
+    tmp_path: Path, modes: str, parameter: str
+) -> None:
     """verifies: TOOL-STB-030, TOOL-TCD-040 - ectt_stubs.h would redefine what the unit header includes (#565)."""
     _project(
         tmp_path,
         f'#include "src/calc.h"\nvoid run({parameter} m) {{ hal_set(m); }}\n',
-        header=f"{MODES}void hal_set({parameter} m);\nvoid run({parameter} m);\n",
+        header=f"{modes}void hal_set({parameter} m);\nvoid run({parameter} m);\n",
     )
     cases = tmp_path / "calc.tests"
     case = {
