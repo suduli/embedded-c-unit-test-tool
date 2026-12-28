@@ -263,6 +263,17 @@ def _member_lines(
     return lines, depth + 1
 
 
+def _record_text(head: str, lines: list[str], name: str, layout: str | None) -> str:
+    """``head { lines } name;``, written so it is laid out as the unit's definition was."""
+    pragma = layout is not None and layout.startswith("pack(")
+    attribute = "" if layout is None or pragma else f" __attribute__(({layout}))"
+    text = f"{head} {{\n" + "\n".join(lines) + f"\n}}{attribute}{name};"
+    if layout is None or not pragma:
+        return text
+    # One string: the sort by depth and text must not separate the pragma from its record.
+    return f"#pragma pack(push, {layout[len('pack('):-1]})\n{text}\n#pragma pack(pop)"
+
+
 def _definition_of(
     key: str,
     model: TypeModel,
@@ -286,12 +297,15 @@ def _definition_of(
     if not model.members:
         refusals.append(f"{model.kind} {model.name} (used by value; no definition in the analysis model)")
         return -1
+    if model.layout == "custom":
+        refusals.append(f"{model.kind} {model.name} (used by value; the model cannot write its layout)")
+        return -1
     built = _member_lines(model, types, declarations, visiting, refusals)
     if built is None:
         refusals.append(f"{model.kind} {model.name} (used by value; members not spellable from the model)")
         return -1
     lines, depth = built
-    declarations.setdefault(f"{model.kind} {model.name} {{\n" + "\n".join(lines) + "\n};", depth)
+    declarations.setdefault(_record_text(f"{model.kind} {model.name}", lines, "", model.layout), depth)
     return depth
 
 
@@ -373,6 +387,12 @@ def _declare(
                         f"typedef {model.name} (anonymous {target.kind}; no definition in the analysis model)"
                     )
                 return -1
+            if target.layout == "custom":
+                if refusals is not None:
+                    refusals.append(
+                        f"typedef {model.name} (anonymous {target.kind}; the model cannot write its layout)"
+                    )
+                return -1
             member_refusals = refusals if refusals is not None else []
             built = _member_lines(target, types, declarations, visiting, member_refusals)
             if built is None:
@@ -382,7 +402,7 @@ def _declare(
                     )
                 return -1
             lines, body_depth = built
-            text = f"typedef {target.kind} {{\n" + "\n".join(lines) + f"\n}} {model.name};"
+            text = _record_text(f"typedef {target.kind}", lines, f" {model.name}", target.layout)
             declarations.setdefault(text, body_depth)
             return body_depth
         return -1

@@ -48,6 +48,13 @@ compiler without `__has_include`, for macros and other names that are not in a
 signature or a global's type, and for a type the model cannot spell. Stubs that
 declare the same by-value `struct` as the harness also need one.
 
+A `struct` or `union` packed with `#pragma pack` or `__attribute__((packed))`, or
+over-aligned with `aligned` on the type itself, is written the same way, so it has
+the same layout. When one member is packed or aligned on its own, the tool does not
+guess: the harness does not compile (the compiler names the type), and stubs that
+pass it by value are refused. Give such a unit a header. An `analysis.json` older
+than schema 1.10 records no layout, so run `analyze` again.
+
 ## Stubs
 
 An external function you want to replace is described by its signature:

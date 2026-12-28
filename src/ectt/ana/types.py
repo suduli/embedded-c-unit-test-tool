@@ -78,6 +78,51 @@ def _strip_qualifiers(spelling: str) -> str:
     return clean.strip()
 
 
+def _record_layout(decl: Any) -> str | None:
+    """How a record's layout differs from what its members alone give (schema 1.10).
+
+    ``None`` when a plain definition matches. Otherwise what has to be written to get
+    the same layout: ``packed``, ``aligned(N)``, both, or ``pack(N)`` for
+    ``#pragma pack``. ``custom`` when it cannot be written, as when one member is
+    packed or aligned on its own.
+    """
+    record = decl.type
+    size = record.get_size()
+    fields = list(record.get_fields())
+    if size < 0 or not fields:  # incomplete, or nothing to lay out
+        return None
+    has_bits = any(f.is_bitfield() for f in fields)
+    align = record.get_align()
+    # An unnamed bit-field does not raise the record's alignment on every ABI.
+    natural = max([f.type.get_align() for f in fields if f.spelling or not f.is_bitfield()] + [1])
+    # Bit-field placement depends on the ABI, so offsets are only predicted without them.
+    plain_offsets = not has_bits
+    if plain_offsets:
+        end = 0
+        for f in fields:
+            step = max(f.type.get_align(), 1)
+            offset = 0 if decl.kind == CursorKind.UNION_DECL else (end + step - 1) // step * step
+            plain_offsets = plain_offsets and f.get_field_offsetof() == offset * 8
+            end = max(end, offset + max(f.type.get_size(), 0))
+        if plain_offsets and align == natural and size == (end + natural - 1) // natural * natural:
+            return None
+
+    layout_attrs = {CursorKind.PACKED_ATTR, CursorKind.ALIGNED_ATTR}
+    if any(child.kind in layout_attrs for f in fields for child in f.get_children()):
+        return "custom"
+    attrs = {child.kind for child in decl.get_children()}
+    packed = CursorKind.PACKED_ATTR in attrs
+    if CursorKind.ALIGNED_ATTR in attrs and (packed or align > natural):
+        if packed:
+            return f"packed,aligned({align})"
+        return f"aligned({align})" if has_bits or plain_offsets else "custom"
+    if packed:
+        return "packed"
+    if align < natural:
+        return f"pack({align})"
+    return None if has_bits else "custom"
+
+
 class TypeGraphBuilder:
     """Extracts transitive type closures with stable, machine-independent type IDs.
 
@@ -353,6 +398,7 @@ class TypeGraphBuilder:
             location=location,
             members=tuple(members),
             is_anonymous=is_anon,
+            layout=_record_layout(target_decl),
         )
 
         self._resolving.discard(key)
@@ -418,6 +464,7 @@ class TypeGraphBuilder:
             location=location,
             members=tuple(members),
             is_anonymous=is_anon,
+            layout=_record_layout(target_decl),
         )
 
         self._resolving.discard(key)
