@@ -31,12 +31,13 @@ runtime-evidence run.
 Not yet done by anyone. Needs a board, a probe and at least one of OpenOCD, pyOCD or J-Link.
 
 **Prerequisites.** The link step (`ectt.bld.crosslink`, PR 525) on your checkout, and
-`arm-none-eabi-gcc`. Take one unit that keeps no changing `static` or global variables: here all
-tests run in one program, so such values carry from one test to the next (on the host each test has
-its own process). Expect only integer values: a `float` or `double` expectation does not build here
-(its message is printed with `snprintf`, which the define below leaves undeclared), and code that
-copies a large struct or array can make the compiler call `memcpy` or `memset`, which are not
-linked. Generate a harness with tests in it. Then:
+`arm-none-eabi-gcc`. Here all tests run in one program (on the host each has its own process), and
+only the settings of `ectt`'s stubs are reset between them. So take a unit that changes no `static`
+or global variable of its own, with cases that set no globals and stubs you have not edited. Expect
+only integer values: a `float` or `double` expectation does not build here (its message is printed
+with `snprintf`, which the define below leaves undeclared), and code that copies a large struct or
+array can make the compiler call `memcpy` or `memset`, which are not linked. Generate a harness with
+tests in it. Then:
 
 - write `target.h`, so the harness does not use `stdio`:
 
@@ -87,7 +88,7 @@ library is linked. No `ectt` command links or runs anything: you run the compose
 | 3 | The same with `pyocd_descriptor("<pyOCD target>")` | Flashing succeeds | Command line, output |
 | 4 | The same with `jlink_descriptor("<device>")`, after writing the `flash.jlink` command file it names (`ectt` does not write it) | Flashing succeeds | Command line, command file, output |
 | 5 | `plan_probe_run(...)` for each tool, or reset the board, and capture the UART | The harness's `RESULT` lines appear | Command line, serial log |
-| 6 | Break one expected value, relink, flash, run | That test reports `fail` | Serial log |
+| 6 | Break one expected value (for a `.tests` case, change the file and run `generate-harness` again), relink, flash, run | That test reports `fail` | Serial log |
 
 The composed lines have never been run. Read them before running: the OpenOCD flash line ends
 `reset exit` and then passes a further `target` command, the pyOCD run line starts a GDB server

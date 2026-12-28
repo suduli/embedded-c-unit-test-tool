@@ -40,12 +40,13 @@ execution is pending a runtime-evidence run.
 Not yet done by anyone.
 
 **Prerequisites.** The link step (`ectt.bld.crosslink`, PR 525) on your checkout, and
-`arm-none-eabi-gcc`. Take one unit that keeps no changing `static` or global variables: here all
-tests run in one program, so such values carry from one test to the next (on the host each test has
-its own process). Expect only integer values: a `float` or `double` expectation does not build here
-(its message is printed with `snprintf`, which the define below leaves undeclared), and code that
-copies a large struct or array can make the compiler call `memcpy` or `memset`, which are not
-linked. Generate a harness with tests in it. Then:
+`arm-none-eabi-gcc`. Here all tests run in one program (on the host each has its own process), and
+only the settings of `ectt`'s stubs are reset between them. So take a unit that changes no `static`
+or global variable of its own, with cases that set no globals and stubs you have not edited. Expect
+only integer values: a `float` or `double` expectation does not build here (its message is printed
+with `snprintf`, which the define below leaves undeclared), and code that copies a large struct or
+array can make the compiler call `memcpy` or `memset`, which are not linked. Generate a harness with
+tests in it. Then:
 
 - write `target.h`, so the harness does not use `stdio`:
 
@@ -94,9 +95,9 @@ library is linked. No `ectt` command links or runs anything: you run the compose
 |---|---|---|---|
 | 1 | `qemu-system-arm --version` and `renode --version` | Both print a version | The two outputs |
 | 2 | `plan_simulator_run(qemu_descriptor(), "<image.elf>").command_line`, then run that line | QEMU boots `mps2-an385` and the harness's `RESULT` lines appear | Command line, full output |
-| 3 | Break one expected value, relink, run step 2 again | The same test now reports `fail` with a `FAILURE` line | Output |
+| 3 | Break one expected value (for a `.tests` case, change the file and run `generate-harness` again), relink, run step 2 again | The same test now reports `fail` with a `FAILURE` line | Output |
 | 4 | `consume_simulator_output(output, "qemu")` on the saved output of steps 2 and 3 | One `RESULT` record per test and one `FAILURE` record per failed check, each with its test name | Returned value |
-| 5 | Repeat steps 2 to 4 with `renode_descriptor()` and a linker script for that platform's memory map | Same results as QEMU | Command line, script, output |
+| 5 | Repeat steps 2 to 4 with `renode_descriptor()`, a linker script for that platform's memory map and a `target_write` for its UART | Same results as QEMU | Command line, script, output |
 
 When `main` returns, the start-up code loops, so stop the simulator by hand. The composed lines
 have never been run: if one is rejected, record the message and the line that worked instead. The
