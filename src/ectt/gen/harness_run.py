@@ -228,6 +228,19 @@ def write_harness_and_stubs(
         stub_text = canonical_text(unit.source)
         header_text = canonical_text(unit.header)
         other_stub_text = plain_stubs
+        # harness.c includes ectt_stubs.h, so a tagless type the harness already has is a redefinition.
+        twice = [
+            d.rsplit("} ", 1)[1].rstrip(";")
+            for d in unit.type_declarations
+            if d.startswith(("typedef struct {", "typedef union {")) and (expose_statics or d in harness.source)
+        ]
+        if twice:
+            raise GenError(
+                f"cannot program stubs that use the anonymous struct/union type(s) {', '.join(twice)}: "
+                "ectt_stubs.h would define them a second time; give the unit a header that includes them "
+                "and name it with --headers",
+                reason="anonymous_aggregate_in_programmed_stubs",
+            )
     elif stubs:
         stub_text = plain_stubs()
 

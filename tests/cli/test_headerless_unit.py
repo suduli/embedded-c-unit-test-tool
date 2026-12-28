@@ -266,3 +266,98 @@ def test_the_cpp_scan_ignores_names_in_the_model_declarations(tmp_path: Path) ->
     )
     rendered, _ = _render(tmp_path, "unity")
     assert "list_new " in rendered
+
+
+CFG = "typedef struct { int a; } cfg_t;\n"
+
+
+def test_anonymous_aggregates_used_only_through_pointers_are_defined(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040, TOOL-STB-030 - no tag to forward declare, so the definition is written (#567)."""
+    # ``first`` comes first: its union has to bring cfg_t in ahead of itself.
+    root = _project(
+        tmp_path,
+        CFG + "typedef union { cfg_t *inner; int i; } raw_t;\n"
+        "int first(const raw_t *r) { return r->inner->a; }\n"
+        "int get(const cfg_t *c) { return c->a; }\n",
+    )
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_ptr(void)\n{\n    cfg_t c = {7};\n    raw_t r = {&c};\n"
+        '    if (first(&r) != 7 || get(&c) != 7) { ectt_fail("ptr", "7", "?", "t.c", 1u); }\n}\n',
+    )
+
+
+def test_a_stubbed_headerless_unit_with_a_pointer_to_the_struct_builds(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - stubs.c is a separate file and defines the type itself (#567)."""
+    root = _project(
+        tmp_path, CFG + "void hal_set(const cfg_t *c);\nvoid run(const cfg_t *c) { hal_set(c); }\n"
+    )
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"),
+        "--unit", "src/calc.c", "--output", str(tmp_path / "gen"), "--stubs", "auto",
+    )
+    assert code == EXIT_SUCCESS, err
+    _run_test(tmp_path, root, "void ectt_test_run(void)\n{\n    cfg_t c = {1};\n    run(&c);\n}\n")
+
+
+def _programmed(tmp_path: Path, analysis: str, output: str, parameter: str, *extra: str) -> tuple[int, str]:
+    """``generate-harness`` with one test case that programs the stub of ``hal_set``."""
+    case = {
+        "id": "tc.run", "unit": "src/calc.c", "function": "run", "expected": {}, "inputs": {"parameters": {}},
+        "stubs": {"hal_set": {"mode": "default", "expect_calls": "1"}},
+    }
+    cases = tmp_path / "calc.tests"
+    cases.write_text(json.dumps({"schema_version": "1", "test_cases": [case]}), encoding="utf-8")
+    stubs = json.dumps([{"name": "hal_set", "return_type": "void", "parameters": [[parameter, "c"]]}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / analysis / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / output), "--stubs", stubs, "--test-cases", str(cases), *extra,
+    )
+    return code, err
+
+
+@pytest.mark.parametrize("extra", [(), ("--expose-statics",)])
+@pytest.mark.parametrize("parameter", ["cfg_t", "const cfg_t *"])
+def test_programmed_stubs_do_not_define_the_struct_a_second_time(
+    tmp_path: Path, parameter: str, extra: tuple[str, ...]
+) -> None:
+    """verifies: TOOL-STB-030, TOOL-TCD-040 - ectt_stubs.h would redefine what the unit header defines (#567)."""
+    argument = "&c" if "*" in parameter else "c"
+    _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(const cfg_t *c) { return c->a; }\n'
+        f"void run(void) {{ cfg_t c = {{1}}; hal_set({argument}); }}\n",
+        header=f"{CFG}void hal_set({parameter} c);\nint keep(const cfg_t *c);\nvoid run(void);\n",
+    )
+    code, err = _programmed(tmp_path, "ana", "programmed", parameter, *extra)
+    assert code != EXIT_SUCCESS and "cfg_t" in err and "second time" in err, err
+    assert not (tmp_path / "programmed" / "calc").exists()
+
+
+def test_programmed_stubs_still_define_a_struct_the_harness_does_not(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - only another unit's signature records the type; ectt_stubs.h is its one definition."""
+    root = _project(tmp_path, "void run(void) { }\n")
+    (root / "src" / "types.h").write_text(CFG + "void hal_set(cfg_t c);\n", encoding="utf-8")
+    (root / "src" / "calc.c").write_text(
+        '#include "src/types.h"\nvoid run(void) { cfg_t c = {1}; hal_set(c); }\n', encoding="utf-8"
+    )
+    (root / "src" / "other.c").write_text('#include "src/types.h"\nint other(cfg_t c) { return c.a; }\n', encoding="utf-8")
+    compdb = [
+        {"directory": str(root), "file": file, "arguments": ["gcc", "-I.", "-c", file]}
+        for file in ("src/calc.c", "src/other.c")
+    ]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+    code, _, err = _cli(
+        "analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
+        "--output", str(tmp_path / "ana2"), "--system-headers-from", "gcc",
+    )
+    assert code == EXIT_SUCCESS, err
+    shutil.rmtree(tmp_path / "gen")
+    code, err = _programmed(tmp_path, "ana2", "gen", "cfg_t")
+    assert code == EXIT_SUCCESS, err
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(_harness(tmp_path).parent),
+        "--output", str(tmp_path / "build"), "--test-cases", str(tmp_path / "calc.tests"),
+    )
+    assert code == EXIT_SUCCESS, out + err
+    assert json.loads(out)["outcome"] == "pass"
