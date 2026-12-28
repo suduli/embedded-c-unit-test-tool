@@ -192,6 +192,24 @@ def test_a_stub_returning_a_layout_the_model_cannot_write_is_refused(tmp_path: P
     assert code != EXIT_SUCCESS and "odd_t" in err and "layout" in err, err
 
 
+def test_a_unit_with_its_own_header_is_not_affected_by_a_layout_the_model_cannot_write(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - the harness includes the header; stubs do too when it is named (#569)."""
+    root = _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(odd_t v) { return v.b + hal_get().b; }\n',
+        header="#pragma once\ntypedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "odd_t hal_get(void);\nint keep(odd_t v);\nstatic inline odd_t made(void) { odd_t v = {1, 2, 3}; return v; }\n",
+    )
+    stubs = json.dumps([{"name": "hal_get", "return_type": "odd_t", "parameters": []}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "gen"), "--stubs", stubs, "--headers", '["src/calc.h"]',
+    )
+    assert code == EXIT_SUCCESS, err
+    _run_test(tmp_path, root, "void ectt_test_keep(void)\n{\n    if (keep(made()) != 3) {\n"
+              '        ectt_fail("keep", "3", "?", "t.c", 1u);\n    }\n}\n')
+
+
 def test_a_harness_written_before_the_guard_still_regenerates(tmp_path: Path) -> None:
     """verifies: TOOL-HAR-090 - the old plain include line is not treated as a user edit."""
     _project(tmp_path, UNIT)

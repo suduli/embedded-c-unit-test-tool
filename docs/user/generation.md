@@ -50,10 +50,12 @@ declare the same by-value `struct` as the harness also need one.
 
 A `struct` or `union` packed with `#pragma pack` or `__attribute__((packed))`, or
 over-aligned with `aligned` on the type itself, is written the same way, so it has
-the same layout. When one member is packed or aligned on its own, the tool does not
-guess: the harness does not compile (the compiler names the type), and stubs that
-pass it by value are refused. Give such a unit a header. An `analysis.json` older
-than schema 1.10 records no layout, so run `analyze` again.
+the same layout. The tool does not guess a layout it cannot write: a member packed
+or aligned on its own or by its typedef, or `#pragma pack` and `aligned` acting on
+one type. Then the harness does not compile (the compiler names the type), and
+stubs that pass it by value are refused. Give such a unit a header, and name it
+with `--headers` for the stubs. An `analysis.json` older than schema 1.10 records
+no layout, so run `analyze` again.
 
 ## Stubs
 

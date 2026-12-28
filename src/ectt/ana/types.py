@@ -100,19 +100,25 @@ def _record_layout(decl: Any) -> str | None:
     layout_attrs = {CursorKind.PACKED_ATTR, CursorKind.ALIGNED_ATTR}
     if any(child.kind in layout_attrs for f in fields for child in f.get_children()):
         return "custom"
-    over = any(child.kind == CursorKind.ALIGNED_ATTR for child in decl.get_children())
-    if over and (packed or align > natural):
-        if packed:
-            return f"packed,aligned({align})"
-        return f"aligned({align})" if has_bits or plain_offsets else "custom"
-    if packed:
-        return "packed"
     # Only ``#pragma pack`` lets a bit-field cross the boundary of its own type.
     straddles = any(
         f.is_bitfield() and f.get_bitfield_width()
         and f.get_field_offsetof() % (f.type.get_size() * 8) + f.get_bitfield_width() > f.type.get_size() * 8
         for f in fields
     )
+    over = any(child.kind == CursorKind.ALIGNED_ATTR for child in decl.get_children())
+    if over and packed:
+        return f"packed,aligned({align})"
+    if over:
+        # ``aligned`` hides a ``#pragma pack``: look for what only the pragma leaves behind.
+        misaligned = any(
+            not f.is_bitfield() and f.get_field_offsetof() % (max(f.type.get_align(), 1) * 8) for f in fields
+        )
+        if straddles or misaligned or align < natural:
+            return "custom"
+        return f"aligned({align})" if align > natural else None
+    if packed:
+        return "packed"
     if align < natural or straddles:
         return f"pack({align})"
     return None if has_bits else "custom"

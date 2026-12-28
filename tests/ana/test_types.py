@@ -273,6 +273,10 @@ def test_bitfield_members_extracted() -> None:
         ("typedef int __attribute__((aligned(1))) w; typedef struct { char c; w x; } t;", "custom"),
         ("#pragma pack(1)\ntypedef struct { char a : 6; char b : 6; } t;", "pack(1)"),
         ("typedef struct { char a : 6; char b : 6; } t;", None),
+        ("#pragma pack(1)\ntypedef struct { char a; double d; } __attribute__((aligned(4))) t;", "custom"),
+        ("#pragma pack(1)\ntypedef struct { char a; int b; unsigned f : 3; } __attribute__((aligned(4))) t;", "custom"),
+        ("#pragma pack(1)\ntypedef struct { char a; int b; unsigned f : 3; } __attribute__((aligned(8))) t;", "custom"),
+        ("typedef struct { int a : 3; } __attribute__((aligned(8))) t;", "aligned(8)"),
     ],
 )
 def test_record_layout_says_how_to_write_the_same_layout(definition: str, layout: str | None) -> None:
