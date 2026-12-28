@@ -225,6 +225,15 @@ def write_harness_and_stubs(
     other_stub_text = None
     if stubs and programmable:
         unit = generate_programmable_stubs(ordered_stubs, types=model.types, headers=headers)
+        # The harness includes ectt_stubs.h next to the unit header, so an enum written there is a redefinition.
+        enums = [d.rsplit("} ", 1)[1].rstrip(";") for d in unit.type_declarations if d.startswith("typedef enum {")]
+        if enums:
+            raise GenError(
+                f"cannot program stubs that use the anonymous enum type(s) {', '.join(enums)}: "
+                "ectt_stubs.h would define them a second time; give the unit a header that includes them "
+                "and name it with --headers",
+                reason="anonymous_enum_in_programmed_stubs",
+            )
         stub_text = canonical_text(unit.source)
         header_text = canonical_text(unit.header)
         other_stub_text = plain_stubs

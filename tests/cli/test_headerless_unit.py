@@ -58,12 +58,16 @@ def _cli(*argv: str) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-def _project(tmp_path: Path, unit: str, header: str | None = None) -> Path:
+def _project(
+    tmp_path: Path, unit: str, header: str | None = None, shared: str | None = None, generate: tuple[str, ...] = ()
+) -> Path:
     root = tmp_path / "proj"
     (root / "src").mkdir(parents=True)
     (root / "src" / "calc.c").write_text(unit, encoding="utf-8")
     if header is not None:
         (root / "src" / "calc.h").write_text(header, encoding="utf-8")
+    if shared is not None:
+        (root / "src" / "modes.h").write_text(shared, encoding="utf-8")
     compdb = [{"directory": str(root), "file": "src/calc.c", "arguments": ["gcc", "-I.", "-c", "src/calc.c"]}]
     (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
     code, _, err = _cli(
@@ -71,14 +75,14 @@ def _project(tmp_path: Path, unit: str, header: str | None = None) -> Path:
         "--output", str(tmp_path / "ana"), "--system-headers-from", "gcc",
     )
     assert code == EXIT_SUCCESS, err
-    _generate(tmp_path)
+    _generate(tmp_path, *generate)
     return root
 
 
-def _generate(tmp_path: Path) -> None:
+def _generate(tmp_path: Path, *extra: str) -> None:
     code, _, err = _cli(
         "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"),
-        "--unit", "src/calc.c", "--output", str(tmp_path / "gen"),
+        "--unit", "src/calc.c", "--output", str(tmp_path / "gen"), *extra,
     )
     assert code == EXIT_SUCCESS, err
 
@@ -87,12 +91,12 @@ def _harness(tmp_path: Path) -> Path:
     return tmp_path / "gen" / "calc" / "harness.c"
 
 
-def _run_test(tmp_path: Path, root: Path, text: str) -> None:
+def _run_test(tmp_path: Path, root: Path, text: str, *extra: str) -> None:
     harness = _harness(tmp_path)
     harness.write_text(harness.read_text(encoding="utf-8").replace(_END, text + _END, 1), encoding="utf-8")
     code, out, err = _cli(
         "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(harness.parent),
-        "--output", str(tmp_path / "build"),
+        "--output", str(tmp_path / "build"), *extra,
     )
     assert code == EXIT_SUCCESS, out + err
     assert json.loads(out)["outcome"] == "pass"
@@ -101,6 +105,64 @@ def _run_test(tmp_path: Path, root: Path, text: str) -> None:
 def test_a_unit_without_a_header_builds_and_runs(tmp_path: Path) -> None:
     """verifies: TOOL-HAR-040 - the types, functions and globals come from the model."""
     _run_test(tmp_path, _project(tmp_path, UNIT), TEST)
+
+
+MODES = "typedef enum { MODE_OFF, MODE_ON = 3 } mode_e;\n"
+
+
+@pytest.mark.parametrize(
+    ("unit", "call"),
+    [
+        ("mode_e last;\nint is_on(mode_e m) { last = m; return m == MODE_ON; }\n", "is_on(MODE_ON)"),
+        ("int is_on(const mode_e *m) { return *m == MODE_ON; }\n", "is_on(&on)"),
+    ],
+)
+def test_an_anonymous_enum_typedef_from_a_shared_header_is_defined(tmp_path: Path, unit: str, call: str) -> None:
+    """verifies: TOOL-HAR-040, TOOL-STB-030 - by value, and used only through a pointer (#565)."""
+    root = _project(tmp_path, '#include "src/modes.h"\n' + unit, shared=MODES)
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_mode(void)\n{\n    mode_e on = MODE_ON;\n    (void)on;\n"
+        f'    if ({call} != 1) {{ ectt_fail("mode", "1", "?", "t.c", 1u); }}\n}}\n',
+    )
+
+
+def test_a_stubbed_headerless_unit_with_the_enum_builds_and_runs(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - harness.c defines the enum, stubs.c takes it from the shared header (#565)."""
+    root = _project(
+        tmp_path,
+        '#include "src/modes.h"\nint is_on(mode_e m) { hal_set(m); return m == MODE_ON; }\n',
+        shared=MODES + "void hal_set(mode_e m);\n",
+        generate=("--stubs", "auto"),
+    )
+    _run_test(
+        tmp_path, root,
+        'void ectt_test_mode(void)\n{\n    if (is_on(MODE_ON) != 1) { ectt_fail("mode", "1", "?", "t.c", 1u); }\n}\n',
+    )
+
+
+@pytest.mark.parametrize("parameter", ["mode_e", "const mode_e *"])
+def test_programmed_stubs_do_not_define_the_enum_a_second_time(tmp_path: Path, parameter: str) -> None:
+    """verifies: TOOL-STB-030, TOOL-TCD-040 - ectt_stubs.h would redefine what the unit header includes (#565)."""
+    _project(
+        tmp_path,
+        f'#include "src/calc.h"\nvoid run({parameter} m) {{ hal_set(m); }}\n',
+        header=f"{MODES}void hal_set({parameter} m);\nvoid run({parameter} m);\n",
+    )
+    cases = tmp_path / "calc.tests"
+    case = {
+        "id": "tc.run", "unit": "src/calc.c", "function": "run", "expected": {},
+        "inputs": {"parameters": {"m": "0"}},
+        "stubs": {"hal_set": {"mode": "default", "expect_calls": "1"}},
+    }
+    cases.write_text(json.dumps({"schema_version": "1", "test_cases": [case]}), encoding="utf-8")
+    stubs = json.dumps([{"name": "hal_set", "return_type": "void", "parameters": [[parameter, "m"]]}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "programmed"), "--stubs", stubs, "--test-cases", str(cases),
+    )
+    assert code != EXIT_SUCCESS and "mode_e" in err, err
+    assert not (tmp_path / "programmed" / "calc").exists()
 
 
 def test_a_unit_with_a_header_uses_the_header(tmp_path: Path) -> None:
