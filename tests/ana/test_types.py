@@ -436,3 +436,17 @@ def test_out_of_tree_include_determinism_across_root_directories(tmp_path: Path)
     fn = unit1.functions[0]
     assert fn.location.file == "src/main.c"
     assert fn.location.origin == "project"
+
+
+@pytest.mark.parametrize(
+    ("enumerators", "underlying"),
+    [("A, B = 200", "unsigned_char"), ("A = -1, B", "signed_char"), ("A, B = 1000", "unsigned_short")],
+)
+def test_a_packed_enum_is_recorded_narrow_on_every_host(enumerators: str, underlying: str) -> None:
+    """verifies: TOOL-PAR-040, DSN-ANA-020 - libclang's MSVC default target says int."""
+    code = f"typedef enum {{ {enumerators} }} __attribute__((packed)) mode_e;\nvoid f(mode_e m) {{}}\n".encode()
+    ptu = parse("packed.c", args=["-std=c99"], unsaved_files=[("packed.c", code)])
+    enum_type = next(t for t in extract_interfaces(ptu).types.values() if t.kind == "enum")
+
+    assert enum_type.underlying_type == f"ref:type.{underlying}"
+

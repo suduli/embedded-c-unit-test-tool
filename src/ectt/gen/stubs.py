@@ -324,7 +324,8 @@ def _declare(
     ``needs_definition`` is set when a spelling uses the type by value: the
     full definition is emitted from the recorded members/enumerators instead
     of a forward tag, and an incomplete or anonymous type is refused by name
-    (``refusals``) rather than left as C that does not compile. What the
+    (``refusals``) rather than left as C that does not compile. An anonymous
+    enum behind a typedef is always defined, from its enumerators. What the
     model cannot spell otherwise is left out: it needs the user's header.
     """
     model = types.get(key)
@@ -368,6 +369,9 @@ def _declare(
     if target is None:
         return -1
     depth = 0
+    # No tag to forward declare, so a pointer use needs the definition too.
+    if target.kind in ("struct", "union") and not target.name:
+        needs_definition = True
     # A tag is spelled ``struct x`` and needs no earlier declaration — unless
     # the use is by value, which needs the full definition emitted first.
     if target.kind in ("struct", "union", "enum"):
@@ -379,6 +383,14 @@ def _declare(
                 declarations.setdefault(f"typedef {target.kind} {target.name} {model.name};", tag_depth + 1)
                 return tag_depth + 1
             declarations.setdefault(f"typedef {target.kind} {target.name} {model.name};", 0)
+            return 0
+        if target.kind == "enum" and target.enumerators:
+            # No tag to forward declare, so a use through a pointer needs the definition too.
+            body = ",\n".join(f"  {e.name} = {e.value}" for e in target.enumerators)
+            # Without the attribute a packed enum is int-sized here and narrower in the unit.
+            narrow = (target.underlying_type or "").endswith(("char", "short"))
+            attribute = " __attribute__((packed))" if narrow else ""
+            declarations.setdefault(f"typedef enum{attribute} {{\n{body}\n}} {model.name};", 0)
             return 0
         if needs_definition:
             if not target.members:
@@ -432,7 +444,8 @@ def _required_type_declarations(
 
     A type used by value gets its full definition from the recorded model
     (members, enumerators, anonymous aggregates behind a typedef); a type
-    used only through a pointer or array parameter gets the forward tag.
+    used only through a pointer or array parameter gets the forward tag, or
+    the definition where there is no tag (an anonymous struct or union).
     Anything the model cannot define is refused by name before anything is
     emitted — never C that does not compile.
     """
@@ -459,7 +472,7 @@ def _required_type_declarations(
                 break
     if refusals:
         raise UnsupportedByValueTypeError(
-            "by-value use(s) of type(s) the model cannot define; pass headers= "
+            "use(s) of type(s) the model cannot define; pass headers= "
             "or record the definitions in the analysis model: "
             + "; ".join(sorted(set(refusals)))
         )

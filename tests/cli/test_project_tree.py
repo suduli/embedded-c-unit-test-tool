@@ -383,6 +383,9 @@ def test_coverage_from_before_a_header_that_only_a_later_run_read_is_not_counted
     _build_with(root, analysis, "-Iinc", more=("--coverage",))
 
     (root / "src" / "cfg.h").write_bytes(b"#define UNUSED 2\n")  # found before inc/ from now on
+    # A coarse file clock can give the two the same time: put the header just after the first coverage.
+    measured = (root / "build" / "ectt" / "host" / "results" / "cli" / "ectt-coverage.gcov.json").stat().st_mtime_ns
+    os.utime(root / "src" / "cfg.h", ns=(measured + 1_000_000,) * 2)
     _build_with(root, analysis, "-Iinc", more=("--select", '["c.good"]', *measuring), folder="one",
                 code_expected=EXIT_SUCCESS)
 
