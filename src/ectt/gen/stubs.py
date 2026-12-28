@@ -443,7 +443,7 @@ def _required_type_declarations(
                 break
     if refusals:
         raise UnsupportedByValueTypeError(
-            "by-value use(s) of type(s) the model cannot define; pass headers= "
+            "use(s) of type(s) the model cannot define; pass headers= "
             "or record the definitions in the analysis model: "
             + "; ".join(sorted(set(refusals)))
         )
