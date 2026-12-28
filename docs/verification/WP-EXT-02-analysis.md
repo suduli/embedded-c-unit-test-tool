@@ -37,10 +37,36 @@ Not yet done by anyone. Needs a board, a probe and at least one of OpenOCD, pyOC
   `#define ECTT_STREAM_WRITE(text) target_write(text)`, so the harness does not use `stdio`
   (as `tests/tch/test_cross_compile_real.py` does);
 - write `target_write` for your target's UART (or semihosting), from that target's own manual;
-- write a `main` that runs each test as `ectt_begin_test("<name>"); ectt_test_<name>();
-  ectt_end_test();` (without these calls no `RESULT` line is printed);
+- write a `main` of this shape (leave out the lines for a kind of test you do not have):
+
+  ```c
+  void ectt_run_generated_cases(void);   /* the cases from a .tests file */
+  void ectt_run_setup(void);
+  void ectt_run_teardown(void);
+  void ectt_begin_test(const char *test_id);
+  void ectt_end_test(void);
+  void ectt_test_<name>(void);           /* one for each hand-written test */
+
+  int main(void)
+  {
+      ectt_run_generated_cases();        /* keep first: it registers the stub resets */
+
+      ectt_run_setup();                  /* these five lines for each hand-written test */
+      ectt_begin_test("<name>");         /* without begin and end, no RESULT line is printed */
+      ectt_test_<name>();
+      ectt_end_test();
+      ectt_run_teardown();
+      return 0;
+  }
+  ```
+
+  A hand-written test that runs before the generated cases sees what an earlier one left in a stub;
+- expect only integer values: a `float` or `double` expectation does not build here (its message is
+  printed with `snprintf`, which that define leaves undeclared), and code that copies a large struct
+  or array can make the compiler call `memcpy` or `memset`, which are not linked;
 - link with `write_cortex_m_support` and `cortex_m_link_command` (the pattern is in
-  `tests/tch/test_cross_link_real.py`).
+  `tests/tch/test_cross_link_real.py`), adding `-I<source root>` (the `--root` you gave `analyze`):
+  without it the harness does not find the unit's header, misses the define and fails to build.
 
 The shipped linker script has a generic memory map
 (256 KiB flash at 0, 64 KiB RAM at 0x20000000); a part with another map needs its own script. No C
