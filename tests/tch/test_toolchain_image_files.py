@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from string import Template
 from typing import Any
 
@@ -75,12 +75,20 @@ def test_the_ci_example_uses_real_commands_and_options() -> None:
 def test_the_image_copies_every_licence_file() -> None:
     """The OFL text goes wherever the fonts go (LIC-050); setuptools only warns when one is missing."""
     recipe = (_ROOT / "docker" / "Dockerfile.toolchains").read_text(encoding="utf-8")
-    copied = [Path(s) for line in recipe.splitlines() if line.startswith("COPY ") for s in line.split()[1:-1]]
+    before_install = recipe.split("/opt/venv/bin/pip install")[0]
+    landed: set[PurePosixPath] = set()
+    for line in before_install.splitlines():
+        if line.startswith("COPY "):
+            *sources, destination = line.split()[1:]
+            for source in (_ROOT / name for name in sources):
+                # Docker copies what a folder holds, not the folder.
+                found = [f.relative_to(source) for f in source.rglob("*")] if source.is_dir() else [Path(source.name)]
+                landed |= {PurePosixPath(destination) / f.as_posix() for f in found}
     project = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     for pattern in project["tool"]["setuptools"]["license-files"]:
         files = [path.relative_to(_ROOT) for path in _ROOT.glob(pattern)]
         assert files, pattern
-        assert [f for f in files if not any(f == c or c in f.parents for c in copied)] == []
+        assert [f for f in files if PurePosixPath("/opt/ectt") / f.as_posix() not in landed] == []
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
@@ -106,7 +114,13 @@ def test_the_ci_example_runs_on_a_unit_with_no_header(tmp_path: Path) -> None:
         argv = [Template(word).substitute(folders) for word in shlex.split(command)]
         done = subprocess.run([sys.executable, *argv[1:]], cwd=root, capture_output=True, text=True, check=False)
         assert done.returncode == 0, (command, done.stdout, done.stderr)
-    assert (root / "compile_commands.json").is_file()
+    database = root / "compile_commands.json"
+    assert database.is_file()
+    # A database the project already has is left alone.
+    database.write_text("[]", encoding="utf-8")
+    writer = next(c for c in commands if c.startswith("python -c "))
+    subprocess.run([sys.executable, *shlex.split(writer)[1:]], cwd=root, check=True)
+    assert database.read_text(encoding="utf-8") == "[]"
 
 
 def test_the_ci_example_pins_ectt_and_keys_the_cache_on_it() -> None:
@@ -116,5 +130,5 @@ def test_the_ci_example_pins_ectt_and_keys_the_cache_on_it() -> None:
     install = next(s["run"] for s in job["steps"] if "pip install" in s.get("run", ""))
     assert "@$ECTT_REF" in install
     cache = next(s["with"] for s in job["steps"] if "actions/cache" in s.get("uses", ""))
-    assert "${{ env.ECTT_REF }}" in cache["key"]
-    assert "${{ env.ECTT_REF }}" in cache["restore-keys"]
+    for key in (cache["key"], *cache["restore-keys"].split("\n")):
+        assert not key.strip() or "${{ env.ECTT_REF }}" in key, key

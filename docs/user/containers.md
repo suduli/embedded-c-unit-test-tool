@@ -25,7 +25,8 @@ because a freshly generated harness has no tests. No header beside the unit is r
 `analyze` reads a `compile_commands.json`. When the repository has none, the example writes a
 one-unit file in the job; add your include paths and macros there, or point `--compdb` at the one
 your build makes. Such a file usually holds absolute paths, so make it in the job instead of
-committing it.
+committing it. `build-run` does not read it: give it the same options with `--cflags`, for example
+`--cflags '["-DNAME", "-Iinclude"]'`, or the tests are built without them.
 
 The example installs ectt at the commit in `ECTT_REF` and keys its cache on that commit: ectt's
 version number does not change between commits, so a cache kept from an older ectt would otherwise

@@ -26,7 +26,8 @@ jobs:
           python-version: "3.11"
       - run: pip install "git+https://github.com/suduli/embedded-c-unit-test-tool@$ECTT_REF"
       # analyze reads compile_commands.json. This writes a one-unit file when there is none; add
-      # your -I and -D options, or point --compdb at the one your build makes.
+      # your -I and -D options, or point --compdb at the one your build makes. build-run does not
+      # read it: give it the same options with --cflags '["-DNAME", "-Iinclude"]'.
       - run: >-
           python -c "import json, os, pathlib;
           p = pathlib.Path('compile_commands.json');
