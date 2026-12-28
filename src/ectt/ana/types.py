@@ -78,6 +78,10 @@ def _record_layout(decl: Any) -> str | None:
     if size < 0 or not fields:  # incomplete, or nothing to lay out
         return None
     has_bits = any(f.is_bitfield() for f in fields)
+    packed = any(child.kind == CursorKind.PACKED_ATTR for child in decl.get_children())
+    # A typedef that changes alignment is written without it, so the member could move.
+    if not packed and any(f.type.get_align() != f.type.get_canonical().get_align() for f in fields):
+        return "custom"
     align = record.get_align()
     # An unnamed bit-field does not raise the record's alignment on every ABI.
     natural = max([f.type.get_align() for f in fields if f.spelling or not f.is_bitfield()] + [1])
@@ -96,15 +100,20 @@ def _record_layout(decl: Any) -> str | None:
     layout_attrs = {CursorKind.PACKED_ATTR, CursorKind.ALIGNED_ATTR}
     if any(child.kind in layout_attrs for f in fields for child in f.get_children()):
         return "custom"
-    attrs = {child.kind for child in decl.get_children()}
-    packed = CursorKind.PACKED_ATTR in attrs
-    if CursorKind.ALIGNED_ATTR in attrs and (packed or align > natural):
+    over = any(child.kind == CursorKind.ALIGNED_ATTR for child in decl.get_children())
+    if over and (packed or align > natural):
         if packed:
             return f"packed,aligned({align})"
         return f"aligned({align})" if has_bits or plain_offsets else "custom"
     if packed:
         return "packed"
-    if align < natural:
+    # Only ``#pragma pack`` lets a bit-field cross the boundary of its own type.
+    straddles = any(
+        f.is_bitfield() and f.get_bitfield_width()
+        and f.get_field_offsetof() % (f.type.get_size() * 8) + f.get_bitfield_width() > f.type.get_size() * 8
+        for f in fields
+    )
+    if align < natural or straddles:
         return f"pack({align})"
     return None if has_bits else "custom"
 

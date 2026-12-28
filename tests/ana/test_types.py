@@ -269,12 +269,17 @@ def test_bitfield_members_extracted() -> None:
         ("typedef struct { char a : 3; int b : 7; } __attribute__((packed)) t;", "packed"),
         ("typedef struct { int a : 3; } t;", None),
         ("typedef struct { int x; char a; int b __attribute__((packed)); } t;", "custom"),
+        ("typedef int __attribute__((aligned(8))) w; typedef struct { char c; w x; } t;", "custom"),
+        ("typedef int __attribute__((aligned(1))) w; typedef struct { char c; w x; } t;", "custom"),
+        ("#pragma pack(1)\ntypedef struct { char a : 6; char b : 6; } t;", "pack(1)"),
+        ("typedef struct { char a : 6; char b : 6; } t;", None),
     ],
 )
 def test_record_layout_says_how_to_write_the_same_layout(definition: str, layout: str | None) -> None:
     """verifies: TOOL-PAR-040, DSN-ANA-020 - packing is in the type graph (schema 1.10)."""
     code = f"{definition}\nvoid f(t *p) {{}}\n".encode()
-    ptu = parse("layout.c", args=["-std=gnu11"], unsaved_files=[("layout.c", code)])
+    # A GNU target on every host: MSVC's never lets a bit-field straddle.
+    ptu = parse("layout.c", args=["-std=gnu11", "--target=x86_64-linux-gnu"], unsaved_files=[("layout.c", code)])
     record = next(t for t in extract_interfaces(ptu).types.values() if t.kind in ("struct", "union"))
 
     assert record.layout == layout
