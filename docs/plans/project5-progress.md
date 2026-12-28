@@ -94,6 +94,8 @@ The `@file` item and the two report items below are fixed on main by PR 563, mer
   that spells a unit unlike the disk makes a report partial with no note; "nothing to report" does not name the cases
   that caused it; a case naming `calc.h.` on Windows, or an existing file that is no C source or header, leaves a report
   complete; a header outside the project is not watched at all.
+- A parameter whose type is a `typedef`'d anonymous enum from a shared header: with no header beside the unit,
+  the generated harness does not compile (`unknown type name`). Seen while reviewing 526.
 
 ## Merge check
 
@@ -108,9 +110,9 @@ trace_check and licence_check clean. The Arm link test of 525 was skipped (no `a
 The failed test came with 563, not with a draft, and no draft touches the code it tests:
 `test_coverage_from_before_a_header_that_only_a_later_run_read_is_not_counted[it-measures]` writes a header
 5-21 ms after a coverage file and needs the two timestamps to differ. Setting them equal gives the same
-assertion; alone it passed 8 times. Not fixed.
+assertion; alone it passed 8 times. Fixed in PR 564, below.
 
-Found by reading the merged tree. Fix before merging:
+Found by reading the merged tree, to fix before merging (526 and 533 have since been fixed, see below):
 
 - **526:** `docker/Dockerfile.toolchains` copies `LICENSE` but not `LICENSEES` or `LICENSES/`, so the image would
   install the bundled fonts without their licence texts. The example workflow also reads `compile_commands.json`,
@@ -125,6 +127,25 @@ never returns (the start-up code is what loops); 527 leaves the WP-TCH-01 note s
 is rejected; 531's docstring says configuration keeps the credential name (nothing does yet), and the dependency
 audit does not install its `credentials` extra. 526's example installs ectt unpinned and restores the analysis
 cache by key prefix; the cache is keyed on version 0.1.0, so it can serve old analysis after an ectt update.
+
+Fixed afterwards on the drafts' own branches, with nothing merged:
+
+- **Timing test:** PR 564 (`e5d84b4`) sets the header's time just after the coverage file's. The product rule
+  is unchanged.
+- **526** (`0ddbaf6`): the image copies `LICENSEES` and `LICENSES/`; the example writes `compile_commands.json`
+  when there is none, pins ectt and keys its cache on that commit; the docs say `build-run` needs the same
+  compiler options in `--cflags`, and no longer require a header.
+- **533** (`243eac2`): the checklists call generated and hand-written tests correctly, pass the output define
+  with `-include`, state the recipe's limits (integer expectations, only stub settings reset between tests, one
+  unit per image) and regenerate before expecting a broken value to fail. The recipe was built and run
+  freestanding on x86-64; the Arm link, the simulators and probes are not tried.
+
+The smaller notes on 527 and 531 are not changed.
+
+Second run, the same day: the same merge with these heads, and 564 added last, on main at 90a2491 (local commit
+4141fe3, never pushed), had no conflicts: 6325 passed, 16 skipped, none failed, coverage 96 %; ruff, mypy (also
+`--platform linux`), plan_check, trace_check and licence_check clean. Merge 564 first: until it is on main, the
+timing test can fail at random in the other drafts' checks.
 
 Stacks still open: 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
 
