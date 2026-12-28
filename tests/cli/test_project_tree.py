@@ -265,6 +265,132 @@ def test_a_harness_and_sources_outside_the_project_are_not_stale(tmp_path: Path)
     assert _shown(root, analysis)["stale"] is True
 
 
+def _build_with(
+    root: Path, analysis: Path, *flags: str, more: tuple[str, ...] = (), folder: str = "cli", code_expected: int = EXIT_TEST_FAILURE
+) -> None:
+    """The unit's cases built and run with extra compiler flags: one passes, one fails."""
+    tests = str(root / "tests" / "calc.tests")
+    generated = root / "build" / "ectt" / "host" / "generated"
+    code, _out, err = _ectt("generate-harness", "--analysis", str(analysis), "--unit", UNIT,
+                            "--output", str(generated), "--test-cases", tests)
+    assert code == EXIT_SUCCESS, err
+    code, out, err = _ectt(
+        "build-run", "--root", str(root), "--unit", UNIT, "--harness", str(generated / "calc"), "--test-cases", tests,
+        "--output", str(root / "build" / "ectt" / "host" / "results" / folder), "--cflags", json.dumps(flags), *more,
+    )
+    assert code == code_expected, (out, err)
+
+
+@pytest.mark.parametrize(
+    ("flag", "edited"),
+    [
+        ("@flags.rsp", "flags.rsp"),
+        ("@outer.rsp", "flags.rsp"),
+        ("@../opts.rsp", "../opts.rsp"),
+        ("-specs=my.specs", "my.specs"),
+    ],
+    ids=["response-file", "nested", "outside-the-project", "specs-file"],
+)
+def test_a_result_is_stale_once_a_file_the_flags_are_read_from_changes(
+    tmp_path: Path, flag: str, edited: str
+) -> None:
+    """verifies: TOOL-UIX-120 - the flags read the same, what the compiler reads from them does not."""
+    root, analysis = _project(tmp_path)
+    for name, content in {
+        "flags.rsp": b"-DUNUSED=1\r\n",  # other line endings are not a change
+        "outer.rsp": b"@flags.rsp\r\n",
+        "../opts.rsp": b"-DUNUSED=1\r\n",
+        "my.specs": b"*cpp:\n+ -DUNUSED=1\n\n",
+    }.items():
+        (root / name).write_bytes(content)
+    _build_with(root, analysis, flag)
+    current = _shown(root, analysis)
+    assert current["stale"] is False and current["counts"]["pass"] == 1
+
+    (root / edited).write_bytes((root / edited).read_bytes().replace(b"=1", b"=2"))
+
+    changed = _shown(root, analysis)
+    assert changed["stale"] is True and changed["counts"]["pass"] == 0
+
+    (root / edited).unlink()
+    assert _shown(root, analysis)["stale"] is True
+
+
+def test_a_specs_file_only_the_compiler_finds_does_not_make_results_stale(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - a file that cannot be read here is not one that changed."""
+    root, analysis = _project(tmp_path)
+    (root / "specs").mkdir()
+    (root / "specs" / "mine.specs").write_bytes(b"*cpp:\n+ -DUNUSED=1\n\n")
+
+    _build_with(root, analysis, "-Bspecs/", "-specs=mine.specs")
+
+    shown = _shown(root, analysis)
+    assert shown["stale"] is False and shown["counts"]["pass"] == 1
+
+
+def test_the_null_device_as_a_specs_file_does_not_leave_results_stale_for_ever(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - it reads, but it is no file that could be compared later."""
+    root, analysis = _project(tmp_path)
+
+    _build_with(root, analysis, f"-specs={os.devnull}")
+
+    shown = _shown(root, analysis)
+    assert shown["stale"] is False and shown["counts"]["pass"] == 1
+
+
+@pytest.mark.skipif(shutil.which("gcov") is None, reason="needs gcov on PATH")
+def test_coverage_follows_what_its_own_run_took_arguments_from(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-120 - by content, not by time; another run's argument file is not its own."""
+    root, analysis = _project(tmp_path)
+
+    def unit() -> tuple[bool, object]:
+        node = _shown(root, analysis)["children"][0]["children"][0]
+        return node["stale"], node["coverage"]
+
+    (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")
+    _build_with(root, analysis, "@a.rsp", more=("--coverage",))
+    full = unit()
+    assert full[0] is False and full[1] is not None
+    record = root / "build" / "ectt" / "host" / "results" / "cli" / "inputs.json"
+    assert json.loads(record.read_text(encoding="utf-8"))["argument_files"] == ["a.rsp"]
+
+    (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")  # written again, as a build script does
+    assert unit() == full
+    (root / "a.rsp").write_bytes(b"-DUNUSED=3\n")
+    assert unit() == (True, None)
+    os.utime(root / "a.rsp", ns=(10**18, 10**18))  # restored with an older time
+    assert unit() == (True, None)
+    (root / "a.rsp").write_bytes(b"-DUNUSED=1\n")
+    assert unit() == full
+
+    (root / "b.rsp").write_bytes(b"-DUNUSED=2\n")
+    _build_with(root, analysis, "@b.rsp", more=("--coverage", "--select", '["c.good"]'), folder="one",
+                code_expected=EXIT_SUCCESS)
+
+    assert unit() == full
+
+
+@pytest.mark.skipif(shutil.which("gcov") is None, reason="needs gcov on PATH")
+@pytest.mark.parametrize("measuring", [("--coverage",), ()], ids=["it-measures", "it-does-not"])
+def test_coverage_from_before_a_header_that_only_a_later_run_read_is_not_counted(
+    tmp_path: Path, measuring: tuple[str, ...]
+) -> None:
+    """verifies: TOOL-UIX-120 - the new header hides the old one, so the older figures are of other code."""
+    root, analysis = _project(tmp_path)
+    (root / "inc").mkdir()
+    (root / "inc" / "cfg.h").write_bytes(b"#define UNUSED 1\n")
+    (root / "src" / "calc.h").write_bytes(b'#include "cfg.h"\nint add(int a, int b);\n')
+    _build_with(root, analysis, "-Iinc", more=("--coverage",))
+
+    (root / "src" / "cfg.h").write_bytes(b"#define UNUSED 2\n")  # found before inc/ from now on
+    _build_with(root, analysis, "-Iinc", more=("--select", '["c.good"]', *measuring), folder="one",
+                code_expected=EXIT_SUCCESS)
+
+    node = _shown(root, analysis)["children"][0]["children"][0]
+    assert "coverage measured before the source changed is left out" in node["notes"], node["notes"]
+    assert (node["coverage"] is None) == (not measuring)
+
+
 def test_a_refused_run_does_not_bring_old_coverage_back(tmp_path: Path) -> None:
     root, analysis = _project(tmp_path)
     _run_node(root, analysis, CALC)
