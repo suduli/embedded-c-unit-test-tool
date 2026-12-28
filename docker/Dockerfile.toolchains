@@ -20,7 +20,9 @@ RUN apt-get update \
         gcc-arm-none-eabi gcc-riscv64-unknown-elf gcc-avr avr-libc sdcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md LICENSE /opt/ectt/
+# The licence files too: the OFL text must go wherever the fonts go (LIC-050).
+COPY pyproject.toml README.md LICENSE LICENSEES /opt/ectt/
+COPY LICENSES /opt/ectt/LICENSES
 COPY src /opt/ectt/src
 RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir /opt/ectt
 ENV PATH="/opt/venv/bin:${PATH}"

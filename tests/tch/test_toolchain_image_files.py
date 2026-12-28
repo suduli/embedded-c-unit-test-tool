@@ -1,20 +1,42 @@
 # implements: TOOL-TCH-090, TOOL-CIC-050
-"""The image recipe covers every shipped toolchain, and the CI example's commands exist.
+"""The image recipe covers every shipped toolchain, and the CI example's commands run.
 
-Neither is built or run here (issues #44, #122).
+The image is not built and the workflow is not run on GitHub here (issues #44, #122).
 """
 
 from __future__ import annotations
 
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tomllib
 from pathlib import Path
+from string import Template
+from typing import Any
 
+import pytest
 import yaml
 
 from ectt.api.catalogue import default_catalogue
 from ectt.tch.builtin import built_in_host_configs
 from ectt.tch.cross import shipped_cross_configs
+from ectt.tcm.datacases import (
+    DataDrivenTestCase,
+    TestCaseExpected,
+    TestCaseInputs,
+    TestCasesFile,
+    refresh_digest,
+    save_test_cases_file,
+)
 
 _ROOT = Path(__file__).parents[2]
+
+
+def _example_job() -> dict[str, Any]:
+    workflow = yaml.safe_load((_ROOT / "docs" / "ci" / "github-actions-example.yml").read_text(encoding="utf-8"))
+    return workflow["jobs"]["test"]
 
 
 def test_the_image_checks_every_shipped_compiler() -> None:
@@ -48,3 +70,51 @@ def test_the_ci_example_uses_real_commands_and_options() -> None:
     assert "/.." not in text
     # A restored harness is refused after a signature change, so it is never cached.
     assert all("$GEN" in line and "$OUT/gen" not in line for line in lines[1:])
+
+
+def test_the_image_copies_every_licence_file() -> None:
+    """The OFL text goes wherever the fonts go (LIC-050); setuptools only warns when one is missing."""
+    recipe = (_ROOT / "docker" / "Dockerfile.toolchains").read_text(encoding="utf-8")
+    copied = [Path(s) for line in recipe.splitlines() if line.startswith("COPY ") for s in line.split()[1:-1]]
+    project = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for pattern in project["tool"]["setuptools"]["license-files"]:
+        files = [path.relative_to(_ROOT) for path in _ROOT.glob(pattern)]
+        assert files, pattern
+        assert [f for f in files if not any(f == c or c in f.parents for c in copied)] == []
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc on PATH")
+def test_the_ci_example_runs_on_a_unit_with_no_header(tmp_path: Path) -> None:
+    """verifies: TOOL-CIC-050 - its own commands, with nothing in the project but the unit and its cases."""
+    root = tmp_path / "project"
+    (root / "src").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "src" / "unit.c").write_text("int add(int a, int b) { return a + b; }\n", encoding="utf-8")
+    case = DataDrivenTestCase(
+        case_id="unit.adds",
+        unit="src/unit.c",
+        function="add",
+        inputs=TestCaseInputs(parameters={"a": "2", "b": "3"}),
+        expected=TestCaseExpected(return_value="5"),
+        stubs=(),
+    )
+    save_test_cases_file(TestCasesFile("1", (refresh_digest(case),)), root / "tests" / "unit.tests")
+    folders = {"OUT": str(tmp_path / "out"), "GEN": str(tmp_path / "gen")}
+
+    commands = [step["run"] for step in _example_job()["steps"] if step.get("run", "").startswith("python ")]
+    for command in commands:
+        argv = [Template(word).substitute(folders) for word in shlex.split(command)]
+        done = subprocess.run([sys.executable, *argv[1:]], cwd=root, capture_output=True, text=True, check=False)
+        assert done.returncode == 0, (command, done.stdout, done.stderr)
+    assert (root / "compile_commands.json").is_file()
+
+
+def test_the_ci_example_pins_ectt_and_keys_the_cache_on_it() -> None:
+    """ectt's version is the same for every commit, so the analysis cache cannot tell two apart (#122)."""
+    job = _example_job()
+    assert re.fullmatch(r"[0-9a-f]{40}", job.get("env", {}).get("ECTT_REF", ""))
+    install = next(s["run"] for s in job["steps"] if "pip install" in s.get("run", ""))
+    assert "@$ECTT_REF" in install
+    cache = next(s["with"] for s in job["steps"] if "actions/cache" in s.get("uses", ""))
+    assert "${{ env.ECTT_REF }}" in cache["key"]
+    assert "${{ env.ECTT_REF }}" in cache["restore-keys"]
