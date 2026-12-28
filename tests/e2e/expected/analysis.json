@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.8",
+  "schema_version": "1.9",
   "capabilities": {
     "cfg": false
   },
@@ -84,6 +84,18 @@
         }
       ],
       "diagnostics": [],
+      "external_prototypes": [
+        {
+          "name": "clamp_step",
+          "parameters": [
+            [
+              "int",
+              "value"
+            ]
+          ],
+          "return_type": "int"
+        }
+      ],
       "functions": [
         {
           "calls": [],
@@ -241,6 +253,32 @@
       "cfg": null,
       "decisions": [],
       "diagnostics": [],
+      "external_prototypes": [
+        {
+          "name": "classify",
+          "parameters": [
+            [
+              "int",
+              "a"
+            ],
+            [
+              "int",
+              "b"
+            ]
+          ],
+          "return_type": "int"
+        },
+        {
+          "name": "scale",
+          "parameters": [
+            [
+              "int",
+              "x"
+            ]
+          ],
+          "return_type": "int"
+        }
+      ],
       "functions": [
         {
           "calls": [

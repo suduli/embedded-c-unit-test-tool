@@ -201,3 +201,27 @@ def test_malformed_signature_is_named_error() -> None:
         FunctionSignature(name="", return_type="int")
     with pytest.raises(GenError):
         FunctionSignature(name="x", return_type="int", parameters=(("int", "  "),))
+
+
+def test_only_a_member_that_needs_a_typedef_adds_a_declaration() -> None:
+    """A struct-pointer member keeps the output as it was; a ``uint8_t *`` one declares ``uint8_t``."""
+    types = {
+        "type.builtin.unsigned char": TypeModel(kind="builtin", name="unsigned char"),
+        "type.uint8_t": TypeModel(kind="typedef", name="uint8_t", underlying_type="ref:type.builtin.unsigned char"),
+        "type.pointer.uint8_t": TypeModel(kind="pointer", target="ref:type.uint8_t"),
+        "type.struct.other": TypeModel(kind="struct", name="other"),
+        "type.pointer.other": TypeModel(kind="pointer", target="ref:type.struct.other"),
+        "type.struct.node": TypeModel(
+            kind="struct", name="node", members=(StructMemberModel(name="next", type="ref:type.pointer.other"),)
+        ),
+        "type.struct.buffer": TypeModel(
+            kind="struct", name="buffer", members=(StructMemberModel(name="data", type="ref:type.pointer.uint8_t"),)
+        ),
+    }
+
+    def declarations(by_value: str) -> tuple[str, ...]:
+        signature = FunctionSignature(name="hal", return_type="void", parameters=((by_value, "value"),))
+        return generate_stubs((signature,), types=types).type_declarations
+
+    assert not [line for line in declarations("struct node") if "other other" in line]
+    assert "typedef unsigned char uint8_t;" in declarations("struct buffer")
