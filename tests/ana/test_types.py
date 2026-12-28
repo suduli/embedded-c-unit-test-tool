@@ -254,6 +254,32 @@ def test_bitfield_members_extracted() -> None:
     assert m_map["priority"] == 4
 
 
+@pytest.mark.parametrize(
+    ("definition", "layout"),
+    [
+        ("typedef struct { char a; int b; } t;", None),
+        ("#pragma pack(1)\ntypedef struct { char a; int b; } t;", "pack(1)"),
+        ("#pragma pack(2)\ntypedef struct { char a; int b; } t;", "pack(2)"),
+        ("#pragma pack(4)\ntypedef struct { int a; int b; } t;", None),
+        ("typedef struct { char a; int b; } __attribute__((packed)) t;", "packed"),
+        ("typedef union { char a[5]; int b; } __attribute__((packed)) t;", "packed"),
+        ("typedef struct { char a; int b; } __attribute__((packed, aligned(4))) t;", "packed,aligned(4)"),
+        ("typedef struct { char a; } __attribute__((aligned(16))) t;", "aligned(16)"),
+        ("typedef struct { int a; } __attribute__((aligned(4))) t;", None),
+        ("typedef struct { char a : 3; int b : 7; } __attribute__((packed)) t;", "packed"),
+        ("typedef struct { int a : 3; } t;", None),
+        ("typedef struct { int x; char a; int b __attribute__((packed)); } t;", "custom"),
+    ],
+)
+def test_record_layout_says_how_to_write_the_same_layout(definition: str, layout: str | None) -> None:
+    """verifies: TOOL-PAR-040, DSN-ANA-020 - packing is in the type graph (schema 1.10)."""
+    code = f"{definition}\nvoid f(t *p) {{}}\n".encode()
+    ptu = parse("layout.c", args=["-std=gnu11"], unsaved_files=[("layout.c", code)])
+    record = next(t for t in extract_interfaces(ptu).types.values() if t.kind in ("struct", "union"))
+
+    assert record.layout == layout
+
+
 def test_function_pointer_parameters_and_types() -> None:
     """verifies: TOOL-PAR-030, TOOL-PAR-040, DSN-ANA-020"""
     code = b"""
@@ -401,29 +427,3 @@ def test_out_of_tree_include_determinism_across_root_directories(tmp_path: Path)
     fn = unit1.functions[0]
     assert fn.location.file == "src/main.c"
     assert fn.location.origin == "project"
-
-
-@pytest.mark.parametrize(
-    ("definition", "layout"),
-    [
-        ("typedef struct { char a; int b; } t;", None),
-        ("#pragma pack(1)\ntypedef struct { char a; int b; } t;", "pack(1)"),
-        ("#pragma pack(2)\ntypedef struct { char a; int b; } t;", "pack(2)"),
-        ("#pragma pack(4)\ntypedef struct { int a; int b; } t;", None),
-        ("typedef struct { char a; int b; } __attribute__((packed)) t;", "packed"),
-        ("typedef union { char a[5]; int b; } __attribute__((packed)) t;", "packed"),
-        ("typedef struct { char a; int b; } __attribute__((packed, aligned(4))) t;", "packed,aligned(4)"),
-        ("typedef struct { char a; } __attribute__((aligned(16))) t;", "aligned(16)"),
-        ("typedef struct { int a; } __attribute__((aligned(4))) t;", None),
-        ("typedef struct { char a : 3; int b : 7; } __attribute__((packed)) t;", "packed"),
-        ("typedef struct { int a : 3; } t;", None),
-        ("typedef struct { int x; char a; int b __attribute__((packed)); } t;", "custom"),
-    ],
-)
-def test_record_layout_says_how_to_write_the_same_layout(definition: str, layout: str | None) -> None:
-    """verifies: TOOL-PAR-040, DSN-ANA-020 - packing is in the type graph (schema 1.10)."""
-    code = f"{definition}\nvoid f(t *p) {{}}\n".encode()
-    ptu = parse("layout.c", args=["-std=gnu11"], unsaved_files=[("layout.c", code)])
-    record = next(t for t in extract_interfaces(ptu).types.values() if t.kind in ("struct", "union"))
-
-    assert record.layout == layout

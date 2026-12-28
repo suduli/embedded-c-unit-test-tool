@@ -64,20 +64,6 @@ def _sanitize_ident(name: str) -> str:
     return clean.strip("_")
 
 
-def _strip_qualifiers(spelling: str) -> str:
-    """The base spelling without top-level const/volatile (schema 1.7).
-
-    The type graph holds shared, qualifier-free nodes: a declaration's own
-    top-level qualifiers ride on its model record (``GlobalVariableModel`` /
-    ``ParameterModel``), and a pointee's qualifiers ride on the pointer entry
-    (``TypeModel.is_const``). Leaving a qualifier here would double it when
-    generation spells the declaration — GCC refuses the duplicate specifier.
-    """
-    clean = spelling.replace("const ", "").replace(" const", "")
-    clean = clean.replace("volatile ", "").replace(" volatile", "")
-    return clean.strip()
-
-
 def _record_layout(decl: Any) -> str | None:
     """How a record's layout differs from what its members alone give (schema 1.10).
 
@@ -121,6 +107,20 @@ def _record_layout(decl: Any) -> str | None:
     if align < natural:
         return f"pack({align})"
     return None if has_bits else "custom"
+
+
+def _strip_qualifiers(spelling: str) -> str:
+    """The base spelling without top-level const/volatile (schema 1.7).
+
+    The type graph holds shared, qualifier-free nodes: a declaration's own
+    top-level qualifiers ride on its model record (``GlobalVariableModel`` /
+    ``ParameterModel``), and a pointee's qualifiers ride on the pointer entry
+    (``TypeModel.is_const``). Leaving a qualifier here would double it when
+    generation spells the declaration — GCC refuses the duplicate specifier.
+    """
+    clean = spelling.replace("const ", "").replace(" const", "")
+    clean = clean.replace("volatile ", "").replace(" volatile", "")
+    return clean.strip()
 
 
 class TypeGraphBuilder:
