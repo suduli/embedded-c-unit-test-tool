@@ -62,13 +62,18 @@ An external function you want to replace is described by its signature:
 Running this gives `stub_names: ('clamp_step',)` with nothing unsupported.
 
 A `typedef` of an anonymous `struct` or `union` is defined from the model, even
-when it is only used through a pointer. Test cases that program a stub using
-such a type are refused, naming it, when the harness already defines it (the
-unit's own signatures or globals use it, or `--expose-statics` is set), unless
-`--headers` names a header that defines it; the unit then needs its own header
-too. A header for the unit is also needed when the type is already visible some
-other way, or it is defined twice: compile flags that force-include (`-include`)
-the file defining it, or an integration harness where an earlier unit's header
+when it is only used through a pointer. The model records no layout, so
+`__attribute__((packed))` and `#pragma pack` are not reproduced: give the unit a
+header for such a type.
+
+Test cases that program a stub using such a type are refused, naming it, when the
+harness already defines it (the unit's own signatures or globals use it, or
+`--expose-statics` is set), unless `--headers` names a header that defines it; the
+unit then needs its own header too, and that header needs an include guard.
+
+A header for the unit is also needed when the type is already visible some other
+way, or it is defined twice: compile flags that force-include (`-include`) the
+file defining it, or an integration harness where an earlier unit's header
 includes it.
 
 Stubs whose signature the control block cannot express are still emitted, as

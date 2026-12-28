@@ -237,8 +237,8 @@ def write_harness_and_stubs(
         if twice:
             raise GenError(
                 f"cannot program stubs that use the anonymous struct/union type(s) {', '.join(twice)}: "
-                "ectt_stubs.h would define them a second time; give the unit a header that includes them "
-                "and name it with --headers",
+                "ectt_stubs.h would define them a second time; give the unit a header, with an include guard, that "
+                "includes them and name it with --headers",
                 reason="anonymous_aggregate_in_programmed_stubs",
             )
     elif stubs:
