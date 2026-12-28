@@ -310,7 +310,8 @@ def _declare(
     ``needs_definition`` is set when a spelling uses the type by value: the
     full definition is emitted from the recorded members/enumerators instead
     of a forward tag, and an incomplete or anonymous type is refused by name
-    (``refusals``) rather than left as C that does not compile. What the
+    (``refusals``) rather than left as C that does not compile. An anonymous
+    enum behind a typedef is always defined, from its enumerators. What the
     model cannot spell otherwise is left out: it needs the user's header.
     """
     model = types.get(key)
@@ -365,6 +366,14 @@ def _declare(
                 declarations.setdefault(f"typedef {target.kind} {target.name} {model.name};", tag_depth + 1)
                 return tag_depth + 1
             declarations.setdefault(f"typedef {target.kind} {target.name} {model.name};", 0)
+            return 0
+        if target.kind == "enum" and target.enumerators:
+            # No tag to forward declare, so a use through a pointer needs the definition too.
+            body = ",\n".join(f"  {e.name} = {e.value}" for e in target.enumerators)
+            # Without the attribute a packed enum is int-sized here and narrower in the unit.
+            narrow = (target.underlying_type or "").endswith(("char", "short"))
+            attribute = " __attribute__((packed))" if narrow else ""
+            declarations.setdefault(f"typedef enum{attribute} {{\n{body}\n}} {model.name};", 0)
             return 0
         if needs_definition:
             if not target.members:

@@ -46,7 +46,19 @@ globals and the types they need from the analysis model. File-static functions
 stay out of reach without `--expose-statics`. The Unity, CMocka and GoogleTest back-end files (`ectt.gen.backends`) do the same, with C linkage for the declarations. A header is still needed for a
 compiler without `__has_include`, for macros and other names that are not in a
 signature or a global's type, and for a type the model cannot spell. Stubs that
-declare the same by-value `struct` as the harness also need one.
+declare the same by-value `struct` or `enum` as the harness also need one.
+
+A `typedef` of an anonymous `enum` is defined from the model, values included.
+Test cases that program a stub using such an `enum` are refused, naming the type,
+unless `--headers` names a header that defines it; the unit then needs its own
+header too. A header for the unit is also needed when the `enum` is already
+visible some other way, or it is defined twice: compile flags that force-include
+(`-include`) the file defining it, or an integration harness where an earlier
+unit's header includes it.
+
+`__attribute__((packed))` after the closing brace of such an `enum` is kept.
+Written between `enum` and `{`, the analysis records a named `enum` and the
+attribute is lost, so give the unit a header for that form.
 
 ## Stubs
 

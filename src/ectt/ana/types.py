@@ -78,6 +78,14 @@ def _strip_qualifiers(spelling: str) -> str:
     return clean.strip()
 
 
+_PACKED_ENUM_TYPES = (
+    ("unsigned char", 0, 0xFF),
+    ("signed char", -0x80, 0x7F),
+    ("unsigned short", 0, 0xFFFF),
+    ("short", -0x8000, 0x7FFF),
+)
+
+
 class TypeGraphBuilder:
     """Extracts transitive type closures with stable, machine-independent type IDs.
 
@@ -453,8 +461,17 @@ class TypeGraphBuilder:
             if child.kind == CursorKind.ENUM_CONSTANT_DECL
         )
 
+        # libclang's MSVC default target reports a packed enum as int; GNU targets do not.
+        narrow = None
+        if any(child.kind == CursorKind.PACKED_ATTR for child in target_decl.get_children()):
+            low = min((e.value for e in enumerators), default=0)
+            high = max((e.value for e in enumerators), default=0)
+            narrow = next((n for n, least, most in _PACKED_ENUM_TYPES if least <= low and high <= most), None)
+
         underlying_ref: str | None = None
-        if hasattr(target_decl, "enum_type") and target_decl.enum_type.kind != TypeKind.INVALID:
+        if narrow is not None:
+            underlying_ref = self._resolve_builtin(narrow, TypeKind.INT)
+        elif hasattr(target_decl, "enum_type") and target_decl.enum_type.kind != TypeKind.INVALID:
             underlying_ref = self.resolve_type(target_decl.enum_type, context=type_name)
         else:
             underlying_ref = "ref:type.int"
