@@ -255,6 +255,24 @@ def test_a_layout_the_model_cannot_write_fails_to_compile_by_name(tmp_path: Path
     assert code != EXIT_SUCCESS and "odd_t" in out + err, out + err
 
 
+def test_a_layout_the_model_cannot_write_is_not_guessed_for_a_pointer_use(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - an anonymous struct is defined for pointer use too, so it is refused there too (#569)."""
+    root = _project(
+        tmp_path,
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "int get_b(odd_t *c) { return c->b; }\n",
+    )
+    harness = _harness(tmp_path)
+    test = "void ectt_test_b(void)\n{\n    static odd_t v;\n    (void)get_b(&v);\n}\n"
+    harness.write_text(harness.read_text(encoding="utf-8").replace(_END, test + _END, 1), encoding="utf-8")
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(harness.parent),
+        "--output", str(tmp_path / "build"),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in out + err, out + err
+    assert "typedef struct {" not in harness.read_text(encoding="utf-8")
+
+
 def test_a_stub_returning_a_layout_the_model_cannot_write_is_refused(tmp_path: Path) -> None:
     """verifies: TOOL-STB-030 - stubs.c is synthesised even when the unit has a header (#569)."""
     _project(
@@ -504,6 +522,25 @@ def test_programmed_stubs_do_not_define_the_struct_a_second_time(
     code, err = _programmed(tmp_path, "ana", "programmed", parameter, *extra)
     assert code != EXIT_SUCCESS and "cfg_t" in err and "second time" in err, err
     assert not (tmp_path / "programmed" / "calc").exists()
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "typedef struct { int a; } __attribute__((packed)) cfg_t;\n",
+        "#pragma pack(push, 1)\ntypedef struct { char z; int a; } cfg_t;\n#pragma pack(pop)\n",
+    ],
+)
+def test_programmed_stubs_name_a_packed_struct_they_would_define_twice(tmp_path: Path, definition: str) -> None:
+    """verifies: TOOL-STB-030 - a written-back layout puts text before and after the typedef (#569)."""
+    _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(const cfg_t *c) { return c->a; }\n'
+        "void run(void) { cfg_t c = {1}; hal_set(c); }\n",
+        header=f"#pragma once\n{definition}void hal_set(cfg_t c);\nint keep(const cfg_t *c);\nvoid run(void);\n",
+    )
+    code, err = _programmed(tmp_path, "ana", "programmed", "cfg_t")
+    assert code != EXIT_SUCCESS and "type(s) cfg_t:" in err and "second time" in err, err
 
 
 def test_programmed_stubs_still_define_a_struct_the_harness_does_not(tmp_path: Path) -> None:
