@@ -16,21 +16,38 @@ on a real simulator or debug probe. See [Project status](#project-status).
 
 ## Try it
 
-Python 3.11 or newer. From a checkout:
+You need Python 3.11 or newer and GCC on `PATH` (with `gcov` for coverage).
+From a checkout:
 
 ```sh
-python -m pip install -e ".[dev]"
-python -m ectt.cli --help
+python -m pip install -e ".[dev,gui]"
+python -m ectt.cli environment-check
 ```
 
-[`docs/user/installation.md`](docs/user/installation.md) and
-[`docs/user/commands.md`](docs/user/commands.md) describe what each command
-does today. To work on the code, read the
+Then point it at a C project that already compiles and has a
+`compile_commands.json` (bash; the output folder must be outside the project):
+
+```sh
+cd /path/to/your/project
+python -m ectt.cli analyze --compdb compile_commands.json --root . \
+    --output ../ectt-out --system-headers-from gcc
+python -m ectt.cli project-create --root . --source-roots '["src"]'
+python -m ectt.cli environment-create --root . --name host --toolchain gcc \
+    --target host --framework unity --coverage branch --sources '["src/your_unit.c"]'
+python -m ectt.gui
+```
+
+In the window: open the project, give the path of `../ectt-out/analysis.json`
+under **Run settings**, press **Load tree**, select a function, press **Edit
+tests** to add cases, then press **Run tests**. Every step also has a command, described in
+[`docs/user/commands.md`](docs/user/commands.md). See also
+[installation](docs/user/installation.md) and, to work on the code, the
 [developer guide](docs/developer-guide.md).
 
 ## What the tool does
 
-The tool supports the full dynamic testing workflow for C source code:
+The tool is for dynamic testing of C source code. This list is the scope of
+v1.0; [Project status](#project-status) says which parts work today.
 
 - **Project ingestion** — pull in a C codebase and its build configuration
 - **Interface analysis** — parse with a production C front-end and derive an
