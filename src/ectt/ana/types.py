@@ -64,6 +64,66 @@ def _sanitize_ident(name: str) -> str:
     return clean.strip("_")
 
 
+def _record_layout(decl: Any) -> str | None:
+    """How a record's layout differs from what its members alone give (schema 1.10).
+
+    ``None`` when a plain definition matches. Otherwise what has to be written to get
+    the same layout: ``packed``, ``aligned(N)``, both, or ``pack(N)`` for
+    ``#pragma pack``. ``custom`` when it cannot be written, as when one member is
+    packed or aligned on its own.
+    """
+    record = decl.type
+    size = record.get_size()
+    fields = list(record.get_fields())
+    if size < 0 or not fields:  # incomplete, or nothing to lay out
+        return None
+    has_bits = any(f.is_bitfield() for f in fields)
+    packed = any(child.kind == CursorKind.PACKED_ATTR for child in decl.get_children())
+    # A typedef that changes alignment is written without it, so the member could move.
+    if not packed and any(f.type.get_align() != f.type.get_canonical().get_align() for f in fields):
+        return "custom"
+    align = record.get_align()
+    # An unnamed bit-field does not raise the record's alignment on every ABI.
+    natural = max([f.type.get_align() for f in fields if f.spelling or not f.is_bitfield()] + [1])
+    # Bit-field placement depends on the ABI, so offsets are only predicted without them.
+    plain_offsets = not has_bits
+    if plain_offsets:
+        end = 0
+        for f in fields:
+            step = max(f.type.get_align(), 1)
+            offset = 0 if decl.kind == CursorKind.UNION_DECL else (end + step - 1) // step * step
+            plain_offsets = plain_offsets and f.get_field_offsetof() == offset * 8
+            end = max(end, offset + max(f.type.get_size(), 0))
+        if plain_offsets and align == natural and size == (end + natural - 1) // natural * natural:
+            return None
+
+    layout_attrs = {CursorKind.PACKED_ATTR, CursorKind.ALIGNED_ATTR}
+    if any(child.kind in layout_attrs for f in fields for child in f.get_children()):
+        return "custom"
+    # Only ``#pragma pack`` lets a bit-field cross the boundary of its own type.
+    straddles = any(
+        f.is_bitfield() and f.get_bitfield_width()
+        and f.get_field_offsetof() % (f.type.get_size() * 8) + f.get_bitfield_width() > f.type.get_size() * 8
+        for f in fields
+    )
+    over = any(child.kind == CursorKind.ALIGNED_ATTR for child in decl.get_children())
+    if over and packed:
+        return f"packed,aligned({align})"
+    if over:
+        # ``aligned`` hides a ``#pragma pack``: look for what only the pragma leaves behind.
+        misaligned = any(
+            not f.is_bitfield() and f.get_field_offsetof() % (max(f.type.get_align(), 1) * 8) for f in fields
+        )
+        if straddles or misaligned or align < natural:
+            return "custom"
+        return f"aligned({align})" if align > natural else None
+    if packed:
+        return "packed"
+    if align < natural or straddles:
+        return f"pack({align})"
+    return None if has_bits else "custom"
+
+
 def _strip_qualifiers(spelling: str) -> str:
     """The base spelling without top-level const/volatile (schema 1.7).
 
@@ -361,6 +421,7 @@ class TypeGraphBuilder:
             location=location,
             members=tuple(members),
             is_anonymous=is_anon,
+            layout=_record_layout(target_decl),
         )
 
         self._resolving.discard(key)
@@ -426,6 +487,7 @@ class TypeGraphBuilder:
             location=location,
             members=tuple(members),
             is_anonymous=is_anon,
+            layout=_record_layout(target_decl),
         )
 
         self._resolving.discard(key)

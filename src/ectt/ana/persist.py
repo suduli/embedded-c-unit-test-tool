@@ -64,9 +64,11 @@ READER_MIN_MINOR: int = 0
 # and moves only this line; tests must assert this constant, never a literal,
 # so a bump cannot silently strand them (root cause of the 1.0 -> 1.1 -> 1.2
 # test drift fixed in TASK-001).
-SCHEMA_VERSION_CURRENT: str = "1.9"
+SCHEMA_VERSION_CURRENT: str = "1.10"
 DECISION_KINDS: tuple[str, ...] = ("if", "while", "do", "for", "ternary", "expression")
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)$")
+# A record layout (schema 1.10). It is written into generated C, so only these forms are read.
+_LAYOUT_RE = re.compile(r"custom|packed|(packed,)?aligned\([1-9][0-9]*\)|pack\((1|2|4|8|16)\)")
 
 # Errors that describe one translation unit only (TOOL-PAR-130). Anything else is
 # run-level and must propagate: catching it here would report a real defect as a
@@ -725,6 +727,11 @@ def read_analysis_model(
     units_obj = doc["units"]
     if not isinstance(units_obj, list):
         raise AnalysisModelError("Expected 'units' to be an array of translation unit objects", reason="invalid_units")
+
+    for type_id, entry in types_obj.items() if isinstance(types_obj, dict) else ():
+        layout = entry.get("layout") if isinstance(entry, dict) else None
+        if layout is not None and not (isinstance(layout, str) and _LAYOUT_RE.fullmatch(layout)):
+            raise AnalysisModelError(f"Type '{type_id}' carries an invalid layout", reason="invalid_record_layout")
 
     all_refs = _find_all_type_refs(units_obj) | _find_all_type_refs(types_obj)
     for ref in sorted(all_refs):

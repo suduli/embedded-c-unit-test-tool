@@ -60,6 +60,15 @@ unit's header includes it.
 Written between `enum` and `{`, the analysis records a named `enum` and the
 attribute is lost, so give the unit a header for that form.
 
+A `struct` or `union` packed with `#pragma pack` or `__attribute__((packed))`, or
+over-aligned with `aligned` on the type itself, is written the same way, so it has
+the same layout. The tool does not guess a layout it cannot write: a member packed
+or aligned on its own or by its typedef, or `#pragma pack` and `aligned` acting on
+one type. Then the harness does not compile (the compiler names the type), and
+stubs that pass it by value are refused. Give such a unit a header, and name it
+with `--headers` for the stubs. An `analysis.json` older than schema 1.10 records
+no layout, so run `analyze` again.
+
 ## Stubs
 
 An external function you want to replace is described by its signature:
@@ -74,9 +83,8 @@ An external function you want to replace is described by its signature:
 Running this gives `stub_names: ('clamp_step',)` with nothing unsupported.
 
 A `typedef` of an anonymous `struct` or `union` is defined from the model, even
-when it is only used through a pointer. The model records no layout, so
-`__attribute__((packed))` and `#pragma pack` are not reproduced: give the unit a
-header for such a type.
+when it is only used through a pointer. Packing and alignment are written back as
+described above.
 
 Test cases that program a stub using such a type are refused, naming it, when the
 harness already defines it (the unit's own signatures or globals use it, or

@@ -194,6 +194,118 @@ def test_a_unit_with_a_header_uses_the_header(tmp_path: Path) -> None:
     )
 
 
+PACKED_TYPES = """\
+#pragma pack(push, 1)
+typedef struct { char a; int b; } pragma1_t;
+#pragma pack(pop)
+#pragma pack(push, 2)
+typedef struct { char a; int b; } pragma2_t;
+#pragma pack(pop)
+typedef struct { char a; int b; } __attribute__((packed)) trailing_t;
+typedef struct __attribute__((packed)) { char a; int b; } leading_t;
+struct __attribute__((packed)) tagged { char a; int b; };
+typedef struct { char c; pragma1_t in; int b; } nest_t;
+typedef struct { char a; int b; } __attribute__((packed, aligned(4))) packed4_t;
+typedef struct { char a; int b; } __attribute__((aligned(16))) over_t;
+typedef union { char a[5]; int b; } __attribute__((packed)) either_t;
+typedef struct { char a : 3; int b : 7; } __attribute__((packed)) bits_t;
+"""
+
+
+@pytest.mark.parametrize(
+    "c_type",
+    [
+        "pragma1_t", "pragma2_t", "trailing_t", "leading_t", "struct tagged",
+        "nest_t", "packed4_t", "over_t", "either_t", "bits_t",
+    ],
+)
+def test_a_headerless_harness_keeps_the_layout_of_a_packed_type(tmp_path: Path, c_type: str) -> None:
+    """verifies: TOOL-HAR-040 - the unit and the harness must agree on where ``b`` is (#569)."""
+    # The unit reports its own layout, so the expected numbers are the compiler's, not ours.
+    unit = (
+        PACKED_TYPES
+        + f"int get_b({c_type} c) {{ return c.b; }}\n"
+        + f"int size(void) {{ return (int)sizeof({c_type}); }}\n"
+    )
+    root = _project(tmp_path, unit)
+    _run_test(
+        tmp_path, root,
+        f"void ectt_test_b(void)\n{{\n    static {c_type} v;\n    v.b = 41;\n"
+        f'    if (get_b(v) != 41 || size() != (int)sizeof v) {{ ectt_fail("b", "41", "?", "t.c", 1u); }}\n}}\n',
+    )
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n",
+        "typedef struct { char a; char b __attribute__((aligned(4))); } odd_t;\n",
+    ],
+)
+def test_a_layout_the_model_cannot_write_fails_to_compile_by_name(tmp_path: Path, definition: str) -> None:
+    """verifies: TOOL-HAR-040 - one member is packed or aligned on its own: refused, never guessed (#569)."""
+    root = _project(tmp_path, definition + "int get_b(odd_t c) { return c.b; }\n")
+    harness = _harness(tmp_path)
+    test = "void ectt_test_b(void)\n{\n    static odd_t v;\n    (void)get_b(v);\n}\n"
+    harness.write_text(harness.read_text(encoding="utf-8").replace(_END, test + _END, 1), encoding="utf-8")
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(_harness(tmp_path).parent),
+        "--output", str(tmp_path / "build"),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in out + err, out + err
+
+
+def test_a_layout_the_model_cannot_write_is_not_guessed_for_a_pointer_use(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - an anonymous struct is defined for pointer use too, so it is refused there too (#569)."""
+    root = _project(
+        tmp_path,
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "int get_b(odd_t *c) { return c->b; }\n",
+    )
+    harness = _harness(tmp_path)
+    test = "void ectt_test_b(void)\n{\n    static odd_t v;\n    (void)get_b(&v);\n}\n"
+    harness.write_text(harness.read_text(encoding="utf-8").replace(_END, test + _END, 1), encoding="utf-8")
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(harness.parent),
+        "--output", str(tmp_path / "build"),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in out + err, out + err
+    assert "typedef struct {" not in harness.read_text(encoding="utf-8")
+
+
+def test_a_stub_returning_a_layout_the_model_cannot_write_is_refused(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - stubs.c is synthesised even when the unit has a header (#569)."""
+    _project(
+        tmp_path,
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "odd_t hal_get(void);\nint keep(odd_t v) { return v.b + hal_get().b; }\n",
+    )
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "stubbed"),
+        "--stubs", json.dumps([{"name": "hal_get", "return_type": "odd_t", "parameters": []}]),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in err and "layout" in err, err
+
+
+def test_a_unit_with_its_own_header_is_not_affected_by_a_layout_the_model_cannot_write(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - the harness includes the header; stubs do too when it is named (#569)."""
+    root = _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(odd_t v) { return v.b + hal_get().b; }\n',
+        header="#pragma once\ntypedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "odd_t hal_get(void);\nint keep(odd_t v);\nstatic inline odd_t made(void) { odd_t v = {1, 2, 3}; return v; }\n",
+    )
+    stubs = json.dumps([{"name": "hal_get", "return_type": "odd_t", "parameters": []}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "gen"), "--stubs", stubs, "--headers", '["src/calc.h"]',
+    )
+    assert code == EXIT_SUCCESS, err
+    _run_test(tmp_path, root, "void ectt_test_keep(void)\n{\n    if (keep(made()) != 3) {\n"
+              '        ectt_fail("keep", "3", "?", "t.c", 1u);\n    }\n}\n')
+
+
 def test_a_harness_written_before_the_guard_still_regenerates(tmp_path: Path) -> None:
     """verifies: TOOL-HAR-090 - the old plain include line is not treated as a user edit."""
     _project(tmp_path, UNIT)
@@ -410,6 +522,25 @@ def test_programmed_stubs_do_not_define_the_struct_a_second_time(
     code, err = _programmed(tmp_path, "ana", "programmed", parameter, *extra)
     assert code != EXIT_SUCCESS and "cfg_t" in err and "second time" in err, err
     assert not (tmp_path / "programmed" / "calc").exists()
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "typedef struct { int a; } __attribute__((packed)) cfg_t;\n",
+        "#pragma pack(push, 1)\ntypedef struct { char z; int a; } cfg_t;\n#pragma pack(pop)\n",
+    ],
+)
+def test_programmed_stubs_name_a_packed_struct_they_would_define_twice(tmp_path: Path, definition: str) -> None:
+    """verifies: TOOL-STB-030 - a written-back layout puts text before and after the typedef (#569)."""
+    _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(const cfg_t *c) { return c->a; }\n'
+        "void run(void) { cfg_t c = {1}; hal_set(c); }\n",
+        header=f"#pragma once\n{definition}void hal_set(cfg_t c);\nint keep(const cfg_t *c);\nvoid run(void);\n",
+    )
+    code, err = _programmed(tmp_path, "ana", "programmed", "cfg_t")
+    assert code != EXIT_SUCCESS and "type(s) cfg_t:" in err and "second time" in err, err
 
 
 def test_programmed_stubs_still_define_a_struct_the_harness_does_not(tmp_path: Path) -> None:
