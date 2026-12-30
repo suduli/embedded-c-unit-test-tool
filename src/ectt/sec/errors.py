@@ -11,6 +11,8 @@ from typing import ClassVar
 from ectt.core.fs import CoreError
 
 __all__ = [
+    "CredentialStoreError",
+    "CredentialStoreUnavailableError",
     "SecError",
     "SourceContentInDiagnosticError",
 ]
@@ -39,6 +41,32 @@ class SourceContentInDiagnosticError(SecError):
         message: str,
         *,
         reason: str = "source_content_in_diagnostic",
+        path: Path | str | None = None,
+    ) -> None:
+        super().__init__(message, reason=reason, path=path)
+
+
+class CredentialStoreError(SecError):
+    """Raised when a credential cannot be stored, read or removed."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str = "credential_store_failed",
+        path: Path | str | None = None,
+    ) -> None:
+        super().__init__(message, reason=reason, path=path)
+
+
+class CredentialStoreUnavailableError(CredentialStoreError):
+    """Raised when no platform secure storage is available."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str = "credential_store_unavailable",
         path: Path | str | None = None,
     ) -> None:
         super().__init__(message, reason=reason, path=path)

@@ -19,6 +19,10 @@ gui = [
     "PySide6>=6.7",
     "Pygments>=2.17",
 ]
+# Platform credential storage for optional remote services (WP-SEC-08). MIT.
+credentials = [
+    "keyring>=25",
+]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=7.0",
@@ -105,5 +109,5 @@ cache_dir = ".venv/.mypy_cache"
 
 [[tool.mypy.overrides]]
 # Optional extras: the type check also works without them installed.
-module = ["PySide6.*", "pygments.*"]
+module = ["PySide6.*", "pygments.*", "keyring"]
 ignore_missing_imports = true
