@@ -374,3 +374,11 @@ def test_byte_identical_re_save() -> None:
     pass2 = adapter.dump(loaded1)
 
     assert pass1 == pass2
+
+
+def test_every_character_of_a_text_survives_dump_and_load() -> None:
+    """A control or non-character written raw makes the file unreadable; U+0085 written raw reads as a space."""
+    text = "".join(chr(point) for point in range(0x10000) if not 0xD800 <= point <= 0xDFFF) + "\U0001f600"
+    adapter = RestrictedYamlAdapter()
+
+    assert adapter.load(adapter.dump({"schema_version": "1", "k": text}))["k"] == text

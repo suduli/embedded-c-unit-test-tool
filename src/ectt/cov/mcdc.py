@@ -174,6 +174,7 @@ class McdcResult:
                     "function": d.function,
                     "line": d.line,
                     "expression": d.expression,
+                    "covered": d.covered,  # outcomes; known even when their direction is not
                     "conditions": [
                         {
                             "index": c.index,

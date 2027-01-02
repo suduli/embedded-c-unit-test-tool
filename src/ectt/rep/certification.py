@@ -474,6 +474,7 @@ def _exclusions_section(
             "file": justification.file,
             "start_line": justification.start_line,
             "end_line": justification.end_line,
+            **justification.condition_fields(),  # a condition's record must not read as a justified line
         }
         current = digests.get(justification.file)
         if current is None:

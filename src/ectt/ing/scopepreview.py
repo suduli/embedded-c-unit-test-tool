@@ -63,7 +63,7 @@ def preview_scope(model: AnalysisModel, members: Sequence[str]) -> ScopePreview:
             for call in function.calls:
                 if not call.callee:
                     indirect += 1
-                elif call.callee in own or call.callee in exported:
+                elif call.callee in own or call.callee in exported or call.classification == "internal":
                     # A member's definition wins over a system-header declaration of the same name.
                     intra.setdefault(call.callee, set()).add(m)
                 elif call.classification == "library":

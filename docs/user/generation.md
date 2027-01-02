@@ -40,10 +40,34 @@ committed as `tests/e2e/expected/analysis.json`), this gives:
 
     header: unit.h functions: ['classify', 'scale'] globals: ['limit']
 
-The harness includes `unit.h` for `unit.c`. The sample has no such header, so
-the generated file does not compile as delivered. A header-less unit is an
-open issue, recorded in `docs/glm-night/overnight-20261204/e2e-findings.md`
-(F4). Until it is settled, give the unit a header with its prototypes.
+The harness includes `unit.h` when the compiler finds it (`__has_include`). The
+sample has no such header, so the harness instead declares the unit's functions,
+globals and the types they need from the analysis model. File-static functions
+stay out of reach without `--expose-statics`. The Unity, CMocka and GoogleTest back-end files (`ectt.gen.backends`) do the same, with C linkage for the declarations. A header is still needed for a
+compiler without `__has_include`, for macros and other names that are not in a
+signature or a global's type, and for a type the model cannot spell. Stubs that
+declare the same by-value `struct` or `enum` as the harness also need one.
+
+A `typedef` of an anonymous `enum` is defined from the model, values included.
+Test cases that program a stub using such an `enum` are refused, naming the type,
+unless `--headers` names a header that defines it; the unit then needs its own
+header too. A header for the unit is also needed when the `enum` is already
+visible some other way, or it is defined twice: compile flags that force-include
+(`-include`) the file defining it, or an integration harness where an earlier
+unit's header includes it.
+
+`__attribute__((packed))` after the closing brace of such an `enum` is kept.
+Written between `enum` and `{`, the analysis records a named `enum` and the
+attribute is lost, so give the unit a header for that form.
+
+A `struct` or `union` packed with `#pragma pack` or `__attribute__((packed))`, or
+over-aligned with `aligned` on the type itself, is written the same way, so it has
+the same layout. The tool does not guess a layout it cannot write: a member packed
+or aligned on its own or by its typedef, or `#pragma pack` and `aligned` acting on
+one type. Then the harness does not compile (the compiler names the type), and
+stubs that pass it by value are refused. Give such a unit a header, and name it
+with `--headers` for the stubs. An `analysis.json` older than schema 1.10 records
+no layout, so run `analyze` again.
 
 ## Stubs
 
@@ -57,6 +81,20 @@ An external function you want to replace is described by its signature:
     )
 
 Running this gives `stub_names: ('clamp_step',)` with nothing unsupported.
+
+A `typedef` of an anonymous `struct` or `union` is defined from the model, even
+when it is only used through a pointer. Packing and alignment are written back as
+described above.
+
+Test cases that program a stub using such a type are refused, naming it, when the
+harness already defines it (the unit's own signatures or globals use it, or
+`--expose-statics` is set), unless `--headers` names a header that defines it; the
+unit then needs its own header too, and that header needs an include guard.
+
+A header for the unit is also needed when the type is already visible some other
+way, or it is defined twice: compile flags that force-include (`-include`) the
+file defining it, or an integration harness where an earlier unit's header
+includes it.
 
 Stubs whose signature the control block cannot express are still emitted, as
 plain default stubs marked as unsupported, and configuring them raises an

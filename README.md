@@ -8,28 +8,46 @@ Tessy.
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-early%20implementation-orange)](#project-status)
 
-**Early implementation.** Much of the engine exists as a Python library, with a
-command-line front end for part of the workflow. It does not yet build and run
-tests end to end, and there is no graphical interface. See
-[Project status](#project-status).
+**Early implementation, not released.** From the command line the tool
+analyses a C project, generates a test harness and stubs, builds and runs the
+tests on the host with GCC, measures coverage and writes reports. A desktop
+window (PySide6) drives the same commands. Target execution has not been run
+on a real simulator or debug probe. See [Project status](#project-status).
 
 ## Try it
 
-Python 3.11 or newer. From a checkout:
+You need Python 3.11 or newer and GCC on `PATH` (with `gcov` for coverage).
+From a checkout:
 
 ```sh
-python -m pip install -e ".[dev]"
-python -m ectt.cli --help
+python -m pip install -e ".[dev,gui]"
+python -m ectt.cli environment-check
 ```
 
-[`docs/user/installation.md`](docs/user/installation.md) and
-[`docs/user/commands.md`](docs/user/commands.md) describe what each command
-does today. To work on the code, read the
+Then point it at a C project that already compiles and has a
+`compile_commands.json` (bash; the output folder must be outside the project):
+
+```sh
+cd /path/to/your/project
+python -m ectt.cli analyze --compdb compile_commands.json --root . \
+    --output ../ectt-out --system-headers-from gcc
+python -m ectt.cli project-create --root . --source-roots '["src"]'
+python -m ectt.cli environment-create --root . --name host --toolchain gcc \
+    --target host --framework unity --coverage branch --sources '["src/your_unit.c"]'
+python -m ectt.gui
+```
+
+In the window: open the project, give the path of `../ectt-out/analysis.json`
+under **Run settings**, press **Load tree**, select a function, press **Edit
+tests** to add cases, then press **Run tests**. Every step also has a command, described in
+[`docs/user/commands.md`](docs/user/commands.md). See also
+[installation](docs/user/installation.md) and, to work on the code, the
 [developer guide](docs/developer-guide.md).
 
 ## What the tool does
 
-The tool supports the full dynamic testing workflow for C source code:
+The tool is for dynamic testing of C source code. This list is the scope of
+v1.0; [Project status](#project-status) says which parts work today.
 
 - **Project ingestion** — pull in a C codebase and its build configuration
 - **Interface analysis** — parse with a production C front-end and derive an
@@ -126,39 +144,20 @@ full rationale.
 
 ## Project status
 
-**Early implementation, not released.** Work-package statuses on 2026-12-11:
+**Early implementation, not released.** What works today:
 
-| Component | Implemented and accepted | In work | Deferred |
-|---|---:|---:|---:|
-| CORE | 4 | 2 | 2 |
-| PRJ | 5 | 0 | 0 |
-| ING | 7 | 0 | 0 |
-| ANA | 8 | 0 | 1 |
-| TCH | 4 | 0 | 3 |
-| GEN | 11 | 0 | 0 |
-| TCM | 7 | 0 | 0 |
-| ATG | 2 | 1 | 2 |
-| BLD | 2 | 0 | 1 |
-| EXH | 4 | 0 | 0 |
-| EXT | 5 | 0 | 2 |
-| COV | 11 | 0 | 0 |
-| REP | 12 | 0 | 0 |
-| TRC | 4 | 0 | 1 |
-| CBT | 4 | 0 | 0 |
-| API | 2 | 0 | 1 |
-| CLI | 3 | 0 | 2 |
-| GUI | 0 | 0 | 22 |
-| AIF | 0 | 0 | 16 |
-| MIG | 6 | 0 | 1 |
-| PKG | 0 | 0 | 9 |
-| PLG | 4 | 0 | 0 |
-| QUA | 3 | 0 | 5 |
-| SEC | 7 | 1 | 1 |
+| Area | State | Details |
+|---|---|---|
+| Analysis, harness and stub generation | Command line and window | [commands](docs/user/commands.md), [generation](docs/user/generation.md) |
+| Build and run | Host, GCC | [`build-run`](docs/user/commands.md#build-run) |
+| Coverage | Line, branch and function; MC/DC with GCC 14 or later | [coverage](docs/user/coverage.md), [MC/DC](docs/user/mcdc.md) |
+| Reports | HTML, PDF, text, JUnit XML, LCOV and Cobertura XML | [`report-generate`](docs/user/commands.md#report-generate) |
+| Desktop window | Projects, scopes, test cases, runs, debugging, coverage, reports, traceability | [GUI](docs/user/gui.md) |
+| Target execution (simulator, probe) | Plans composed and tested; not run on real hardware | [verification notes](docs/verification/) |
+| AI assistance, packaging and installer | Not available yet | |
 
-"Accepted" means the owner accepted the package, mostly on library-level
-evidence (tests of the module, not of an end-to-end workflow). It is not a claim
-that every exit criterion or requirement is met; the limits are recorded per
-package in [`docs/verification/`](docs/verification/). Live status is on
+Limits of each work package are recorded in
+[`docs/verification/`](docs/verification/). Live status is on
 [GitHub Project #5](https://github.com/users/suduli/projects/5).
 
 ## License
