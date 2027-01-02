@@ -21,17 +21,22 @@ from typing import Any
 import jsonschema
 import pytest
 
+from ectt.ana.errors import AnalysisModelError
 from ectt.ana.frontend import ClangFrontend
 from ectt.ana.interface import extract_interfaces
-from ectt.ana.persist import assemble_analysis_model, write_analysis_model
+from ectt.ana.persist import (
+    assemble_analysis_model,
+    read_analysis_model,
+    write_analysis_model,
+)
 from ectt.core.determinism import FixedClock
 from ectt.core.fs import OutputRoot
 
-SCHEMA_RESOURCE = "analysis-model-1.9.schema.json"
+SCHEMA_RESOURCE = "analysis-model-1.10.schema.json"
 
 HEADER = """\
 typedef unsigned short u16;
-typedef struct { u16 raw; int ch; } sample_t;
+typedef struct { u16 raw; int ch; } __attribute__((packed)) sample_t;
 struct node { struct node *next; int v; };
 typedef enum { MODE_A, MODE_B = 4 } mode_t;
 typedef int (*handler_fn)(const sample_t *s, void *ctx);
@@ -127,6 +132,17 @@ def test_writer_emits_only_schema_declared_keys(emitted_doc: dict[str, Any]) -> 
     undeclared: list[str] = []
     _collect_undeclared(emitted_doc, _load_schema(), "$", undeclared)
     assert not undeclared, f"keys emitted but not declared in the schema: {undeclared}"
+
+
+def test_the_reader_refuses_a_layout_that_is_not_one_of_the_known_forms(emitted_doc: dict[str, Any]) -> None:
+    """verifies: TOOL-PAR-110 -- the layout is written into generated C (schema 1.10)."""
+    doc = copy.deepcopy(emitted_doc)
+    record = next(t for t in doc["types"].values() if t.get("layout") == "packed")
+    assert read_analysis_model(doc)
+    record["layout"] = "packed)); int injected = ((1"
+    with pytest.raises(AnalysisModelError, match="invalid layout"):
+        read_analysis_model(doc)
+    assert list(jsonschema.Draft202012Validator(_load_schema()).iter_errors(doc))
 
 
 def _first_fn(doc: dict[str, Any]) -> dict[str, Any]:

@@ -58,12 +58,16 @@ def _cli(*argv: str) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-def _project(tmp_path: Path, unit: str, header: str | None = None) -> Path:
+def _project(
+    tmp_path: Path, unit: str, header: str | None = None, shared: str | None = None, generate: tuple[str, ...] = ()
+) -> Path:
     root = tmp_path / "proj"
     (root / "src").mkdir(parents=True)
     (root / "src" / "calc.c").write_text(unit, encoding="utf-8")
     if header is not None:
         (root / "src" / "calc.h").write_text(header, encoding="utf-8")
+    if shared is not None:
+        (root / "src" / "modes.h").write_text(shared, encoding="utf-8")
     compdb = [{"directory": str(root), "file": "src/calc.c", "arguments": ["gcc", "-I.", "-c", "src/calc.c"]}]
     (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
     code, _, err = _cli(
@@ -71,14 +75,14 @@ def _project(tmp_path: Path, unit: str, header: str | None = None) -> Path:
         "--output", str(tmp_path / "ana"), "--system-headers-from", "gcc",
     )
     assert code == EXIT_SUCCESS, err
-    _generate(tmp_path)
+    _generate(tmp_path, *generate)
     return root
 
 
-def _generate(tmp_path: Path) -> None:
+def _generate(tmp_path: Path, *extra: str) -> None:
     code, _, err = _cli(
         "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"),
-        "--unit", "src/calc.c", "--output", str(tmp_path / "gen"),
+        "--unit", "src/calc.c", "--output", str(tmp_path / "gen"), *extra,
     )
     assert code == EXIT_SUCCESS, err
 
@@ -87,12 +91,12 @@ def _harness(tmp_path: Path) -> Path:
     return tmp_path / "gen" / "calc" / "harness.c"
 
 
-def _run_test(tmp_path: Path, root: Path, text: str) -> None:
+def _run_test(tmp_path: Path, root: Path, text: str, *extra: str) -> None:
     harness = _harness(tmp_path)
     harness.write_text(harness.read_text(encoding="utf-8").replace(_END, text + _END, 1), encoding="utf-8")
     code, out, err = _cli(
         "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(harness.parent),
-        "--output", str(tmp_path / "build"),
+        "--output", str(tmp_path / "build"), *extra,
     )
     assert code == EXIT_SUCCESS, out + err
     assert json.loads(out)["outcome"] == "pass"
@@ -101,6 +105,80 @@ def _run_test(tmp_path: Path, root: Path, text: str) -> None:
 def test_a_unit_without_a_header_builds_and_runs(tmp_path: Path) -> None:
     """verifies: TOOL-HAR-040 - the types, functions and globals come from the model."""
     _run_test(tmp_path, _project(tmp_path, UNIT), TEST)
+
+
+MODES = "typedef enum { MODE_OFF, MODE_ON = 3 } mode_e;\n"
+PACKED_MODES = "typedef enum { MODE_OFF, MODE_ON = 3 } __attribute__((packed)) mode_e;\n"
+
+
+@pytest.mark.parametrize(
+    ("unit", "call"),
+    [
+        ("mode_e last;\nint is_on(mode_e m) { last = m; return m == MODE_ON; }\n", "is_on(MODE_ON)"),
+        ("int is_on(const mode_e *m) { return *m == MODE_ON; }\n", "is_on(&on)"),
+    ],
+)
+def test_an_anonymous_enum_typedef_from_a_shared_header_is_defined(tmp_path: Path, unit: str, call: str) -> None:
+    """verifies: TOOL-HAR-040, TOOL-STB-030 - by value, and used only through a pointer (#565)."""
+    root = _project(tmp_path, '#include "src/modes.h"\n' + unit, shared=MODES)
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_mode(void)\n{\n    mode_e on = MODE_ON;\n    (void)on;\n"
+        f'    if ({call} != 1) {{ ectt_fail("mode", "1", "?", "t.c", 1u); }}\n}}\n',
+    )
+
+
+def test_a_packed_enum_keeps_its_size(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - defined int-sized, the unit would read the array at the wrong stride (#565)."""
+    unit = '#include "src/modes.h"\nint second(const mode_e *m) { return m[1]; }\n'
+    root = _project(tmp_path, unit, shared=PACKED_MODES)
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_mode(void)\n{\n    mode_e a[2] = {MODE_OFF, MODE_ON};\n"
+        '    if (second(a) != 3) { ectt_fail("mode", "3", "?", "t.c", 1u); }\n}\n',
+    )
+
+
+def test_a_stubbed_headerless_unit_with_the_enum_builds_and_runs(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - harness.c defines the enum, stubs.c takes it from the shared header (#565)."""
+    root = _project(
+        tmp_path,
+        '#include "src/modes.h"\nint is_on(mode_e m) { hal_set(m); return m == MODE_ON; }\n',
+        shared=MODES + "void hal_set(mode_e m);\n",
+        generate=("--stubs", "auto"),
+    )
+    _run_test(
+        tmp_path, root,
+        'void ectt_test_mode(void)\n{\n    if (is_on(MODE_ON) != 1) { ectt_fail("mode", "1", "?", "t.c", 1u); }\n}\n',
+    )
+
+
+@pytest.mark.parametrize(
+    ("modes", "parameter"), [(MODES, "mode_e"), (MODES, "const mode_e *"), (PACKED_MODES, "const mode_e *")]
+)
+def test_programmed_stubs_do_not_define_the_enum_a_second_time(
+    tmp_path: Path, modes: str, parameter: str
+) -> None:
+    """verifies: TOOL-STB-030, TOOL-TCD-040 - ectt_stubs.h would redefine what the unit header includes (#565)."""
+    _project(
+        tmp_path,
+        f'#include "src/calc.h"\nvoid run({parameter} m) {{ hal_set(m); }}\n',
+        header=f"{modes}void hal_set({parameter} m);\nvoid run({parameter} m);\n",
+    )
+    cases = tmp_path / "calc.tests"
+    case = {
+        "id": "tc.run", "unit": "src/calc.c", "function": "run", "expected": {},
+        "inputs": {"parameters": {"m": "0"}},
+        "stubs": {"hal_set": {"mode": "default", "expect_calls": "1"}},
+    }
+    cases.write_text(json.dumps({"schema_version": "1", "test_cases": [case]}), encoding="utf-8")
+    stubs = json.dumps([{"name": "hal_set", "return_type": "void", "parameters": [[parameter, "m"]]}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "programmed"), "--stubs", stubs, "--test-cases", str(cases),
+    )
+    assert code != EXIT_SUCCESS and "mode_e" in err, err
+    assert not (tmp_path / "programmed" / "calc").exists()
 
 
 def test_a_unit_with_a_header_uses_the_header(tmp_path: Path) -> None:
@@ -114,6 +192,118 @@ def test_a_unit_with_a_header_uses_the_header(tmp_path: Path) -> None:
         tmp_path, root,
         'void ectt_test_t(void)\n{\n    if (twice(4) != WANT) { ectt_fail("t", "8", "?", "t.c", 1u); }\n}\n',
     )
+
+
+PACKED_TYPES = """\
+#pragma pack(push, 1)
+typedef struct { char a; int b; } pragma1_t;
+#pragma pack(pop)
+#pragma pack(push, 2)
+typedef struct { char a; int b; } pragma2_t;
+#pragma pack(pop)
+typedef struct { char a; int b; } __attribute__((packed)) trailing_t;
+typedef struct __attribute__((packed)) { char a; int b; } leading_t;
+struct __attribute__((packed)) tagged { char a; int b; };
+typedef struct { char c; pragma1_t in; int b; } nest_t;
+typedef struct { char a; int b; } __attribute__((packed, aligned(4))) packed4_t;
+typedef struct { char a; int b; } __attribute__((aligned(16))) over_t;
+typedef union { char a[5]; int b; } __attribute__((packed)) either_t;
+typedef struct { char a : 3; int b : 7; } __attribute__((packed)) bits_t;
+"""
+
+
+@pytest.mark.parametrize(
+    "c_type",
+    [
+        "pragma1_t", "pragma2_t", "trailing_t", "leading_t", "struct tagged",
+        "nest_t", "packed4_t", "over_t", "either_t", "bits_t",
+    ],
+)
+def test_a_headerless_harness_keeps_the_layout_of_a_packed_type(tmp_path: Path, c_type: str) -> None:
+    """verifies: TOOL-HAR-040 - the unit and the harness must agree on where ``b`` is (#569)."""
+    # The unit reports its own layout, so the expected numbers are the compiler's, not ours.
+    unit = (
+        PACKED_TYPES
+        + f"int get_b({c_type} c) {{ return c.b; }}\n"
+        + f"int size(void) {{ return (int)sizeof({c_type}); }}\n"
+    )
+    root = _project(tmp_path, unit)
+    _run_test(
+        tmp_path, root,
+        f"void ectt_test_b(void)\n{{\n    static {c_type} v;\n    v.b = 41;\n"
+        f'    if (get_b(v) != 41 || size() != (int)sizeof v) {{ ectt_fail("b", "41", "?", "t.c", 1u); }}\n}}\n',
+    )
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n",
+        "typedef struct { char a; char b __attribute__((aligned(4))); } odd_t;\n",
+    ],
+)
+def test_a_layout_the_model_cannot_write_fails_to_compile_by_name(tmp_path: Path, definition: str) -> None:
+    """verifies: TOOL-HAR-040 - one member is packed or aligned on its own: refused, never guessed (#569)."""
+    root = _project(tmp_path, definition + "int get_b(odd_t c) { return c.b; }\n")
+    harness = _harness(tmp_path)
+    test = "void ectt_test_b(void)\n{\n    static odd_t v;\n    (void)get_b(v);\n}\n"
+    harness.write_text(harness.read_text(encoding="utf-8").replace(_END, test + _END, 1), encoding="utf-8")
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(_harness(tmp_path).parent),
+        "--output", str(tmp_path / "build"),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in out + err, out + err
+
+
+def test_a_layout_the_model_cannot_write_is_not_guessed_for_a_pointer_use(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - an anonymous struct is defined for pointer use too, so it is refused there too (#569)."""
+    root = _project(
+        tmp_path,
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "int get_b(odd_t *c) { return c->b; }\n",
+    )
+    harness = _harness(tmp_path)
+    test = "void ectt_test_b(void)\n{\n    static odd_t v;\n    (void)get_b(&v);\n}\n"
+    harness.write_text(harness.read_text(encoding="utf-8").replace(_END, test + _END, 1), encoding="utf-8")
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(harness.parent),
+        "--output", str(tmp_path / "build"),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in out + err, out + err
+    assert "typedef struct {" not in harness.read_text(encoding="utf-8")
+
+
+def test_a_stub_returning_a_layout_the_model_cannot_write_is_refused(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - stubs.c is synthesised even when the unit has a header (#569)."""
+    _project(
+        tmp_path,
+        "typedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "odd_t hal_get(void);\nint keep(odd_t v) { return v.b + hal_get().b; }\n",
+    )
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "stubbed"),
+        "--stubs", json.dumps([{"name": "hal_get", "return_type": "odd_t", "parameters": []}]),
+    )
+    assert code != EXIT_SUCCESS and "odd_t" in err and "layout" in err, err
+
+
+def test_a_unit_with_its_own_header_is_not_affected_by_a_layout_the_model_cannot_write(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040 - the harness includes the header; stubs do too when it is named (#569)."""
+    root = _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(odd_t v) { return v.b + hal_get().b; }\n',
+        header="#pragma once\ntypedef struct { int x; char a; int b __attribute__((packed)); } odd_t;\n"
+        "odd_t hal_get(void);\nint keep(odd_t v);\nstatic inline odd_t made(void) { odd_t v = {1, 2, 3}; return v; }\n",
+    )
+    stubs = json.dumps([{"name": "hal_get", "return_type": "odd_t", "parameters": []}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "gen"), "--stubs", stubs, "--headers", '["src/calc.h"]',
+    )
+    assert code == EXIT_SUCCESS, err
+    _run_test(tmp_path, root, "void ectt_test_keep(void)\n{\n    if (keep(made()) != 3) {\n"
+              '        ectt_fail("keep", "3", "?", "t.c", 1u);\n    }\n}\n')
 
 
 def test_a_harness_written_before_the_guard_still_regenerates(tmp_path: Path) -> None:
@@ -266,3 +456,117 @@ def test_the_cpp_scan_ignores_names_in_the_model_declarations(tmp_path: Path) ->
     )
     rendered, _ = _render(tmp_path, "unity")
     assert "list_new " in rendered
+
+
+CFG = "typedef struct { int a; } cfg_t;\n"
+
+
+def test_anonymous_aggregates_used_only_through_pointers_are_defined(tmp_path: Path) -> None:
+    """verifies: TOOL-HAR-040, TOOL-STB-030 - no tag to forward declare, so the definition is written (#567)."""
+    # ``first`` comes first: its union has to bring cfg_t in ahead of itself.
+    root = _project(
+        tmp_path,
+        CFG + "typedef union { cfg_t *inner; int i; } raw_t;\n"
+        "int first(const raw_t *r) { return r->inner->a; }\n"
+        "int get(const cfg_t *c) { return c->a; }\n",
+    )
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_ptr(void)\n{\n    cfg_t c = {7};\n    raw_t r = {&c};\n"
+        '    if (first(&r) != 7 || get(&c) != 7) { ectt_fail("ptr", "7", "?", "t.c", 1u); }\n}\n',
+    )
+
+
+def test_a_stubbed_headerless_unit_with_a_pointer_to_the_struct_builds(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - stubs.c is a separate file and defines the type itself (#567)."""
+    root = _project(
+        tmp_path, CFG + "void hal_set(const cfg_t *c);\nvoid run(const cfg_t *c) { hal_set(c); }\n"
+    )
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"),
+        "--unit", "src/calc.c", "--output", str(tmp_path / "gen"), "--stubs", "auto",
+    )
+    assert code == EXIT_SUCCESS, err
+    _run_test(tmp_path, root, "void ectt_test_run(void)\n{\n    cfg_t c = {1};\n    run(&c);\n}\n")
+
+
+def _programmed(tmp_path: Path, analysis: str, output: str, parameter: str, *extra: str) -> tuple[int, str]:
+    """``generate-harness`` with one test case that programs the stub of ``hal_set``."""
+    case = {
+        "id": "tc.run", "unit": "src/calc.c", "function": "run", "expected": {}, "inputs": {"parameters": {}},
+        "stubs": {"hal_set": {"mode": "default", "expect_calls": "1"}},
+    }
+    cases = tmp_path / "calc.tests"
+    cases.write_text(json.dumps({"schema_version": "1", "test_cases": [case]}), encoding="utf-8")
+    stubs = json.dumps([{"name": "hal_set", "return_type": "void", "parameters": [[parameter, "c"]]}])
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / analysis / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / output), "--stubs", stubs, "--test-cases", str(cases), *extra,
+    )
+    return code, err
+
+
+@pytest.mark.parametrize("extra", [(), ("--expose-statics",)])
+@pytest.mark.parametrize("parameter", ["cfg_t", "const cfg_t *"])
+def test_programmed_stubs_do_not_define_the_struct_a_second_time(
+    tmp_path: Path, parameter: str, extra: tuple[str, ...]
+) -> None:
+    """verifies: TOOL-STB-030, TOOL-TCD-040 - ectt_stubs.h would redefine what the unit header defines (#567)."""
+    argument = "&c" if "*" in parameter else "c"
+    _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(const cfg_t *c) { return c->a; }\n'
+        f"void run(void) {{ cfg_t c = {{1}}; hal_set({argument}); }}\n",
+        header=f"{CFG}void hal_set({parameter} c);\nint keep(const cfg_t *c);\nvoid run(void);\n",
+    )
+    code, err = _programmed(tmp_path, "ana", "programmed", parameter, *extra)
+    assert code != EXIT_SUCCESS and "cfg_t" in err and "second time" in err, err
+    assert not (tmp_path / "programmed" / "calc").exists()
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "typedef struct { int a; } __attribute__((packed)) cfg_t;\n",
+        "#pragma pack(push, 1)\ntypedef struct { char z; int a; } cfg_t;\n#pragma pack(pop)\n",
+    ],
+)
+def test_programmed_stubs_name_a_packed_struct_they_would_define_twice(tmp_path: Path, definition: str) -> None:
+    """verifies: TOOL-STB-030 - a written-back layout puts text before and after the typedef (#569)."""
+    _project(
+        tmp_path,
+        '#include "src/calc.h"\nint keep(const cfg_t *c) { return c->a; }\n'
+        "void run(void) { cfg_t c = {1}; hal_set(c); }\n",
+        header=f"#pragma once\n{definition}void hal_set(cfg_t c);\nint keep(const cfg_t *c);\nvoid run(void);\n",
+    )
+    code, err = _programmed(tmp_path, "ana", "programmed", "cfg_t")
+    assert code != EXIT_SUCCESS and "type(s) cfg_t:" in err and "second time" in err, err
+
+
+def test_programmed_stubs_still_define_a_struct_the_harness_does_not(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - only another unit's signature records the type; ectt_stubs.h is its one definition."""
+    root = _project(tmp_path, "void run(void) { }\n")
+    (root / "src" / "types.h").write_text(CFG + "void hal_set(cfg_t c);\n", encoding="utf-8")
+    (root / "src" / "calc.c").write_text(
+        '#include "src/types.h"\nvoid run(void) { cfg_t c = {1}; hal_set(c); }\n', encoding="utf-8"
+    )
+    (root / "src" / "other.c").write_text('#include "src/types.h"\nint other(cfg_t c) { return c.a; }\n', encoding="utf-8")
+    compdb = [
+        {"directory": str(root), "file": file, "arguments": ["gcc", "-I.", "-c", file]}
+        for file in ("src/calc.c", "src/other.c")
+    ]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+    code, _, err = _cli(
+        "analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
+        "--output", str(tmp_path / "ana2"), "--system-headers-from", "gcc",
+    )
+    assert code == EXIT_SUCCESS, err
+    shutil.rmtree(tmp_path / "gen")
+    code, err = _programmed(tmp_path, "ana2", "gen", "cfg_t")
+    assert code == EXIT_SUCCESS, err
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(_harness(tmp_path).parent),
+        "--output", str(tmp_path / "build"), "--test-cases", str(tmp_path / "calc.tests"),
+    )
+    assert code == EXIT_SUCCESS, out + err
+    assert json.loads(out)["outcome"] == "pass"

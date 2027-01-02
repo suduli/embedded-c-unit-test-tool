@@ -225,9 +225,33 @@ def write_harness_and_stubs(
     other_stub_text = None
     if stubs and programmable:
         unit = generate_programmable_stubs(ordered_stubs, types=model.types, headers=headers)
+        # The harness includes ectt_stubs.h next to the unit header, so an enum written there is a redefinition.
+        enums = [d.rsplit("} ", 1)[1].rstrip(";") for d in unit.type_declarations if d.startswith(("typedef enum {", "typedef enum __attribute__"))]
+        if enums:
+            raise GenError(
+                f"cannot program stubs that use the anonymous enum type(s) {', '.join(enums)}: "
+                "ectt_stubs.h would define them a second time; give the unit a header that includes them "
+                "and name it with --headers",
+                reason="anonymous_enum_in_programmed_stubs",
+            )
         stub_text = canonical_text(unit.source)
         header_text = canonical_text(unit.header)
         other_stub_text = plain_stubs
+        # harness.c includes ectt_stubs.h, so a tagless type the harness already has is a redefinition.
+        # A written-back layout puts a pragma before the typedef or an attribute before its name.
+        twice = [
+            m.group(1)
+            for d in unit.type_declarations
+            if (m := re.search(r"^typedef (?:struct|union) \{.*^\}[^\n]*?(\w+);$", d, re.MULTILINE | re.DOTALL))
+            and (expose_statics or d in harness.source)
+        ]
+        if twice:
+            raise GenError(
+                f"cannot program stubs that use the anonymous struct/union type(s) {', '.join(twice)}: "
+                "ectt_stubs.h would define them a second time; give the unit a header, with an include guard, that "
+                "includes them and name it with --headers",
+                reason="anonymous_aggregate_in_programmed_stubs",
+            )
     elif stubs:
         stub_text = plain_stubs()
 

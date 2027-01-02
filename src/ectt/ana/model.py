@@ -527,6 +527,9 @@ class TypeModel:
     is_anonymous: bool = False
     value_range: RangeModel | None = None
     dimensions: tuple[DimensionModel, ...] = field(default_factory=tuple)
+    #: Schema 1.10, struct/union only: ``packed``, ``aligned(N)``, ``packed,aligned(N)``, ``pack(N)``
+    #: or ``custom`` when the members alone do not give the record's layout.
+    layout: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return dictionary representation conforming to SDD-002 §4.1."""
@@ -542,6 +545,8 @@ class TypeModel:
 
         if self.kind in ("struct", "union"):
             res["members"] = [m.to_dict() for m in self.members]
+            if self.layout is not None:
+                res["layout"] = self.layout
         elif self.kind == "enum":
             res["enumerators"] = [e.to_dict() for e in self.enumerators]
             if self.underlying_type is not None:
@@ -594,6 +599,7 @@ class TypeModel:
             dimensions=tuple(
                 DimensionModel.from_dict(d) for d in data.get("dimensions", [])
             ),
+            layout=data.get("layout"),
         )
 
 
