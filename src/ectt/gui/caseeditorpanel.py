@@ -6,16 +6,19 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QModelIndex, Qt, Signal
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, Signal
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
     QComboBox,
     QDialog,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableWidget,
@@ -31,10 +34,29 @@ from ectt.gui.rangedialog import RangeDialog, ranged_columns
 from ectt.gui.stubview import StubDialog
 from ectt.gui.treemodel import Tree
 from ectt.gui.valuetree import ValueTree, list_editor
+from ectt.tcm.valueshape import COMPOSITE, MOST_ELEMENTS
 
 __all__ = ["CaseEditorPanel"]
 
 _Buttons = QMessageBox.StandardButton
+#: What a cell is edited as: a pointer's count, where the text also sums up its elements.
+_VALUE = Qt.ItemDataRole.UserRole
+# A summary of many elements would push every other column out of sight.
+_WIDEST = 400
+
+
+class _Count(QSpinBox):
+    def __init__(self) -> None:
+        super().__init__()
+        # The style sheet's border leaves the step buttons undrawn; typing and the arrow keys remain.
+        self.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()  # scrolling past must not drop elements
+
+    def focusNextPrevChild(self, forward: bool) -> bool:
+        self.interpretText()  # the tree that a new count shows is then the next stop
+        return super().focusNextPrevChild(forward)
 
 
 class _Delegate(QStyledItemDelegate):
@@ -54,6 +76,12 @@ class _Delegate(QStyledItemDelegate):
         if isinstance(editor, QLineEdit):
             editor.textEdited.connect(lambda _text: self.typed.emit())
         return editor
+
+    def setEditorData(self, editor: QWidget, index: QModelIndex | QPersistentModelIndex) -> None:
+        if isinstance(editor, QLineEdit):
+            editor.setText(index.data(_VALUE))
+        else:
+            super().setEditorData(editor, index)
 
 
 class CaseEditorPanel(QWidget):
@@ -75,9 +103,25 @@ class CaseEditorPanel(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.verticalHeader().setVisible(False)
+        self.table.setTabKeyNavigation(False)  # Tab goes on to the next control; the arrow keys move in the table
         self._delegate = _Delegate(self.table)
         self._delegate.typed.connect(self._typing)
         self._delegate.shape_at = self._shape_at
+        self.elements = _Count()
+        self.elements.setRange(0, MOST_ELEMENTS)
+        self.elements.setAccessibleName(text_for("gui.values.elements"))
+        self.elements.setKeyboardTracking(False)  # typing 16 must not pass through 1, which drops elements
+        self.elements.lineEdit().textEdited.connect(lambda _text: self._typing())
+        self.elements.valueChanged.connect(self._count_changed)
+        self.elements_row = QWidget()
+        self.elements_row.setVisible(False)
+        counting = QHBoxLayout(self.elements_row)
+        counting.setContentsMargins(0, 0, 0, 0)
+        label = QLabel(text_for("gui.values.elements"))
+        label.setBuddy(self.elements)
+        counting.addWidget(label)
+        counting.addWidget(self.elements)
+        counting.addStretch(1)
         self.values = ValueTree()
         self.values.setVisible(False)
         self.values.edited.connect(self._tree_edited)
@@ -111,8 +155,11 @@ class CaseEditorPanel(QWidget):
         layout.addWidget(self.heading)
         layout.addWidget(self.message)
         layout.addWidget(self.table, 1)
+        layout.addWidget(self.elements_row)
         layout.addWidget(self.values, 1)
         layout.addLayout(actions)
+        self.setTabOrder(self.table, self.elements)
+        self.setTabOrder(self.elements, self.values)
 
         self.table.itemChanged.connect(self._changed)
         self.table.currentCellChanged.connect(lambda *_cells: self._current_changed())
@@ -177,30 +224,52 @@ class CaseEditorPanel(QWidget):
                 notes.append(text_for("gui.cases.other_files", files=", ".join(session.other_files)))
             self.message.setText("\n".join(filter(None, notes)))
             self.table.resizeColumnsToContents()
+            for number in range(1, len(headers) - 1):
+                self.table.setColumnWidth(number, min(self.table.columnWidth(number), _WIDEST))
         self.table.blockSignals(False)
         self.values.clear()
         self._select(current, column)
+        self._show_values()
 
     @staticmethod
-    def _cell(text: str, editable: bool = False, why_not: str = "") -> QTableWidgetItem:
+    def _cell(text: str) -> QTableWidgetItem:
         item = QTableWidgetItem(text)
-        if not editable:
-            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        item.setToolTip(why_not)
+        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         return item
 
     def _value_cell(self, case_id: str, column: Column) -> QTableWidgetItem:
+        item = QTableWidgetItem()
+        self._show(item, case_id, column)
+        return item
+
+    def _show(self, item: QTableWidgetItem, case_id: str, column: Column) -> None:
         session = self.session
         assert session is not None
         why = session.why_not(case_id, column)
-        text = session.value(case_id, column)
-        leaves = session.leaves(case_id, column) if column.composite else {}
-        if column.composite and (leaves or column.section != "parameters"):
-            # Given member by member in the tree; the cell only sums them up. A parameter
-            # with none can still be given as one expression.
-            text = text or ", ".join(f"{path.lstrip('.')}={value}" for path, value in leaves.items())
-            why = why or text_for("gui.cases.why.tree")
-        return self._cell(text, column.editable and not why, why)
+        value = text = session.value(case_id, column)
+        editable, tip = column.editable and not why, why
+        if column.composite or column.counted:
+            leaves = session.leaves(case_id, column)
+            given = ", ".join(f"{path.lstrip('.')}={leaf}" for path, leaf in leaves.items())
+            if column.counted and column.section == "parameters":
+                text = f"{value} {given}".strip()
+                if self._in_tree(case_id, column):
+                    tip = text_for("gui.cases.why.elements")
+            elif leaves or column.section != "parameters":
+                # Given member by member in the tree; the cell only sums them up. A parameter
+                # with none can still be given as one expression.
+                text = given or value
+                editable, tip = False, why or text_for("gui.cases.why.tree")
+        flag = Qt.ItemFlag.ItemIsEditable
+        item.setText(text)
+        item.setData(_VALUE, value)
+        item.setFlags(item.flags() | flag if editable else item.flags() & ~flag)
+        item.setToolTip(tip)
+
+    def _in_tree(self, case_id: str, column: Column) -> bool:
+        session = self.session
+        shape = None if session is None else session.shape(case_id, column)
+        return shape is not None and shape["kind"] in COMPOSITE
 
     def _column_at(self, number: int) -> Column | None:
         session = self.session
@@ -214,30 +283,49 @@ class CaseEditorPanel(QWidget):
 
     def _current_changed(self) -> None:
         self._buttons()
+        self._show_values()
+
+    def _show_values(self) -> None:
+        """Show the count and the tree of the current cell, where it has them."""
         session, column, case_id = self.session, self._column_at(self.table.currentColumn()), self._current_id()
-        if session is not None and column is not None and column.composite and column.editable and case_id:
+        usable = session is not None and column is not None and bool(case_id) and not session.why_not(case_id, column)
+        in_tree = usable and column is not None and self._in_tree(case_id, column)
+        counted = usable and column is not None and column.counted and column.section == "parameters"
+        shape = session.shape(case_id, column) if counted and session is not None and column is not None else None
+        self.elements.blockSignals(True)
+        self.elements.setValue((shape or {}).get("length", 0))  # also forgets a count typed for another cell
+        self.elements.blockSignals(False)
+        self.elements.setToolTip(text_for("gui.values.elements_hint", name=column.name if column else ""))
+        self.elements_row.setVisible(counted)
+        if in_tree and session is not None and column is not None:
             self.values.show_value(session, case_id, column)
-            self.values.setVisible(True)
         else:
             self.values.commit()
-            self.values.setVisible(False)
+        self.values.setVisible(in_tree)
+
+    def _count_changed(self, count: int) -> None:
+        item = self.table.currentItem()
+        if item is not None:
+            item.setText(f"[{count}]" if count else "")
 
     def _tree_edited(self, problem: str) -> None:
         session, column = self.session, self._column_at(self.table.currentColumn())
         row, case_id = self.table.currentRow(), self._current_id()
         if session is None or column is None:
             return
-        self.table.blockSignals(True)
-        self.table.setItem(row, self.table.currentColumn(), self._value_cell(case_id, column))
-        self.table.blockSignals(False)
-        self._note(row, case_id)
+        self._show_row(row, case_id, column)
         self.message.setText(problem or session.error)
         self._buttons()
 
-    def _note(self, row: int, case_id: str) -> None:
+    def _show_row(self, row: int, case_id: str, edited: Column) -> None:
+        """Show an edit: in its cell, in what is expected of the same parameter, and in the notes."""
         if self.session is not None:
             notes = "; ".join(self.session.problems(case_id))
             self.table.blockSignals(True)
+            for number, column in enumerate(self.session.columns, start=1):
+                item = self.table.item(row, number)
+                if column.name == edited.name and item is not None:
+                    self._show(item, case_id, column)
             self.table.setItem(row, self.table.columnCount() - 1, self._cell(notes))
             self.table.blockSignals(False)
 
@@ -275,6 +363,7 @@ class CaseEditorPanel(QWidget):
     def _commit(self) -> None:
         """Take in the value of a cell still being typed."""
         self.values.commit()
+        self.elements.interpretText()
         if self.table.state() == QAbstractItemView.State.EditingState:
             editor = self._delegate.editor
             self.table.commitData(editor)
@@ -288,12 +377,8 @@ class CaseEditorPanel(QWidget):
         column = session.columns[item.column() - 1]
         problem = session.set_value(case_id, column, item.text())
         self.message.setText(problem or session.error)
-        self.table.blockSignals(True)
-        item.setText(session.value(case_id, column))
-        self.table.blockSignals(False)
-        if column.composite and not self.values.isHidden():
-            self.values.refresh()
-        self._note(item.row(), case_id)
+        self._show_row(item.row(), case_id, column)
+        self._show_values()
         self._buttons()
 
     def add(self) -> None:

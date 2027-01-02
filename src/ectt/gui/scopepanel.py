@@ -5,7 +5,7 @@ Needs PySide6 (the optional ``gui`` extra). All rules live in ``ectt.gui.scopes`
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -31,6 +31,9 @@ __all__ = ["ScopePanel"]
 
 
 class ScopePanel(QWidget):
+    #: Emitted with the path of each analysis that was loaded.
+    analysis_loaded = Signal(str)
+
     def __init__(self, project: ProjectSession) -> None:
         super().__init__()
         self.project = project
@@ -132,7 +135,15 @@ class ScopePanel(QWidget):
             text = result.error
         self.status.setText(text)
         self.refresh()
+        if result.ok:
+            self.analysis_loaded.emit(path)
         return result.ok
+
+    def forget(self) -> None:
+        """Drop the analysis: it belongs to a project that is no longer open."""
+        self.session = ScopeSession()
+        self.status.setText("")
+        self.refresh()
 
     def save(self) -> bool:
         result = self.session.save(self.project.root, self.name.text())

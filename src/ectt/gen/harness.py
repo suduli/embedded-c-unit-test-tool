@@ -57,6 +57,7 @@ from ectt.gen.testbody import (
     render_global_check_lines,
     render_global_init_lines,
     render_local_argument_lines,
+    render_output_check_lines,
     render_selectable_cases,
     render_uut_call_lines,
 )
@@ -132,6 +133,39 @@ def _header_for(unit_path: str) -> str:
     return unit_path
 
 
+def _declarations_for(signatures: Sequence[FunctionSignature], types: Mapping[str, TypeModel]) -> dict[str, None]:
+    """The type declarations the signatures need, each once, in an order that compiles."""
+    declarations: dict[str, None] = {}
+    for signature in signatures:
+        # shortcut: an undefinable type is left to the compiler to name; such a unit needs a header
+        with contextlib.suppress(UnsupportedByValueTypeError):
+            declarations.update(dict.fromkeys(_required_type_declarations((signature,), dict(types))))
+    return declarations
+
+
+def _declarable(functions: tuple[ExposedFunction, ...]) -> list[ExposedFunction]:
+    return [
+        fn for fn in functions
+        if not any(UNRESOLVED_TYPE_MARKER in t for t in (fn.return_type, *(p for p, _ in fn.parameters)))
+    ]
+
+
+def _unit_declarations(
+    functions: tuple[ExposedFunction, ...],
+    types: Mapping[str, TypeModel],
+    exposures: tuple[GlobalExposure, ...],
+) -> dict[str, None]:
+    """The types the include block declares for a unit without a header."""
+    signatures = [FunctionSignature(fn.name, fn.return_type, fn.parameters) for fn in _declarable(functions)]
+    # A global's type needs declaring too: borrow the signature form for its base type.
+    signatures += [
+        FunctionSignature(e.name, (e.c_type or "").removesuffix(e.declarator_suffix))
+        for e in exposures
+        if e.declaration is not None
+    ]
+    return _declarations_for(signatures, types)
+
+
 def _uut_include_block(
     header: str,
     functions: tuple[ExposedFunction, ...],
@@ -146,23 +180,10 @@ def _uut_include_block(
     ``standalone`` is for a file with no global block of its own that may be C++ (#544):
     the fallback then declares the globals too, with C linkage.
     """
-    declarable = [
-        fn for fn in functions
-        if not any(UNRESOLVED_TYPE_MARKER in t for t in (fn.return_type, *(p for p, _ in fn.parameters)))
+    declarations = _unit_declarations(functions, types, exposures)
+    prototypes = [
+        f"{FunctionSignature(fn.name, fn.return_type, fn.parameters).signature_text()};" for fn in _declarable(functions)
     ]
-    signatures = [FunctionSignature(fn.name, fn.return_type, fn.parameters) for fn in declarable]
-    # A global's type needs declaring too: borrow the signature form for its base type.
-    signatures += [
-        FunctionSignature(e.name, (e.c_type or "").removesuffix(e.declarator_suffix))
-        for e in exposures
-        if e.declaration is not None
-    ]
-    declarations: dict[str, None] = {}
-    for signature in signatures:
-        # shortcut: an undefinable type is left to the compiler to name; such a unit needs a header
-        with contextlib.suppress(UnsupportedByValueTypeError):
-            declarations.update(dict.fromkeys(_required_type_declarations((signature,), dict(types))))
-    prototypes = [f"{FunctionSignature(fn.name, fn.return_type, fn.parameters).signature_text()};" for fn in declarable]
     include = f'#include "{header}"'
     fallback = [*declarations, *prototypes]
     if standalone:
@@ -316,6 +337,7 @@ class HarnessGenerator:
         cases: Sequence[StubbedCase] | None = None,
         stub_signatures: Mapping[str, FunctionSignature] | None = None,
         stub_types: Mapping[str, TypeModel] | None = None,
+        stub_headers: Sequence[str] = (),
         expose_statics: bool = False,
     ) -> None:
         self._expose_statics = expose_statics
@@ -325,6 +347,7 @@ class HarnessGenerator:
         self._cases = tuple(cases) if cases is not None else ()
         self._stub_signatures = dict(stub_signatures) if stub_signatures is not None else {}
         self._stub_types = dict(stub_types) if stub_types is not None else {}
+        self._stub_headers = tuple(stub_headers)
 
     def _select_unit(self) -> AnalysisUnit:
         units = self._model.units
@@ -400,8 +423,8 @@ class HarnessGenerator:
         variables = self._exposed_variables(unit)
         header = _header_for(unit.path)
         fingerprint = _interface_fingerprint(functions, variables)
-        case_section = self._case_section(functions)
         exposures = resolve_global_exposures(unit, self._model.types)
+        case_section = self._local_type_definitions(header, functions, exposures) + self._case_section(functions)
         statics = self._static_records(unit) if self._expose_statics else None
         source = self._render(
             header, functions, variables, fingerprint, case_section, exposures, unit_path=unit.path, statics=statics
@@ -434,6 +457,31 @@ class HarnessGenerator:
             )
             records.append(f"/* {STATIC_EXPOSURE_MARKER}: {return_type} {function.name}({parameters or 'void'}) */")
         return records
+
+    def _local_type_definitions(
+        self, header: str, functions: tuple[ExposedFunction, ...], exposures: tuple[GlobalExposure, ...]
+    ) -> str:
+        """Definitions the cases' local arguments need and a unit without a header has not got yet.
+
+        The include block only forward declares a struct used through a pointer. They belong to
+        the case section, after ``ectt_stubs.h``, which may define the same struct or a member of it.
+        """
+        stubs = tuple(self._stub_signatures.values())
+        # ``--headers`` declares the stubs' types; defining one here could define it twice.
+        if self._expose_statics or (stubs and self._stub_headers):
+            return ""
+        types = self._model.types
+        needed = _declarations_for(
+            [FunctionSignature(a.name, a.c_type) for case in self._cases for a in case.local_arguments], types
+        )
+        if not needed:
+            return ""
+        present = {**_unit_declarations(functions, types, exposures), **_declarations_for(stubs, types)}
+        missing = [text for text in needed if text not in present]
+        if not missing:
+            return ""
+        lines = ["#ifdef __has_include", f'#if !__has_include("{header}")', *missing, "#endif", "#endif", ""]
+        return "\n".join(lines)
 
     def _case_section(self, functions: tuple[ExposedFunction, ...]) -> str:
         """The per-case C section, wired from the case stubs and UUT calls.
@@ -473,6 +521,7 @@ class HarnessGenerator:
                 *render_global_init_lines(case.global_inits, self._model.types, case_id=case.case_id),
                 *render_local_argument_lines(case.local_arguments, self._model.types, case_id=case.case_id),
                 *call_lines,
+                *render_output_check_lines(case.output_expectations, self._model.types, case_id=case.case_id),
                 *render_global_check_lines(
                     case.global_expectations, self._model.types, case_id=case.case_id
                 ),

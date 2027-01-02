@@ -214,6 +214,7 @@ def write_harness_and_stubs(
             ),
             stub_signatures={s.name: s for s in ordered_stubs} if programmable else None,
             stub_types=model.types,
+            stub_headers=headers,
             expose_statics=expose_statics,
         ).generate()
 

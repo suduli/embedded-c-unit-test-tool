@@ -52,12 +52,15 @@ from ectt.tcm.datacases import (
 )
 from ectt.tcm.edit import CaseEdit, apply_edits
 from ectt.tcm.errors import TcmError
-from ectt.tcm.valueshape import shape_of
+from ectt.tcm.valueshape import parameter_shape, shape_of
 
 __all__ = ["HANDLERS"]
 
 _REQUIRED = ("id", "unit", "function")
-_MAPS = {"parameters": "parameters", "globals": "global_inits", "expected_globals": "global_finals"}
+_MAPS = {
+    "parameters": "parameters", "globals": "global_inits",
+    "expected_globals": "global_finals", "expected_out_parameters": "out_parameters",
+}
 _EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness", "stubs", "call_order"})
 #: generate-harness refuses a value holding one of these, so such a case is not written.
 _NOT_IN_A_VALUE = re.compile("[\x7f-\x84\x86-\x9f\ufffe\uffff]")
@@ -147,13 +150,15 @@ def run_test_case_form_command(args: argparse.Namespace, stdout: TextIO) -> int:
     returns = spell_type(function.return_type, types) or "?"
     parameters = []
     for p in function.parameters:
-        shape = shape_of(p.type, types)
-        spelled = spell_type(p.type, types) or "?"
-        declared = types.get(p.type.removeprefix("ref:"))
-        if declared is not None and declared.kind == "array" and not declared.size:
-            shape = {"kind": "pointer", "type": spelled}  # ``a[]`` is a pointer to C: an expression
+        shape = parameter_shape(p.type, types)
         parameters.append(
-            {"name": p.name, "type": spelled, "usable": shape["kind"] != "unsupported", "shape": shape}
+            {
+                "name": p.name,
+                "type": spell_type(p.type, types) or "?",
+                "usable": shape["kind"] != "unsupported",
+                "output": shape.get("output", False),
+                "shape": shape,
+            }
         )
     stdout.write(
         canonical_json(

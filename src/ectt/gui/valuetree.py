@@ -7,6 +7,8 @@ Children are made when a node is opened, so a long array costs nothing until the
 
 from __future__ import annotations
 
+from collections import Counter
+
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
@@ -72,6 +74,7 @@ class ValueTree(QTreeWidget):
         super().__init__()
         self._session: CaseEditSession | None = None
         self._column: Column | None = None
+        self._shape: Shape | None = None
         self._case = ""
         self.setColumnCount(3)
         self.setHeaderLabels([text_for(f"gui.values.{name}") for name in ("field", "value", "type")])
@@ -88,15 +91,20 @@ class ValueTree(QTreeWidget):
         self.itemChanged.connect(self._changed)
 
     def show_value(self, session: CaseEditSession, case_id: str, column: Column) -> None:
-        shown = (self._session, self._case, self._column)
-        if shown == (session, case_id, column) and self.topLevelItemCount():
+        shape = session.shape(case_id, column)
+        shown = (self._session, self._case, self._column, self._shape)
+        if shown == (session, case_id, column, shape) and self.topLevelItemCount():
             self.refresh()
             return
         self.commit()
         self._session, self._case, self._column = session, case_id, column
+        self._shape = shape
         self.clear()
-        assert column.shape is not None
-        self._add(self.invisibleRootItem(), column.shape, "")
+        assert shape is not None
+        self._add(self.invisibleRootItem(), shape, "")
+        first = self.topLevelItem(0)
+        if shape.get("length") == 1 and first is not None:
+            self.expandItem(first)
         self.resizeColumnToContents(0)
 
     def _add(self, parent: QTreeWidgetItem, shape: Shape, path: str) -> None:
@@ -105,6 +113,7 @@ class ValueTree(QTreeWidget):
             below = [(f"[{i}]", f"{path}[{i}]", shape["element"]) for i in range(count)]
         else:
             below = [(m["name"], f"{path}.{m['name']}", m) for m in shape["members"]]
+        given = self._given()
         self.blockSignals(True)
         for name, child_path, child in below:
             item = QTreeWidgetItem(parent, [name, "", child["type"]])
@@ -112,20 +121,25 @@ class ValueTree(QTreeWidget):
             item.setData(0, _SHAPE, child)
             if child["kind"] in COMPOSITE:
                 item.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
-            self._value(item)
+            self._value(item, given)
         self.blockSignals(False)
 
     def _fill(self, item: QTreeWidgetItem) -> None:
         if not item.childCount() and item.data(0, _SHAPE)["kind"] in COMPOSITE:
             self._add(item, item.data(0, _SHAPE), item.data(0, _PATH))
 
-    def _value(self, item: QTreeWidgetItem) -> None:
+    def _given(self) -> Counter[str]:
+        """How many values are given below each path."""
+        assert self._session is not None and self._column is not None
+        leaves = self._session.leaves(self._case, self._column)
+        return Counter(path[:end] for path in leaves for end, sign in enumerate(path) if end and sign in ".[")
+
+    def _value(self, item: QTreeWidgetItem, given: Counter[str]) -> None:
         session, column = self._session, self._column
         assert session is not None and column is not None
         shape, path = item.data(0, _SHAPE), item.data(0, _PATH)
         if shape["kind"] in COMPOSITE:
-            given = sum(1 for key in session.leaves(self._case, column) if key.startswith((f"{path}.", f"{path}[")))
-            item.setText(1, str(given) if given else "")
+            item.setText(1, str(given[path] or ""))
             return
         item.setText(1, session.value(self._case, column, path))
         why = session.why_not(self._case, column, path)
@@ -136,12 +150,13 @@ class ValueTree(QTreeWidget):
 
     def refresh(self) -> None:
         """Show the values the session holds now."""
+        given = self._given()
         self.blockSignals(True)
         stack = [self.topLevelItem(i) for i in range(self.topLevelItemCount())]
         while stack:
             item = stack.pop()
             if item is not None:
-                self._value(item)
+                self._value(item, given)
                 stack += [item.child(i) for i in range(item.childCount())]
         self.blockSignals(False)
 

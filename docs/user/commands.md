@@ -73,12 +73,14 @@ set:
 
 - `inputs.parameters`: every parameter of the function, by name; a struct, union or array parameter may be given
   member by member instead (`fr.mode`, `fr.samples[2]`, `buf[0]`). The object is built with a C initialiser, so what
-  is not given is zero;
+  is not given is zero. A pointer parameter is given as a C expression, or as a number of elements in brackets
+  (`buf: "[8]"`) with the elements by path (see below);
 - `inputs.globals`: values given to globals before the call;
 - `expected.return`: the value the function must return;
 - `expected.globals`: values globals must have after the call;
+- `expected.out_parameters`: values the function must have written through its parameters, by path (`buf[1]`, `out[0]`);
 - `expected.comparison`: `<target>: {absolute: "0.001"}`, where the target is
-  `return` or a name in `expected.globals`; required for every float/double
+  `return` or a name in `expected.globals` or `expected.out_parameters`; required for every float/double
   expectation and allowed for nothing else;
 - `stubs`: behaviour, `expect_calls` and `expect_args` for functions listed in `--stubs`;
 - `expected.call_order`: every stub call the case makes, in order, as a list of names.
@@ -101,13 +103,35 @@ expected:
   comparison: {"g_gain": {"absolute": "0.001"}}
 ```
 
+A pointer parameter (also one written `a[]`) can point to elements the harness makes, as for
+`int fill(const Cfg *cfg, u8 *buf, int len, int *out)`:
+
+```yaml
+inputs:
+  parameters: {"cfg": "[1]", "cfg[0].gain": "5", "buf": "[8]", "buf[0]": "1", "len": "8", "out": "[1]"}
+expected:
+  out_parameters: {"buf[1]": "5", "out[0]": "8"}
+```
+
+The number is 1 to 1024, and elements not given are zero. In `expected.out_parameters` a plain `out` means `out[0]`
+when the pointer leads to a single value, not a struct or union. The elements of a sized array parameter (`int a[4]`)
+need no number, and can be expected when the array is given element by element. Refused are:
+
+- elements of a pointer without a number, because the function could write past a guessed size;
+- an index at or beyond the number, in the inputs or the expected outputs;
+- elements or expected outputs of a parameter given as a C expression;
+- an expected output behind a pointer to `const`, which the function cannot write;
+- both `out` and `out[0]`;
+- a number for a `void *`, a function pointer, a pointer to a pointer or a pointer to an opaque type: give these as
+  C expressions.
+
 A return value or global can be any integer type, `_Bool`, an enum, `float` or
 `double`, spelled directly or through a typedef (`uint8_t`, `int32_t`).
 Integers are compared as numbers: the expected value is not converted to the
 type, so `-1` does not match a `uint32_t` holding 4294967295, and `256` does not
 match a `uint8_t` holding 0. An initial value that an integer global cannot hold
 (`300` for a `uint8_t`) fails the case instead of running it with another value.
-Failures are reported as `result`, `global.<name>` or `global_init.<name>`.
+Failures are reported as `result`, `global.<name>`, `global_init.<name>` or `param.<path>` (an expected output).
 
 Only the members and elements of a global that a case names are set or checked;
 the others keep their value. A `const` member of a global stops the build with
@@ -145,7 +169,7 @@ with the call order column it refuses).
 Anything else is refused by name and nothing is written: globals that are
 static, whole arrays, structs or unions, pointers (their members and elements
 are given by path, `g_frame.len`, `g_buf[2]`; two members of one union are
-refused), output parameters, a composite return, return types
+refused), a composite return, return types
 other than those above (`long double`, pointers, structs), a floating value
 expected of an integer, other comparisons, and a `unit` other than `--unit`.
 
@@ -700,7 +724,9 @@ List the scopes of a project, sorted by name; an unreadable file is listed with 
 Print what a case of one function can hold: its parameters in declaration order, the globals it accesses sorted by
 name, its return type (`""` for `void`) and whether a returned value can be checked (`return_comparable`). Each parameter and global has a `shape`, the tree of its members and elements (`kind`, `type`, `members`,
 `length`, `element`, enumeration `names`, integer `min` and `max`); `return_shape` is the same for the return. A
-parameter whose shape cannot be given is not `usable`;
+parameter whose shape cannot be given is not `usable`. A pointer parameter that can be given a number of elements has
+the shape of one of them in `element` and its type in `element_ref`; `output`, in the parameter and in its shape, says
+whether the function can write through it, so that `expected_out_parameters` can name it.
 `return_needs_tolerance` and a global's `needs_tolerance` mark float results, which need a tolerance in the case. `stubs` lists the unit's external dependencies, the functions its harness stubs: `name`, `return` (the declared type, `""` for `void`), `return_why_not` (why no return value can be given, as for a struct, else `""`), `outs` (the parameters a stub can write through), `args` (the parameters whose value a case can check) and `why_not` (why a case cannot program it, else `""`). `input` and `expected` say whether the harness can set or check a global,
 with `why_not` in words when it cannot: static, not defined in the unit, type not recorded or not a scalar (neither),
 or `const` (no input). A type that cannot be spelled is `?`. An unknown or failed unit, an unknown function and a
@@ -730,11 +756,11 @@ not checked.
 ## `test-case-save`
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
-`unit` and `function`; it may give `parameters`, `globals`, `return` and `expected_globals` (a text sets the value,
+`unit` and `function`; it may give `parameters`, `globals`, `return`, `expected_globals` and `expected_out_parameters` (path to value) (a text sets the value,
 `null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text), `expect_args` (parameter name to a list of values, one per call, `""` for a call not checked) and `out_parameters` (parameter name to value). `call_order` is a list of dependency names; `[]` or `null` removes it. A value that is not a plain C expression, an expected argument with a quote or backslash, a name that is not a C identifier, and any other key, are refused. Save does not read the analysis: a setting or call order for a function that is not a dependency of the unit, a return value for a `void` function, a number for a struct or union return, an argument that cannot be compared or an output parameter the stub does not have is saved, and `generate-harness` then refuses the whole unit, naming the case. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
-stays stale. Removing an expected global also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
+stays stale. Removing an expected global or output also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
 read.
 
 | option | required | value |

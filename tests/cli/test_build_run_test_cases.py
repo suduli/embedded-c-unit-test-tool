@@ -1,4 +1,4 @@
-# verifies: TOOL-TCD-020, TOOL-TCD-040, TOOL-EXE-010, TOOL-EXE-020, TOOL-HAR-040
+# verifies: TOOL-TCD-020, TOOL-TCD-040, TOOL-TCD-050, TOOL-EXE-010, TOOL-EXE-020, TOOL-HAR-040
 """``.tests`` cases end to end: analyze, generate-harness, host GCC, run (issues #434, #436).
 
 Nothing is faked: the cases are a real ``.tests`` file and the harness and
@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -512,3 +513,276 @@ def test_cases_without_stub_behaviour_use_the_plain_stubs(base: Path) -> None:
     summary = _generate_cases(base, [_add("tc.add", "5")])
     assert "calc/ectt_stubs.h" not in summary["written"]
     assert _build_run(base)[0] == EXIT_SUCCESS
+
+
+POINTER_TYPES = """\
+typedef unsigned char u8;
+typedef enum { LOW, HIGH = 3 } level_e;
+struct inner { int depth; };
+typedef struct { int gain; u8 tab[2]; } Cfg;
+struct Tag { struct inner in; const int fixed; float ratio; int *link; };
+union Raw { u8 byte; unsigned word; };
+typedef int *IntPtr;
+"""
+
+POINTER_PROTOTYPES = """\
+int fill(const Cfg *cfg, u8 *buf, int len, int *out);
+int is_null(const int *p);
+void twice(IntPtr p);
+int sum(int a[], int n);
+void halve(float *value, double *wide);
+void reverse(int a[3]);
+int tagged(struct Tag *t, int n);
+int raw(union Raw *r);
+int pick(const level_e *levels, level_e *out);
+int opaque(void *p, int **pp);
+int plain(int x);
+"""
+
+POINTER_BODIES = """\
+int fill(const Cfg *cfg, u8 *buf, int len, int *out)
+{
+    int i;
+    for (i = 1; i < len; i++) { buf[i] = (u8)(buf[i] + buf[0] * cfg->gain); }
+    *out = len;
+    return 0;
+}
+int is_null(const int *p) { return p == 0; }
+void twice(IntPtr p) { *p = *p * 2; }
+int sum(int a[], int n) { int i, s = 0; for (i = 0; i < n; i++) { s += a[i]; } a[0] = s; return s; }
+void halve(float *value, double *wide) { *wide = *value / 4.0; *value = *value / 2.0f; }
+void reverse(int a[3]) { int t = a[0]; a[0] = a[2]; a[2] = t; }
+int tagged(struct Tag *t, int n)
+{
+    int i, s = 0;
+    for (i = 0; i < n; i++) { s += t[i].in.depth + t[i].fixed + (t[i].link != 0); t[i].ratio = 1.5f; }
+    t[n - 1].in.depth = s;
+    return s;
+}
+int raw(union Raw *r) { int was = (int)r->word; r->word = 7u; return was; }
+int pick(const level_e *levels, level_e *out) { *out = levels[1]; return levels[0]; }
+int opaque(void *p, int **pp) { return p == 0 && pp == 0; }
+int plain(int x) { return x; }
+"""
+
+
+@pytest.fixture(params=["header", "no header"])
+def pointers(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
+    """An analysed unit of functions that take pointers, with and without a header of its own."""
+    if request.param == "header":
+        return _analysed(tmp_path, '#include "calc.h"\n' + POINTER_BODIES, POINTER_TYPES + POINTER_PROTOTYPES)
+    return _analysed(tmp_path, POINTER_TYPES + POINTER_BODIES)
+
+
+def _analysed(tmp_path: Path, unit: str, header: str | None = None) -> Path:
+    root = tmp_path / "my project"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "calc.c").write_text(unit, encoding="utf-8")
+    if header is not None:
+        (root / "src" / "calc.h").write_text(header, encoding="utf-8")
+    compdb = [{"directory": str(root), "file": "src/calc.c", "arguments": ["gcc", "-c", "src/calc.c"]}]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
+    code, _, err = _cli(
+        "analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
+        "--output", str(tmp_path / "ana"), "--system-headers-from", "gcc",
+    )
+    assert code == EXIT_SUCCESS, err
+    return tmp_path
+
+
+def _pointer_case(
+    case_id: str, function: str, parameters: dict[str, str], outputs: dict[str, str] | None = None, **expected: Any
+) -> dict[str, Any]:
+    return _case(
+        case_id, function, inputs={"parameters": parameters}, expected={"out_parameters": outputs or {}, **expected}
+    )
+
+
+def _run_pointer_cases(base: Path, cases: list[dict[str, Any]], *extra: str) -> dict[str, dict[str, Any]]:
+    path = _write_cases(base, cases)
+    code, _, err = _generate(base, "--test-cases", str(path), *extra, stubs=False)
+    assert code == EXIT_SUCCESS, err
+    _code, out, err = _build_run(base)
+    assert out, err
+    return _results(out)
+
+
+FILL = {"cfg": "[1]", "cfg[0].gain": "5", "buf": "[8]", "buf[0]": "1", "len": "8", "out": "[1]"}
+
+
+def test_pointer_parameters_point_to_the_elements_given(pointers: Path) -> None:
+    """verifies: TOOL-TCD-040, TOOL-TCD-050 - every kind of pointer a case can give elements to (#572)."""
+    cases = [
+        _pointer_case("fill", "fill", FILL, {"buf[1]": "5", "buf[7]": "5", "out[0]": "8"}, **{"return": "0"}),
+        _pointer_case("out.plain", "fill", FILL, {"out": "8"}),
+        # A zeroed element, and a count with nothing given at all.
+        _pointer_case("zero", "fill", {**FILL, "cfg[0].gain": "0"}, {"buf[1]": "0"}),
+        _pointer_case("empty", "fill", {"cfg": "[2]", "buf": "[1024]", "len": "2", "out": "[1]"}, {"buf[1]": "0"}),
+        _pointer_case("null", "is_null", {"p": "NULL"}, **{"return": "1"}),
+        _pointer_case("not.null", "is_null", {"p": "[1]"}, **{"return": "0"}),
+        _pointer_case("typedef", "twice", {"p": " [ 1 ] ", "p[0]": "-4"}, {"p[0]": "-8"}),
+        _pointer_case("incomplete", "sum", {"a": "[3]", "a[0]": "1", "a[2]": "4", "n": "3"}, {"a[0]": "5"}),
+        _pointer_case("sized", "reverse", {"a[0]": "1", "a[2]": "3"}, {"a[0]": "3", "a[1]": "0", "a[2]": "1"}),
+        _pointer_case(
+            "float", "halve", {"value": "[1]", "value[0]": "3.0f", "wide": "[1]"}, {"value[0]": "1.5", "wide": "0.75"},
+            comparison={"value[0]": {"absolute": "0.001"}, "wide": {"absolute": "0.001"}},
+        ),
+        _pointer_case(
+            "tagged", "tagged",
+            {"t": "[2]", "t[0].in.depth": "2", "t[1].fixed": "4", "t[1].link": "NULL", "n": "2"},
+            {"t[1].in.depth": "6", "t[0].ratio": "1.5"},
+            comparison={"t[0].ratio": {"absolute": "0.01"}}, **{"return": "6"},
+        ),
+        _pointer_case("tagged.empty", "tagged", {"t": "[1]", "n": "1"}, {"t[0].in.depth": "0"}),
+        _pointer_case("union", "raw", {"r": "[1]", "r[0].word": "9"}, {"r[0].word": "7"}, **{"return": "9"}),
+        _pointer_case("union.empty", "raw", {"r": "[1]"}, **{"return": "0"}),
+        _pointer_case("enum", "pick", {"levels": "[2]", "levels[1]": "HIGH", "out": "[1]"}, {"out": "HIGH"}),
+        _pointer_case("opaque", "opaque", {"p": "0", "pp": "0"}, **{"return": "1"}),
+    ]
+    results = _run_pointer_cases(pointers, cases)
+    assert {name: (r["outcome"], r.get("failures")) for name, r in results.items()} == {c["id"]: ("pass", None) for c in cases}
+    # As strict as a project may build it, a count with no elements included.
+    done = subprocess.run(
+        ["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", str(pointers / "my project"),
+         "-fsyntax-only", str(_harness(pointers))],
+        capture_output=True, text=True, check=False,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def test_wrong_outputs_fail_with_the_expected_and_the_actual_value(pointers: Path) -> None:
+    """verifies: TOOL-TCD-040, TOOL-TCD-050 - a failed output names its path (#572)."""
+    results = _run_pointer_cases(
+        pointers,
+        [
+            _pointer_case("fill", "fill", FILL, {"buf[1]": "5", "buf[3]": "6", "out[0]": "9"}),
+            _pointer_case("plain", "fill", FILL, {"out": "-8"}),
+            _pointer_case(
+                "float", "halve", {"value": "[1]", "value[0]": "3.0f", "wide": "[1]"}, {"value": "2.5"},
+                comparison={"value": {"absolute": "0.5"}},
+            ),
+            _pointer_case("narrow", "fill", {**FILL, "buf[0]": "300"}),
+        ],
+    )
+    assert {
+        name: [(f["assertion"], f["expected"], f["actual"]) for f in r["failures"]] for name, r in results.items()
+    } == {
+        "fill": [("param.buf[3]", "6", "5"), ("param.out[0]", "9", "8")],
+        "plain": [("param.out[0]", "-8", "8")],
+        "float": [("param.value[0]", "2.5", "1.5")],
+        "narrow": [("param_init.buf[0]", "300", "44")],
+    }
+
+
+@pytest.mark.parametrize(
+    ("function", "parameters", "outputs", "comparison", "named"),
+    [
+        ("fill", {**FILL, "buf": None}, {}, {}, "'buf', which has elements but no element count"),
+        ("fill", {**FILL, "out": None}, {"out[0]": "1"}, {}, "'out', which has elements but no element count"),
+        ("fill", {**FILL, "buf": "[1025]"}, {}, {}, "1025 elements; the most is 1024"),
+        ("fill", {**FILL, "buf": "[0]"}, {}, {}, "'[0]', which is no element count"),
+        ("fill", {**FILL, "len": "[8]"}, {}, {}, "'len', which is given as '[8]', but is no pointer"),
+        ("reverse", {"a": "[3]"}, {}, {}, "'a', which is given as '[3]', but is no pointer"),
+        ("opaque", {"p": "[1]", "pp": "0"}, {}, {}, "'p', which is given as '[1]', but is no pointer"),
+        ("fill", {**FILL, "buf[8]": "1"}, {}, {}, "'buf[8]' is no member or element"),
+        ("fill", {**FILL, "buf": "0"}, {}, {}, "unknown ['buf[0]']"),
+        ("fill", FILL, {"buf[8]": "1"}, {}, "'buf[8]', which is beyond the 8 element(s)"),
+        ("reverse", {"a[0]": "1"}, {"a[3]": "1"}, {}, "'a[3]', which is beyond the 3 element(s)"),
+        ("fill", FILL, {"cfg[0].gain": "5"}, {}, "'cfg[0].gain', which points to const"),
+        ("is_null", {"p": "0"}, {"p": "5"}, {}, "'p', which points to const"),
+        ("twice", {"p": "0"}, {"p[0]": "5"}, {}, "'p[0]', which belongs to a parameter given as a C expression"),
+        ("reverse", {"a": "0"}, {"a[0]": "5"}, {}, "'a[0]', which belongs to a parameter given as a C expression"),
+        ("fill", FILL, {"missing[0]": "5"}, {}, "'missing[0]', which is no parameter of 'fill'"),
+        ("fill", FILL, {"out": "8", "out[0]": "8"}, {}, "'out', which is the same value as 'out[0]'"),
+        ("fill", FILL, {"len": "8"}, {}, "'len', which is no array or pointer"),
+        ("opaque", {"p": "0", "pp": "0"}, {"pp[0]": "0"}, {}, "'pp[0]', which is no array or pointer"),
+        ("tagged", {"t": "[1]", "n": "1"}, {"t": "0"}, {}, "'t', which is of type 'struct Tag', not a scalar"),
+        ("tagged", {"t": "[1]", "n": "1"}, {"t[0].link": "0"}, {}, "'t[0].link', which is of type 'pointer'"),
+        ("tagged", {"t": "[1]", "n": "1"}, {"t[0].zz": "0"}, {}, "'t[0].zz', which is no member"),
+        ("raw", {"r": "[1]"}, {"r[0].byte": "7", "r[0].word": "7"}, {}, "two members of the union 'r[0]'"),
+        ("halve", {"value": "[1]", "wide": "[1]"}, {"value": "0"}, {}, "tolerance"),
+        ("fill", FILL, {"out": "8"}, {"out": {"absolute": "1"}}, "tolerance"),
+        ("fill", FILL, {"out": "8"}, {"buf[0]": {"absolute": "1"}}, "comparison.buf[0]"),
+        ("fill", FILL, {"out": '"8"'}, {}, "quote"),
+    ],
+)
+def test_pointer_values_that_cannot_be_used_are_refused_by_name(
+    tmp_path: Path, function: str, parameters: dict[str, str | None], outputs: dict[str, str],
+    comparison: dict[str, dict[str, str]], named: str,
+) -> None:
+    """verifies: TOOL-TCD-040, TOOL-TCD-050 - nothing is sized by guess or left unchecked (#572)."""
+    base = _analysed(tmp_path, POINTER_TYPES + POINTER_BODIES)
+    given = {name: value for name, value in parameters.items() if value is not None}
+    path = _write_cases(base, [_pointer_case("tc.bad", function, given, outputs, comparison=comparison)])
+    code, _, err = _generate(base, "--test-cases", str(path), stubs=False)
+    assert code == EXIT_TOOL_ERROR
+    assert named in err and "tc.bad" in err
+    assert not _harness(base).exists()
+
+
+def test_a_tolerance_naming_a_global_and_a_parameter_is_refused(tmp_path: Path) -> None:
+    """verifies: TOOL-TCD-050 - a loose tolerance for one must not pass the other (#572)."""
+    base = _analysed(tmp_path, "double level;\nvoid half(double *level) { *level /= 2.0; }\n")
+    case = _pointer_case(
+        "tc.both", "half", {"level": "[1]", "level[0]": "4.0"}, {"level": "2.0"},
+        globals={"level": "0.0"}, comparison={"level": {"absolute": "0.5"}},
+    )
+    code, _, err = _generate(base, "--test-cases", str(_write_cases(base, [case])), stubs=False)
+    assert code == EXIT_TOOL_ERROR
+    assert "expected.comparison.level, which names both a global and a parameter" in err
+    assert not _harness(base).exists()
+
+
+def test_every_refused_pointer_value_is_reported_at_once(tmp_path: Path) -> None:
+    """verifies: TOOL-TCD-040 - the refusals of all cases are gathered (#572)."""
+    base = _analysed(tmp_path, POINTER_TYPES + POINTER_BODIES)
+    path = _write_cases(
+        base,
+        [
+            _pointer_case("tc.one", "fill", {**FILL, "buf": "[2000]"}, {"buf[1]": "1", "out[4]": "1", "no": "1"}),
+            _pointer_case("tc.two", "twice", {"p[0]": "1"}),
+        ],
+    )
+    code, _, err = _generate(base, "--test-cases", str(path), stubs=False)
+    assert code == EXIT_TOOL_ERROR
+    assert all(text in err for text in ("2000 elements", "'out[4]'", "'no'", "case 'tc.two' uses inputs.parameters 'p'"))
+    assert "'buf[1]'" not in err  # its count is what is wrong
+
+
+def test_a_headerless_harness_defines_the_struct_only_while_a_case_needs_it(tmp_path: Path) -> None:
+    """verifies: TOOL-TCD-040, TOOL-HAR-040 - the definition follows the cases on regeneration (#572)."""
+    base = _analysed(tmp_path, POINTER_TYPES + POINTER_BODIES)
+    plain = _pointer_case("plain", "plain", {"x": "4"}, **{"return": "4"})
+    _run_pointer_cases(base, [plain])
+    before = _harness(base).read_text(encoding="utf-8")
+    assert "struct Tag {" not in before
+    tagged = _pointer_case("tagged", "tagged", {"t": "[1]", "n": "1"}, {"t[0].in.depth": "0"})
+    results = _run_pointer_cases(base, [plain, tagged])
+    assert {r["outcome"] for r in results.values()} == {"pass"}
+    assert _harness(base).read_text(encoding="utf-8").count("struct Tag {") == 1
+    _run_pointer_cases(base, [plain])
+    assert _harness(base).read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize(
+    ("argument", "parameter", "extra"),
+    [
+        ("*t", "struct Tag", ()),
+        ("t->in", "struct inner", ()),
+        ("t", "const struct Tag *", ()),
+        ("t", "const struct Tag *", ("--headers", '["src/types.h"]')),
+    ],
+)
+def test_programmed_stubs_and_a_local_struct_are_defined_once(
+    tmp_path: Path, argument: str, parameter: str, extra: tuple[str, ...]
+) -> None:
+    """verifies: TOOL-TCD-040, TOOL-STB-030 - ectt_stubs.h may define the struct, or a member of it (#572)."""
+    types = "#ifndef TYPES_H\n#define TYPES_H\nstruct inner { int depth; };\nstruct Tag { struct inner in; int n; };\n#endif\n"
+    unit = f"void hal_set({parameter} v);\nint use(struct Tag *t) {{ hal_set({argument}); t->n = 2; return t->in.depth; }}\n"
+    base = _analysed(tmp_path, types + unit)
+    (base / "my project" / "src" / "types.h").write_text(types, encoding="utf-8")
+    case = _pointer_case("use", "use", {"t": "[1]", "t[0].in.depth": "3"}, {"t[0].n": "2"}, **{"return": "3"})
+    case["stubs"] = {"hal_set": {"mode": "default", "expect_calls": "1"}}
+    stubs = json.dumps([{"name": "hal_set", "return_type": "void", "parameters": [[parameter, "v"]]}])
+    results = _run_pointer_cases(base, [case], "--stubs", stubs, *extra)
+    assert results["use"]["outcome"] == "pass", results

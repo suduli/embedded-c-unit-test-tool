@@ -1,14 +1,16 @@
-# implements: TOOL-TCD-020, TOOL-TCD-040, TOOL-UIX-160
+# implements: TOOL-TCD-020, TOOL-TCD-040, TOOL-TCD-050, TOOL-UIX-160
 """Data-driven test cases (``.tests``) to the generator's ``StubbedCase`` (issue #434).
 
 Only what the generated C can carry out is converted: the parameter values (a
 struct, union or array parameter may be given member by member, ``p.x``,
-``a[0]``), a scalar return expectation, initial and expected values of the
-scalar members and elements of the unit's non-static globals (with an absolute
-tolerance for a floating expectation) and the stub specs. Anything else a case asks for is refused by name, so a case
+``a[0]``, and a pointer parameter as ``[n]`` elements), a scalar return
+expectation, the scalars the function must have written through a parameter,
+initial and expected values of the scalar members and elements of the unit's
+non-static globals (with an absolute tolerance for a floating expectation) and
+the stub specs. Anything else a case asks for is refused by name, so a case
 never passes because part of it was dropped.
 
-Satisfies: TOOL-TCD-020, TOOL-TCD-040.
+Satisfies: TOOL-TCD-020, TOOL-TCD-040, TOOL-TCD-050.
 """
 
 from __future__ import annotations
@@ -31,7 +33,16 @@ from ectt.gen.testbody import (
 from ectt.tcm.datacases import DataDrivenTestCase
 from ectt.tcm.errors import ValueParseError
 from ectt.tcm.nested import ExpectedPath, parse_expected_path
-from ectt.tcm.valueshape import COMPOSITE, Shape, leaf_shape, shape_of
+from ectt.tcm.valueshape import (
+    COMPOSITE,
+    MOST_ELEMENTS,
+    Shape,
+    element_count,
+    leaf_shape,
+    parameter_shape,
+    shape_of,
+    sized_shape,
+)
 
 __all__ = ["global_refusal", "stubbed_cases", "variables_by_name"]
 
@@ -41,18 +52,18 @@ _IDENTIFIER = re.compile(r"^[A-Za-z_]\w*$")
 def _unsupported(case: DataDrivenTestCase) -> list[tuple[str, str]]:
     """(reason, what) for every field of the case that cannot be rendered."""
     found: list[tuple[str, str]] = []
-    if case.expected.out_parameters:
-        found.append(("unsupported_out_parameters", "expected.out_parameters"))
     if isinstance(case.expected.return_value, Mapping):
         found.append(("unsupported_composite_return", "a composite expected.return"))
     for target, spec in case.expected.comparison.items():
-        compared = target == "return" or target in case.expected.global_finals
+        if target in case.expected.global_finals and target in case.expected.out_parameters:
+            found.append(("ambiguous_tolerance", f"expected.comparison.{target}, which names both a global and a parameter"))
+        compared = target == "return" or target in {**case.expected.global_finals, **case.expected.out_parameters}
         if not compared or set(spec) != {"absolute"}:
             found.append(
                 (
                     "unsupported_comparison",
                     f"expected.comparison.{target} "
-                    "(only absolute, for the return or an expected global)",
+                    "(only absolute, for the return, an expected global or an expected output parameter)",
                 )
             )
     return found
@@ -152,6 +163,86 @@ def _unsupported_globals(
     return found
 
 
+def _given_shape(given: Mapping[str, str], name: str, type_ref: str, types: Mapping[str, TypeModel]) -> Shape:
+    """The shape of a parameter as the case gives it: with a count, a pointer is the array it points to."""
+    shape = parameter_shape(type_ref, types)
+    count = element_count(given.get(name, ""))
+    return sized_shape(shape, count) if count and "element_ref" in shape else shape
+
+
+def _count_refusal(text: str, shape: Shape) -> tuple[str, str] | None:
+    """(reason, why) when the value of a parameter is no usable element count, else None.
+
+    ``text`` is "" for a parameter that is given, or expected, only by its elements.
+    """
+    if not text and "element_ref" in shape:
+        return "missing_element_count", "has elements but no element count; give the parameter itself as [n]"
+    if not text.startswith("["):
+        return None
+    if "element_ref" not in shape:
+        return "invalid_element_count", f"is given as '{text}', but is no pointer to values that can be entered"
+    count = element_count(text)
+    if count is None:
+        return "invalid_element_count", f"is given as '{text}', which is no element count ([1] to [{MOST_ELEMENTS}])"
+    if count > MOST_ELEMENTS:
+        return "too_many_elements", f"is given {count} elements; the most is {MOST_ELEMENTS}"
+    return None
+
+
+def _output_refusal(
+    case: DataDrivenTestCase, name: str, parameter_types: Mapping[str, str], types: Mapping[str, TypeModel]
+) -> tuple[str, str] | None:
+    """(reason, why) when the case cannot expect this value of a parameter after the call, else None."""
+    path = _path(name)
+    if path is None:
+        return "unsupported_out_parameters", "is not a name, member or element"
+    if path.root not in parameter_types:
+        return "unknown_parameter", f"is no parameter of '{case.function}'"
+    given = case.inputs.parameters
+    shape = parameter_shape(parameter_types[path.root], types)
+    if not shape.get("output"):
+        if "element_ref" in shape:
+            return "const_parameter", "points to const, so the function cannot write it"
+        return "unsupported_out_parameters", "is no array or pointer to values that can be compared"
+    if path.root in given and element_count(given[path.root]) is None:
+        return "parameter_expression", "belongs to a parameter given as a C expression"
+    steps = path.steps
+    if not steps and "element_ref" in shape:
+        if f"{name}[0]" in case.expected.out_parameters:
+            return "duplicate_out_parameter", f"is the same value as '{name}[0]', which is given too"
+        steps = (0,)
+    sized = _given_shape(given, path.root, parameter_types[path.root], types)
+    if steps and isinstance(steps[0], int) and steps[0] >= sized["length"]:
+        return "element_out_of_range", f"is beyond the {sized['length']} element(s) of '{path.root}'"
+    leaf = leaf_shape(sized, steps)
+    if leaf is None:
+        return "unsupported_out_parameters", "is no member or element of its type"
+    if scalar_kind(leaf["type"], types) is None:
+        return "unsupported_out_parameters", f"is of type '{leaf['type']}', not a scalar"
+    return None
+
+
+def _unsupported_parameters(
+    case: DataDrivenTestCase, parameter_types: Mapping[str, str], types: Mapping[str, TypeModel]
+) -> list[tuple[str, str]]:
+    """(reason, what) for every element count and expected output that cannot be rendered."""
+    found: list[tuple[str, str]] = []
+    given, outputs = case.inputs.parameters, case.expected.out_parameters
+    roots = {path.root for key in (*given, *outputs) if (path := _path(key))}
+    refused = set()
+    for name, type_ref in parameter_types.items():
+        if name in roots and (why := _count_refusal(given.get(name, "").strip(), parameter_shape(type_ref, types))):
+            refused.add(name)
+            found.append((why[0], f"inputs.parameters '{name}', which {why[1]}"))
+    for name in sorted(outputs):
+        path = _path(name)
+        if path is not None and path.root in refused:
+            continue
+        if why := _output_refusal(case, name, parameter_types, types):
+            found.append((why[0], f"expected.out_parameters '{name}', which {why[1]}"))
+    return found
+
+
 def _expected_value(value: str, what: str) -> str:
     text = _checked_value(value, what)
     # The expectation is also written into a C string literal.
@@ -181,7 +272,8 @@ def _convert(
         else:
             unknown.append(key)
     missing = [name for name in names if name not in given and name not in members]
-    unknown += [key for name, keys in members.items() if name in given for key in keys]
+    counted = {name for name in names if element_count(given.get(name, ""))}
+    unknown += [key for name, keys in members.items() if name in given and name not in counted for key in keys]
     if missing or unknown:
         raise GenError(
             f"case '{case.case_id}': inputs.parameters of '{function.name}' "
@@ -189,12 +281,12 @@ def _convert(
             reason="parameter_mismatch",
         )
     local_arguments = tuple(
-        _local_argument(case, name, members[name], types, parameter_types.get(name, ""))
+        _local_argument(case, name, members.get(name, []), types, parameter_types.get(name, ""))
         for name in names
-        if name in members
+        if name in members or name in counted
     )
     arguments = tuple(
-        f"ectt_arg_{name}" if name in members
+        f"ectt_arg_{name}" if name in members or name in counted
         else _checked_value(given[name], f"case '{case.case_id}': parameter '{name}'")
         for name in names
     )
@@ -239,6 +331,22 @@ def _convert(
         )
         for name, value in sorted(case.expected.global_finals.items())
     )
+    outputs = []
+    written: dict[str, list[str]] = {}
+    for name, value in sorted(case.expected.out_parameters.items()):
+        key = f"{name}[0]" if name in names else name
+        path = parse_expected_path(key)
+        written.setdefault(path.root, []).append(key)
+        leaf = leaf_shape(_given_shape(given, path.root, parameter_types[path.root], types), path.steps)
+        assert leaf is not None  # _output_refusal checked the path
+        what = f"case '{case.case_id}': expected.out_parameters '{name}'"
+        outputs.append(GlobalValue(key, str(leaf["type"]), _expected_value(value, what), tolerance(name)))
+    for name, keys in written.items():
+        _one_member(
+            _given_shape(given, name, parameter_types[name], types),
+            keys,
+            f"case '{case.case_id}': expected.out_parameters",
+        )
     return StubbedCase(
         case_id=case.case_id,
         stubs=case.stubs,
@@ -255,6 +363,7 @@ def _convert(
         global_inits=inits,
         global_expectations=finals,
         local_arguments=local_arguments,
+        output_expectations=tuple(outputs),
         call_order=case.expected.call_order,
     )
 
@@ -266,20 +375,27 @@ def _local_argument(
     types: Mapping[str, TypeModel],
     type_ref: str,
 ) -> LocalArgument:
-    """The object a member-by-member parameter is built in."""
+    """The object a parameter given by element count or member by member is built in."""
     what = f"case '{case.case_id}': parameter '{name}'"
-    shape = shape_of(type_ref, types)
-    parts = spell_type_parts(type_ref, types) if type_ref else None
+    given = case.inputs.parameters
+    shape = _given_shape(given, name, type_ref, types)
+    # A pointer's array is of the pointee type, which is spelled without the pointer's const.
+    element_ref = parameter_shape(type_ref, types).get("element_ref")
+    parts = spell_type_parts(element_ref or type_ref, types)
     values = []
     for key in keys:
         leaf = leaf_shape(shape, parse_expected_path(key).steps)
         if parts is None or leaf is None or leaf["kind"] in COMPOSITE:
-            raise GenError(f"{what}: '{key}' is no member or element of its type", reason="unsupported_parameter_path")
-        value = _checked_value(case.inputs.parameters[key], f"{what} '{key}'")
+            raise GenError(
+                f"{what}: '{key}' is no member or element of its type '{shape['type']}'",
+                reason="unsupported_parameter_path",
+            )
+        value = _checked_value(given[key], f"{what} '{key}'")
         values.append(GlobalValue(f"ectt_arg_{key}", str(leaf["type"]), value))
     _one_member(shape, keys, what)
-    assert parts is not None  # at least one key, so the loop checked it
-    return LocalArgument(name, f"{parts[0]} ectt_arg_{name}{parts[1]}", tuple(values))
+    assert parts is not None  # the loop checked it, and a pointer with a count has a pointee
+    suffix = f"[{shape['length']}]" if element_ref else parts[1]
+    return LocalArgument(name, parts[0], suffix, tuple(values))
 
 
 def stubbed_cases(
@@ -308,7 +424,12 @@ def stubbed_cases(
             )
         refusals.extend(
             (reason, f"case '{case.case_id}' uses {what}")
-            for reason, what in (*_unsupported(case), *_unsupported_globals(case, known, types or {}, global_types or {}))
+            for reason, what in (
+                *_unsupported(case),
+                *_unsupported_globals(case, known, types or {}, global_types or {}),
+                *(_unsupported_parameters(case, (parameter_types or {}).get(case.function, {}), types or {})
+                  if case.function in exposed else ()),
+            )
         )
     if refusals:
         raise GenError(

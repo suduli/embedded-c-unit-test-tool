@@ -69,6 +69,46 @@ stubs that pass it by value are refused. Give such a unit a header, and name it
 with `--headers` for the stubs. An `analysis.json` older than schema 1.10 records
 no layout, so run `analyze` again.
 
+## Pointer parameters in a test case
+
+In a `.tests` case the value `[n]` gives a pointer parameter an array of `n`
+elements (1 to 1024). `buf[0]` or `cfg[0].gain` sets one of them; the rest are
+zero. What the function must have written goes under `expected.out_parameters`:
+
+    inputs:
+      parameters:
+        cfg: "[1]"
+        cfg[0].gain: "5"
+        buf: "[8]"
+        buf[0]: "1"
+        len: "8"
+        out: "[1]"
+    expected:
+      out_parameters:
+        buf[1]: "5"
+        out[0]: "8"
+
+- A failed output is reported as `param.<path>`, for example `param.out[0]`.
+- `out` alone means `out[0]` when it points to a scalar.
+- A float output needs `comparison.<path>.absolute`.
+- Any other value, such as `NULL`, stays a C expression. Such a parameter has no
+  elements and no expected outputs.
+- A sized array parameter (`int a[4]`) is given by its elements, without a count.
+
+Refused by name: elements without a count, a count or an index out of range, and
+an output the function cannot write because the parameter points to `const`. The
+analysis does not record the `const` of an array parameter (`const int a[]`) or
+of a `typedef const`, so an output of those is compared instead. A tolerance whose
+name fits both an expected global and an expected output is refused.
+
+The elements live on the stack: 1024 elements of a large struct can overflow it,
+and the case then ends as an error. Without a header, a struct with a member of an
+unnamed enum or union type does not compile; give the unit a header.
+
+For a unit without a header, the harness defines a `struct` or `union` that such a
+parameter points to. With programmed stubs and `--headers`, those headers must
+define it instead. Hand-written test code must not define it a second time.
+
 ## Stubs
 
 An external function you want to replace is described by its signature:

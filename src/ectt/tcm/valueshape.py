@@ -18,11 +18,26 @@ from typing import Any
 from ectt.ana.model import TypeModel
 from ectt.core.text import message as text_for
 
-__all__ = ["COMPOSITE", "leaf_shape", "shape_of", "value_problem"]
+__all__ = [
+    "COMPOSITE",
+    "MOST_ELEMENTS",
+    "element_count",
+    "leaf_shape",
+    "parameter_shape",
+    "shape_of",
+    "sized_shape",
+    "value_problem",
+]
 
 Shape = dict[str, Any]
 
 COMPOSITE = ("struct", "union", "array")
+
+#: The most elements a case can give a pointer parameter: they live on the harness's stack.
+MOST_ELEMENTS = 1024
+
+#: ``[8]``: a pointer parameter points to eight elements. No C expression starts with ``[``.
+_COUNT = re.compile(r"\[\s*([1-9][0-9]{0,8})\s*\]")
 
 # The widest each type is on a target ECTT builds for, so no valid value is refused;
 # the generated harness still checks that the input holds the value it was given.
@@ -45,6 +60,48 @@ _NUMBER_TOKEN = re.compile(
 def shape_of(type_ref: str, types: Mapping[str, TypeModel], name: str = "") -> Shape:
     """The value tree of ``type_ref``; ``kind`` "unsupported" says it cannot be entered."""
     return _shape(type_ref, types, name, ())
+
+
+def parameter_shape(type_ref: str, types: Mapping[str, TypeModel]) -> Shape:
+    """``shape_of`` a parameter, where a pointer also says what it points to.
+
+    A pointer (or ``a[]``) whose pointee can be entered has ``element``, the shape of one
+    pointee, and ``element_ref``, its type. It stays a ``pointer``: until a case gives it a
+    count (``element_count``, ``sized_shape``) its value is a C expression. ``output`` says
+    whether the function can write through the parameter, so what it points to can be expected.
+    """
+    shape = shape_of(type_ref, types)
+    key, seen = type_ref.removeprefix("ref:"), set[str]()
+    model = types.get(key)
+    while model is not None and model.kind == "typedef" and model.underlying_type and key not in seen:
+        seen.add(key)
+        key = model.underlying_type.removeprefix("ref:")
+        model = types.get(key)
+    if model is None:
+        return shape
+    if model.kind == "pointer":
+        target = model.target
+    elif model.kind == "array" and not model.size:
+        target, shape = model.element_type, {"kind": "pointer", "type": "pointer"}
+    else:
+        return {**shape, "output": shape["kind"] == "array"}
+    element = _unsupported("") if target is None else shape_of(target, types)
+    # Anything else a pointer leads to (void, a function, another pointer, an opaque struct) is an expression.
+    if element["kind"] not in ("int", "float", "bool", "enum", "struct", "union"):
+        return {**shape, "output": False}
+    return {**shape, "element": element, "element_ref": target, "output": not model.is_const}
+
+
+def element_count(text: str) -> int | None:
+    """How many elements ``[n]`` gives a pointer parameter; None when it is an expression."""
+    match = _COUNT.fullmatch(text.strip())
+    return int(match.group(1)) if match else None
+
+
+def sized_shape(shape: Shape, count: int) -> Shape:
+    """A pointer's shape once it points to ``count`` elements: the array they are."""
+    element = shape["element"]
+    return {"kind": "array", "type": f"{element['type']}[{count}]", "length": count, "element": element}
 
 
 def _unsupported(name: str) -> Shape:

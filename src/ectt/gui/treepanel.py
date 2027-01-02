@@ -386,7 +386,9 @@ class TreePanel(QWidget):
     def _adopt(self, tree: Tree | None) -> None:
         self.tree = tree
         if tree is not None:
-            self._tell("\n".join(tree.problems[:5]))
+            kinds = {node.kind for node in tree.node.walk()}
+            no_functions = not tree.analysis and "unit" in kinds and "function" not in kinds
+            self._tell("\n".join([*tree.problems[:5], *([text_for("gui.tree.no_functions")] if no_functions else [])]))
             self.message.setToolTip("\n".join(tree.problems))
         self.show_tree()
         self.loaded.emit(tree)
