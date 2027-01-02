@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -20,12 +21,23 @@ from tests.tch.test_cross_compile_real import _generate
 
 _MAIN = """\
 void target_write(const char *text) { (void)text; }
+volatile int seeded = 7; /* gives the image a .data section */
 int main(void) { return 0; }
 """
 
 
 def _config():
     return next(c for c in shipped_cross_configs() if c.name == "arm-none-eabi-gcc")
+
+
+def _assert_loadable(addresses: dict[str, int], text: bytes) -> None:
+    """The reset vectors point at the stack top and the handler, and .data is stored in flash."""
+    assert addresses["vectors"] == 0
+    stack, reset = struct.unpack_from("<II", text)
+    assert stack == addresses["_estack"]
+    assert reset == addresses["Reset_Handler"] | 1  # bit 0 selects Thumb state
+    assert addresses["_edata"] > addresses["_sdata"]
+    assert addresses["_sidata"] < 256 * 1024
 
 
 def test_the_command_names_the_script_and_the_cpu(tmp_path: Path) -> None:
@@ -55,6 +67,7 @@ def test_the_generated_harness_links(tmp_path: Path) -> None:
     assert built.returncode == 0, built.stderr
 
     symbols = subprocess.run(["arm-none-eabi-nm", str(image)], capture_output=True, text=True, check=True).stdout
-    addresses = {line.split()[-1]: line.split()[0] for line in symbols.splitlines() if len(line.split()) == 3}
-    assert int(addresses["vectors"], 16) == 0
-    assert "Reset_Handler" in addresses
+    addresses = {f[-1]: int(f[0], 16) for f in (line.split() for line in symbols.splitlines()) if len(f) == 3}
+    text = tmp_path / "text.bin"
+    subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", "-j", ".text", str(image), str(text)], check=True)
+    _assert_loadable(addresses, text.read_bytes())
