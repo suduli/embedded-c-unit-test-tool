@@ -225,3 +225,23 @@ def test_only_a_member_that_needs_a_typedef_adds_a_declaration() -> None:
 
     assert not [line for line in declarations("struct node") if "other other" in line]
     assert "typedef unsigned char uint8_t;" in declarations("struct buffer")
+
+
+@pytest.mark.parametrize("c_type", ["cfg_t", "const cfg_t *", "bool", "struct Frame", "enum State"])
+def test_a_type_the_model_does_not_record_is_refused_by_name(c_type: str) -> None:
+    """verifies: TOOL-STB-030 — a typedef name is unknown to C even behind a pointer (#583)."""
+    with pytest.raises(UnsupportedByValueTypeError, match="not in the analysis model"):
+        generate_stubs((_sig("f", return_type="void", parameters=((c_type, "p"),)),), types={})
+
+
+@pytest.mark.parametrize(
+    "c_type",
+    [
+        "unsigned char", "unsigned long long", "long double", "void *", "const char *const",
+        "struct Frame *", "const union U *const", "enum State *", "register int",
+        "unsigned __int128", "_Complex double", "_Float16", "int (*)(int)", "...",
+    ],
+)
+def test_a_type_c_knows_without_a_declaration_is_not_refused(c_type: str) -> None:
+    """verifies: TOOL-STB-030 — builtins and pointers to a tag need nothing from the model (#583)."""
+    generate_stubs((_sig("f", return_type="void", parameters=((c_type, "p"),)),), types={})
