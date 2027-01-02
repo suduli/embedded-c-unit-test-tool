@@ -97,9 +97,10 @@ file defining it, or an integration harness where an earlier unit's header
 includes it.
 
 Without `--headers`, stub types come from the analysis model, which records the
-types in the unit's signatures and globals. A hand-written `--stubs` list that
-names any other type, such as a `cfg_t` used only inside a function body, is
-refused, naming the type. Name the header that defines it with `--headers`.
+types in the unit's signatures and globals. A stub that needs the declaration of
+any other type, such as a `cfg_t` used only inside a function body, is refused,
+naming the type. Define it in a header and name that header with `--headers`.
+`--stubs auto` does so itself when the prototype is in a header.
 
 Stubs whose signature the control block cannot express are still emitted, as
 plain default stubs marked as unsupported, and configuring them raises an

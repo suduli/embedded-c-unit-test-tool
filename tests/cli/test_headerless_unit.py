@@ -612,3 +612,14 @@ def test_a_header_supplies_the_type_the_model_does_not_record(tmp_path: Path) ->
     )
     assert code == EXIT_SUCCESS, out + err
     assert json.loads(out)["outcome"] == "pass"
+
+
+def test_auto_stubs_refuse_a_type_when_no_header_holds_the_prototype(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - the prototype is in the unit, so ``auto`` has no header to include (#583)."""
+    _project(tmp_path, CFG + "void hal_set(cfg_t c);\nvoid run(void) { cfg_t c = {1}; hal_set(c); }\n")
+    code, _, err = _cli(
+        "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+        "--output", str(tmp_path / "refused"), "--stubs", "auto",
+    )
+    assert code != EXIT_SUCCESS and "cfg_t (not in the analysis model)" in err, err
+    assert not (tmp_path / "refused" / "calc").exists()
