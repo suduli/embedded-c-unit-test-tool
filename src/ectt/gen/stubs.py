@@ -436,6 +436,18 @@ def _declare(
     return depth
 
 
+def _compiles_undeclared(c_type: str) -> bool:
+    """Whether a spelling the model does not record is still valid C in a stub."""
+    # Variadic tails, function pointers and arrays are not names to look up.
+    if c_type.strip() == "..." or "(" in c_type or "[" in c_type:
+        return True
+    name = _base_spelling(c_type)
+    if name.startswith(("struct ", "union ", "enum ")):
+        return "*" in c_type  # a pointer to a tag declares the tag itself
+    # shortcut: a leading underscore (``__int128``, ``_Float16``) is taken to be the compiler's own name.
+    return all(word in _SCALAR_WORDS or word in ("void", "register") or word.startswith("_") for word in name.split())
+
+
 def _required_type_declarations(
     signatures: tuple[FunctionSignature, ...],
     types: dict[str, TypeModel] | None,
@@ -470,6 +482,9 @@ def _required_type_declarations(
                     refusals=refusals,
                 )
                 break
+        else:
+            if not _compiles_undeclared(ref):
+                refusals.append(f"{name} (not in the analysis model)")
     if refusals:
         raise UnsupportedByValueTypeError(
             "use(s) of type(s) the model cannot define; pass headers= "

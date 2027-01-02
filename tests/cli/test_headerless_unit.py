@@ -570,3 +570,45 @@ def test_programmed_stubs_still_define_a_struct_the_harness_does_not(tmp_path: P
     )
     assert code == EXIT_SUCCESS, out + err
     assert json.loads(out)["outcome"] == "pass"
+
+
+def _unrecorded(tmp_path: Path, parameter: str) -> Path:
+    """A unit whose only use of ``cfg_t`` is inside a body, so the model does not record it."""
+    argument = "&c" if "*" in parameter else "c"
+    return _project(
+        tmp_path,
+        f'#include "src/calc.h"\nvoid run(void) {{ cfg_t c = {{1}}; hal_set({argument}); }}\n',
+        header=f"#pragma once\n{CFG}void hal_set({parameter} c);\nvoid run(void);\n",
+    )
+
+
+@pytest.mark.parametrize("programmed", [True, False])
+@pytest.mark.parametrize("parameter", ["cfg_t", "const cfg_t *"])
+def test_a_stub_type_the_model_does_not_record_is_refused_by_name(
+    tmp_path: Path, parameter: str, programmed: bool
+) -> None:
+    """verifies: TOOL-STB-030 - never a stubs.c that does not compile (#583)."""
+    _unrecorded(tmp_path, parameter)
+    if programmed:
+        code, err = _programmed(tmp_path, "ana", "refused", parameter)
+    else:
+        stubs = json.dumps([{"name": "hal_set", "return_type": "void", "parameters": [[parameter, "c"]]}])
+        code, _, err = _cli(
+            "generate-harness", "--analysis", str(tmp_path / "ana" / "analysis.json"), "--unit", "src/calc.c",
+            "--output", str(tmp_path / "refused"), "--stubs", stubs,
+        )
+    assert code != EXIT_SUCCESS and "cfg_t (not in the analysis model)" in err, err
+    assert not (tmp_path / "refused" / "calc").exists()
+
+
+def test_a_header_supplies_the_type_the_model_does_not_record(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - the way out the refusal names (#583)."""
+    root = _unrecorded(tmp_path, "cfg_t")
+    code, err = _programmed(tmp_path, "ana", "gen", "cfg_t", "--headers", '["src/calc.h"]')
+    assert code == EXIT_SUCCESS, err
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(_harness(tmp_path).parent),
+        "--output", str(tmp_path / "build"), "--test-cases", str(tmp_path / "calc.tests"),
+    )
+    assert code == EXIT_SUCCESS, out + err
+    assert json.loads(out)["outcome"] == "pass"

@@ -52,6 +52,7 @@ TYPES = {
         name="point",
         members=(StructMemberModel(name="x", type="ref:type.int"), StructMemberModel(name="y", type="ref:type.int")),
     ),
+    "type.union.raw": TypeModel(kind="union", name="raw", members=(StructMemberModel(name="word", type="ref:type.int"),)),
     "type.anon.struct.pair": TypeModel(
         kind="struct",
         members=(StructMemberModel(name="first", type="ref:type.int"), StructMemberModel(name="second", type="ref:type.int")),

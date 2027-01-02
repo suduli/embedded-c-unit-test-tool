@@ -96,6 +96,11 @@ way, or it is defined twice: compile flags that force-include (`-include`) the
 file defining it, or an integration harness where an earlier unit's header
 includes it.
 
+Without `--headers`, stub types come from the analysis model, which records the
+types in the unit's signatures and globals. A hand-written `--stubs` list that
+names any other type, such as a `cfg_t` used only inside a function body, is
+refused, naming the type. Name the header that defines it with `--headers`.
+
 Stubs whose signature the control block cannot express are still emitted, as
 plain default stubs marked as unsupported, and configuring them raises an
 error. Running this:
