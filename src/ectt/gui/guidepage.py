@@ -1116,8 +1116,9 @@ class GuidePage(QWidget):
                                 text_for("gui.guide.output"), self.output_requested.emit)
             return
         failures = {self._target(str(f["assertion"])): f for f in node.failures}
-        for key in self._notes:
-            self._mark_result(key, failures)
+        if node.outcome in ("pass", "fail"):  # after a crash or a timeout nothing was compared
+            for key in self._notes:
+                self._mark_result(key, failures)
         self._bring_up(failures)
         if node.outcome == "pass":
             self._passed(checked(self.session, self.case))
@@ -1136,7 +1137,7 @@ class GuidePage(QWidget):
         for start in ("global.", "param."):
             if assertion.startswith(start):
                 return assertion.removeprefix(start)
-        return "" if assertion == "return" else assertion
+        return "" if assertion == "result" else assertion
 
     def _mark_result(self, key: _Key, failures: dict[str, dict[str, Any]]) -> None:
         section, name, path = key

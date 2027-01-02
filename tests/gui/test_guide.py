@@ -69,6 +69,7 @@ void total(const int16_t *samples, int count, int *out)
 }
 int drive(Motor motor) { return half(motor.speed) * motor.gear; }
 float scale(float x) { return x / 3.0f; }
+int share(int parts) { return 100 / parts; }
 int sensed(int id) { return read_sensor(id) + 1; }
 """
 
@@ -164,6 +165,7 @@ def test_from_a_folder_to_a_failing_then_a_passing_test_and_back_again(
     _enter(window, ("return", "", ""), "99")
     title, text = _run(window)
     assert title == "Failed" and "expected 99, got 5" in text and guide.step == "result"
+    assert "got 5" in guide._notes["return", "", ""][0].text()  # the same verdict at the box itself
     _enter(window, ("return", "", ""), "5")
     assert guide.step == "fill" and not guide.notice.isVisible()  # the old result is not about this value
     title, text = _run(window)
@@ -234,6 +236,18 @@ def test_a_float_has_a_tolerance_and_an_outside_call_gets_an_answer(
     _enter(window, ("stubs", "read_sensor", ""), "41")
     _enter(window, ("return", "", ""), "42")
     assert _run(window)[0].startswith("Passed: 1")
+
+
+def test_a_crash_does_not_mark_a_value_as_expected(
+    window: MainWindow, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _open(window, folder, monkeypatch)
+    _choose(window, "share")
+    _enter(window, ("parameters", "parts", ""), "0")
+    _enter(window, ("return", "", ""), "1")
+    title, _text = _run(window)
+    assert title and title != "Failed" and not title.startswith("Passed")
+    assert "as expected" not in window.guide._notes["return", "", ""][0].text()
 
 
 def test_a_keyword_shows_only_the_functions_that_use_it_and_static_leads_to_a_caller(
