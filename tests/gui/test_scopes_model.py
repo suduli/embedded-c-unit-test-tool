@@ -34,7 +34,7 @@ def test_a_bad_analysis_file_is_reported_not_raised(tmp_path: Path) -> None:
     """verifies: TOOL-UIX-080"""
     session = ScopeSession()
     result = session.load(str(tmp_path / "missing.json"))
-    assert not result.ok and session.available == [] and result.error.startswith("ectt: error:")
+    assert not result.ok and session.available == [] and result.error.startswith("The analysis could not be done.")
 
 
 def test_a_scope_of_ticked_units_is_saved_and_listed(tmp_path: Path) -> None:

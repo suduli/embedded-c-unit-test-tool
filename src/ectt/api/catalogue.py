@@ -186,6 +186,7 @@ _COVERAGE_RUN_ARGUMENTS = (
     Argument("--source", required=True, help=text_for("cli.arg.coverage_run.source")),
     Argument("--gcov", help=text_for("cli.arg.coverage_run.gcov")),
     Argument("--analysis", help=text_for("cli.arg.coverage_run.analysis")),
+    Argument("--root", help=text_for("cli.arg.coverage_run.root")),
     Argument("--version-text", help=text_for("cli.arg.coverage_run.version_text")),
     Argument("--probe-evidence", help=text_for("cli.arg.coverage_run.probe_evidence")),
     Argument(
@@ -221,6 +222,20 @@ _BUILD_RUN_ARGUMENTS = (
     Argument("--timeout", kind="float", default=30.0, help=text_for("cli.arg.cbt_subset.timeout")),
     Argument("--select", help=text_for("cli.arg.build_run.select")),
     Argument("--progress", kind="flag", help=text_for("cli.arg.build_run.progress")),
+    Argument("--sanitize", help=text_for("cli.arg.build_run.sanitize")),
+)
+
+_DEBUG_PREPARE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
+    Argument("--unit", required=True, help=text_for("cli.arg.build_run.unit")),
+    Argument("--harness", required=True, help=text_for("cli.arg.build_run.harness")),
+    Argument("--output", required=True, help=text_for("cli.arg.debug_prepare.output")),
+    Argument("--test", required=True, help=text_for("cli.arg.debug_prepare.test")),
+    Argument("--sources", help=text_for("cli.arg.build_run.sources")),
+    Argument("--test-cases", help=text_for("cli.arg.build_run.test_cases")),
+    Argument("--cflags", help=text_for("cli.arg.build_run.cflags")),
+    Argument("--function", help=text_for("cli.arg.debug_prepare.function")),
+    Argument("--debugger", help=text_for("cli.arg.debug_prepare.debugger")),
 )
 
 _PROJECT_TREE_ARGUMENTS = (
@@ -232,10 +247,36 @@ _PROJECT_TREE_ARGUMENTS = (
     Argument("--coverage-below", kind="float", help=text_for("cli.arg.tree.coverage_below")),
 )
 
+_TRACE_MATRIX_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--requirements", help=text_for("cli.arg.trace.requirements")),
+    Argument("--analysis", help=text_for("cli.arg.tree.analysis")),
+)
+
 _COVERAGE_ANNOTATE_ARGUMENTS = (
     Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
     Argument("--environment", required=True, help=text_for("cli.arg.coverage_annotate.environment")),
     Argument("--unit", required=True, help=text_for("cli.arg.coverage_annotate.unit")),
+)
+
+_REPORT_GENERATE_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--environment", required=True, help=text_for("cli.arg.report_generate.environment")),
+    Argument("--kind", required=True, help=text_for("cli.arg.report_generate.kind")),
+    Argument("--unit", help=text_for("cli.arg.report_generate.unit")),
+)
+
+_JUSTIFICATION_ADD_ARGUMENTS = (
+    Argument("--root", required=True, help=text_for("cli.arg.project_check.root")),
+    Argument("--environment", required=True, help=text_for("cli.arg.coverage_annotate.environment")),
+    Argument("--unit", required=True, help=text_for("cli.arg.coverage_annotate.unit")),
+    Argument("--line", required=True, help=text_for("cli.arg.justification.line")),
+    Argument("--author", required=True, help=text_for("cli.arg.justification.author")),
+    Argument("--date", required=True, help=text_for("cli.arg.justification.date")),
+    Argument("--rationale", required=True, help=text_for("cli.arg.justification.rationale")),
+    Argument("--condition", help=text_for("cli.arg.justification.condition")),
+    Argument("--expression", help=text_for("cli.arg.justification.expression")),
+    Argument("--analysis", help=text_for("cli.arg.justification.analysis")),
 )
 
 _ANALYZE_ARGUMENTS = (
@@ -266,6 +307,7 @@ _ENVIRONMENT_DEFINITION = (
     Argument("--coverage", help=text_for("cli.arg.environment.coverage")),
     Argument("--scope", help=text_for("cli.arg.environment.scope")),
     Argument("--sources", help=text_for("cli.arg.environment.sources")),
+    Argument("--sanitize", kind="flag", help=text_for("cli.arg.environment.sanitize")),
 )
 _ENVIRONMENT_CREATE_ARGUMENTS = (_ENVIRONMENT_ROOT, _ENVIRONMENT_NAME, *_ENVIRONMENT_DEFINITION)
 _ENVIRONMENT_UPDATE_ARGUMENTS = (
@@ -405,6 +447,14 @@ def default_catalogue() -> Catalogue:
     )
     catalogue.register(
         Operation(
+            name="debug-prepare",
+            summary=text_for("cli.op.debug-prepare.summary"),
+            cli_equivalent="ectt debug-prepare",
+            arguments=_DEBUG_PREPARE_ARGUMENTS,
+        )
+    )
+    catalogue.register(
+        Operation(
             name="project-check",
             summary=text_for("cli.op.project-check.summary"),
             cli_equivalent="ectt project-check",
@@ -422,10 +472,13 @@ def default_catalogue() -> Catalogue:
         ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
         ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),
         ("project-tree", text_for("cli.op.project-tree.summary"), _PROJECT_TREE_ARGUMENTS),
+        ("trace-matrix", text_for("cli.op.trace-matrix.summary"), _TRACE_MATRIX_ARGUMENTS),
         ("test-case-form", text_for("cli.op.test-case-form.summary"), _TEST_CASE_FORM_ARGUMENTS),
         ("test-case-show", text_for("cli.op.test-case-show.summary"), _TEST_CASE_SHOW_ARGUMENTS),
         ("test-case-save", text_for("cli.op.test-case-save.summary"), _TEST_CASE_SAVE_ARGUMENTS),
         ("coverage-annotate", text_for("cli.op.coverage-annotate.summary"), _COVERAGE_ANNOTATE_ARGUMENTS),
+        ("report-generate", text_for("cli.op.report-generate.summary"), _REPORT_GENERATE_ARGUMENTS),
+        ("justification-add", text_for("cli.op.justification-add.summary"), _JUSTIFICATION_ADD_ARGUMENTS),
     ):
         catalogue.register(
             Operation(name=name, summary=summary, cli_equivalent=f"ectt {name}", arguments=arguments)

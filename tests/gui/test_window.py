@@ -6,8 +6,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import signal
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -22,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit
 
 from ectt.api.catalogue import Argument, Catalogue, Operation
 from ectt.gui.window import MainWindow
+from tests.watched import Watched
 
 
 @pytest.fixture(scope="module")
@@ -77,7 +76,7 @@ def test_running_an_operation_shows_the_engine_output_and_exit_code(app: QApplic
         if window._process is None:
             break
     text = window.console.toPlainText()
-    assert "$ ectt environment-check" in text and "[exit code" in text
+    assert "$ ectt environment-check" in text and "[finished" in text
 
 
 def test_the_project_tab_creates_edits_ticks_and_deletes(app: QApplication, tmp_path: Path) -> None:
@@ -155,14 +154,14 @@ def test_save_follows_the_project_the_ticks_and_the_name(app: QApplication, tmp_
     panel.name.setText("drv")
     assert not panel.save_button.isEnabled()
     window.project.create_project(str(tmp_path / "p"), "demo")
-    window.tabs.setCurrentIndex(1)
+    window.tabs.setCurrentWidget(window.scope)
     assert panel.save_button.isEnabled()
     panel.name.setText("  ")
     assert not panel.save_button.isEnabled()
     panel.name.setText("drv")
     window.project.close_project()
-    window.tabs.setCurrentIndex(0)
-    window.tabs.setCurrentIndex(1)
+    window.tabs.setCurrentWidget(window.project)
+    window.tabs.setCurrentWidget(window.scope)
     assert not panel.save_button.isEnabled()
 
 
@@ -220,17 +219,6 @@ def _start_operation(window: MainWindow, name: str, values: dict[str, str]) -> N
     window.run_button.click()
 
 
-def _alive(pid: int) -> bool:
-    if sys.platform == "win32":
-        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False)
-        return str(pid) in listed.stdout
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 @pytest.mark.parametrize("how", ["cancel", "close", "close-operations"])
 def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path: Path, how: str) -> None:
     """verifies: TOOL-UIX-090 - nothing the build started outlives it."""
@@ -262,29 +250,29 @@ def test_cancel_and_close_stop_the_running_test_too(app: QApplication, tmp_path:
         for name, value in values.items():
             panel.fields[name].setText(value)
         panel.start()
-    pid = 0
+    child = None
     try:
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text().endswith("\n")):
             app.processEvents()
             time.sleep(0.05)
         assert pid_file.exists(), panel.output.toPlainText()
-        pid = int(pid_file.read_text())
-        assert _alive(pid)
+        child = Watched(int(pid_file.read_text()))
+        assert child.alive()
         if how == "cancel":
             panel.cancel()
         else:
             window.close()
         deadline = time.monotonic() + 15
-        while time.monotonic() < deadline and (panel._process or window._process or _alive(pid)):
+        while time.monotonic() < deadline and (panel._process or window._process or child.alive()):
             app.processEvents()
             time.sleep(0.05)
-        assert not _alive(pid)
+        assert not child.alive()
         if how != "close-operations":
             assert panel.status.text() == "Cancelled."
     finally:
-        if pid and _alive(pid):
-            os.kill(pid, signal.SIGTERM)
+        if child:
+            child.kill()
 
 
 def test_the_tree_tab_shows_filters_runs_and_reports(
@@ -508,8 +496,8 @@ def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, ho
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text().endswith("\n")):
             time.sleep(0.02)
-        pid = int(pid_file.read_text())
-        assert _alive(pid)
+        child = Watched(int(pid_file.read_text()))
+        assert child.alive()
         panel.cancel()
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and panel._process is not None:
@@ -517,9 +505,9 @@ def test_a_run_shows_progress_test_by_test(app: QApplication, tmp_path: Path, ho
             time.sleep(0.01)
         assert panel.status_line.text() == "Run cancelled."
         deadline = time.monotonic() + 15
-        while time.monotonic() < deadline and _alive(pid):
+        while time.monotonic() < deadline and child.alive():
             time.sleep(0.05)
-        assert not _alive(pid)  # the hanging test executable is gone, not only the engine
+        assert not child.alive()  # the hanging test executable is gone, not only the engine
         journal = (tmp_path / "out" / "results.partial.jsonl").read_text(encoding="utf-8")
         assert [json.loads(line)["results"][0]["test_id"] for line in journal.splitlines()] == ["one"]
     else:
@@ -537,8 +525,7 @@ def test_only_highlighted_rows_can_be_run(app: QApplication, tmp_path: Path) -> 
     window = MainWindow()
     panel = window.tree
     assert window.project.open_project(str(tmp_path)) and panel.load()
-    window.resize(900, 600)
-    window.tabs.setCurrentWidget(panel)
+    window.resize(1280, 1000)
     window.show()
     panel.view.expandAll()
     app.processEvents()
@@ -600,8 +587,7 @@ def test_shift_after_a_reload_keeps_the_restored_rows(app: QApplication, tmp_pat
     window = MainWindow()
     panel = window.tree
     assert window.project.open_project(str(tmp_path)) and panel.load()
-    window.resize(900, 600)
-    window.tabs.setCurrentWidget(panel)
+    window.resize(1280, 1000)
     window.show()
 
     def click(name: str, modifier: Qt.KeyboardModifier) -> None:

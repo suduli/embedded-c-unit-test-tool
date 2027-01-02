@@ -46,6 +46,14 @@ from ectt.cov.justification import (
     compute_source_digest,
     evaluate_justification,
 )
+from ectt.cov.justification_store import (
+    STORE,
+    add_justification,
+    content_digest,
+    justification_id,
+    load_justifications,
+    source_digest,
+)
 from ectt.cov.mcdc import (
     MCDC_FORM,
     MCDC_MECHANISM,
@@ -100,6 +108,12 @@ from ectt.cov.thresholds import (
 )
 
 __all__ = [
+    "STORE",
+    "add_justification",
+    "content_digest",
+    "justification_id",
+    "load_justifications",
+    "source_digest",
     "MCDC_FORM",
     "MCDC_MECHANISM",
     "ConditionStatus",
