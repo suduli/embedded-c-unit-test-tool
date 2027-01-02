@@ -5,15 +5,15 @@ Needs PySide6 (the optional ``gui`` extra). All rules live in ``ectt.gui.environ
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -25,7 +25,10 @@ from PySide6.QtWidgets import (
 )
 
 from ectt.core.text import message as text_for
+from ectt.gui import theme
 from ectt.gui.environments import CHOICES, EnvironmentForm, ProjectSession
+from ectt.gui.feedback import MessageLabel
+from ectt.gui.runview import ElidedLabel
 
 __all__ = ["EnvironmentDialog", "ProjectPanel"]
 
@@ -53,6 +56,9 @@ class EnvironmentDialog(QDialog):
             combo.setAccessibleName(key)
             self.combos[key] = combo
             layout.addRow(text_for(f"gui.env.{key}"), combo)
+        self.sanitize = QCheckBox(text_for("gui.env.sanitize"))
+        self.sanitize.setChecked(form.sanitize)
+        layout.addRow(self.sanitize)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -61,21 +67,26 @@ class EnvironmentDialog(QDialog):
     def form(self) -> EnvironmentForm:
         return EnvironmentForm(
             name=self.name.text(), scope=self.scope.text(), sources_text=self.sources.toPlainText(),
+            sanitize=self.sanitize.isChecked(),
             **{key: combo.currentText() for key, combo in self.combos.items()},
         )
 
 
 class ProjectPanel(QWidget):
+    #: The open project, its environments or the ticked ones changed.
+    changed = Signal()
+
     def __init__(self, session: ProjectSession | None = None) -> None:
         super().__init__()
         self.session = session if session is not None else ProjectSession()
-        self.title = QLabel(text_for("gui.project.none"))
+        self.title = theme.mark(ElidedLabel(), kind="heading")  # it holds a path, which must not widen the window
         self.environments = QListWidget()
         self.environments.setAccessibleName(text_for("gui.env.list"))
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
+        self.status = MessageLabel()
+        #: The environment list as the engine last gave it.
+        self.entries: list[dict[str, object]] = []
         self.buttons: dict[str, QPushButton] = {}
-        row = QHBoxLayout()
+        on_project, on_environments = QHBoxLayout(), QHBoxLayout()
         for key, handler in (("new_project", self.choose_new), ("open_project", self.choose_open),
                              ("close_project", self.close_project), ("add_env", self.add_dialog),
                              ("edit_env", self.edit_dialog), ("delete_env", self.delete_selected),
@@ -83,11 +94,14 @@ class ProjectPanel(QWidget):
             button = QPushButton(text_for(f"gui.project.{key}"))
             button.clicked.connect(handler)
             self.buttons[key] = button
-            row.addWidget(button)
+            (on_project if key.endswith("_project") else on_environments).addWidget(button)
+        for row in (on_project, on_environments):
+            row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.addWidget(self.title)
-        layout.addLayout(row)
+        layout.addLayout(on_project)
         layout.addWidget(self.environments, 1)
+        layout.addLayout(on_environments)
         layout.addWidget(self.status)
         self.environments.itemChanged.connect(self._ticked)
         self.refresh()
@@ -97,9 +111,11 @@ class ProjectPanel(QWidget):
         self.title.setText(
             text_for("gui.project.open", name=self.session.name, root=self.session.root) if opened else text_for("gui.project.none")
         )
+        self.title.setToolTip(self.title.text())
         self.environments.blockSignals(True)
         self.environments.clear()
-        for entry in self.session.environments() if opened else []:
+        self.entries = self.session.environments() if opened else []
+        for entry in self.entries:
             name = str(entry["name"])
             problem = str(entry["problem"])
             item = QListWidgetItem(name if not problem else text_for("gui.env.unusable", name=name, problem=problem))
@@ -110,6 +126,7 @@ class ProjectPanel(QWidget):
         self.environments.blockSignals(False)
         for key in ("close_project", "add_env", "edit_env", "delete_env", "check"):
             self.buttons[key].setEnabled(opened)
+        self.changed.emit()
 
     def say(self, text: str) -> None:
         self.status.setText(text)
@@ -152,6 +169,7 @@ class ProjectPanel(QWidget):
 
     def _ticked(self, item: QListWidgetItem) -> None:
         self.session.tick(str(item.data(Qt.ItemDataRole.UserRole)["name"]), item.checkState() == Qt.CheckState.Checked)
+        self.changed.emit()
 
     def choose_new(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, text_for("gui.project.new_project"))

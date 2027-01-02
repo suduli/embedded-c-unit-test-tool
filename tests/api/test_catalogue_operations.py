@@ -62,6 +62,7 @@ def test_the_engine_operations_declare_their_arguments() -> None:
         "--source",
         "--gcov",
         "--analysis",
+        "--root",
         "--version-text",
         "--probe-evidence",
         "--html",

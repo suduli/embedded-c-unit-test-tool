@@ -77,7 +77,7 @@ def test_running_an_operation_shows_the_engine_output_and_exit_code(app: QApplic
         if window._process is None:
             break
     text = window.console.toPlainText()
-    assert "$ ectt environment-check" in text and "[exit code" in text
+    assert "$ ectt environment-check" in text and "[finished" in text
 
 
 def test_the_project_tab_creates_edits_ticks_and_deletes(app: QApplication, tmp_path: Path) -> None:
@@ -155,14 +155,14 @@ def test_save_follows_the_project_the_ticks_and_the_name(app: QApplication, tmp_
     panel.name.setText("drv")
     assert not panel.save_button.isEnabled()
     window.project.create_project(str(tmp_path / "p"), "demo")
-    window.tabs.setCurrentIndex(1)
+    window.tabs.setCurrentWidget(window.scope)
     assert panel.save_button.isEnabled()
     panel.name.setText("  ")
     assert not panel.save_button.isEnabled()
     panel.name.setText("drv")
     window.project.close_project()
-    window.tabs.setCurrentIndex(0)
-    window.tabs.setCurrentIndex(1)
+    window.tabs.setCurrentWidget(window.project)
+    window.tabs.setCurrentWidget(window.scope)
     assert not panel.save_button.isEnabled()
 
 
@@ -537,8 +537,7 @@ def test_only_highlighted_rows_can_be_run(app: QApplication, tmp_path: Path) -> 
     window = MainWindow()
     panel = window.tree
     assert window.project.open_project(str(tmp_path)) and panel.load()
-    window.resize(900, 600)
-    window.tabs.setCurrentWidget(panel)
+    window.resize(1280, 1000)
     window.show()
     panel.view.expandAll()
     app.processEvents()
@@ -600,8 +599,7 @@ def test_shift_after_a_reload_keeps_the_restored_rows(app: QApplication, tmp_pat
     window = MainWindow()
     panel = window.tree
     assert window.project.open_project(str(tmp_path)) and panel.load()
-    window.resize(900, 600)
-    window.tabs.setCurrentWidget(panel)
+    window.resize(1280, 1000)
     window.show()
 
     def click(name: str, modifier: Qt.KeyboardModifier) -> None:
