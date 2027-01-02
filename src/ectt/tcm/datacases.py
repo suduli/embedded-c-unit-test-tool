@@ -27,6 +27,7 @@ DSN-TCM-020, DSN-TCM-110.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 import tempfile
@@ -839,6 +840,8 @@ def save_test_cases_file(
         temp_path = Path(handle.name)
     try:
         replace_file(temp_path, target)
-    finally:
-        temp_path.unlink(missing_ok=True)
+    except Exception:
+        with contextlib.suppress(OSError):  # never hide why the replace failed
+            temp_path.unlink()
+        raise
     return target
