@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ectt.core.fs import replace_file
 from ectt.prj.errors import ProjectError
 from ectt.prj.model import FileKind, dispatch_schema_version
 from ectt.prj.yaml_adapter import RestrictedYamlAdapter
@@ -275,7 +276,7 @@ def _atomic_write(target: Path, data: bytes) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp_path, target)
+        replace_file(temp_path, target)
     except Exception:
         if temp_path is not None and temp_path.exists():
             with contextlib.suppress(OSError):
