@@ -312,10 +312,11 @@ class MainWindow(QMainWindow):
             tip = text_for(f"gui.action.{key}_tip")
             action.setToolTip(text_for("gui.action.tip", tip=tip, keys=_KEYS[key]) if key in _KEYS else tip)
             self._add_button(key)
-        # The least used one is its picture alone, so that every button is in sight at the smallest width.
-        quiet = bar.widgetForAction(self.actions_by_name["motion"])
-        assert isinstance(quiet, QToolButton)
-        quiet.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        # The least used ones are their picture alone, so that every button is in sight at the smallest width.
+        for key in ("theme", "motion"):
+            quiet = bar.widgetForAction(self.actions_by_name[key])
+            assert isinstance(quiet, QToolButton)
+            quiet.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.addToolBar(bar)
         # A toolbar button drawn over its own shortcut would hide the toolbar for good: it cannot be closed.
         bar.toggleViewAction().setEnabled(False)

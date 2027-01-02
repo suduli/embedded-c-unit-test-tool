@@ -158,9 +158,10 @@ def test_a_report_that_is_cancelled_or_refused_opens_nothing(made, opened, how: 
 def test_every_toolbar_action_is_in_sight_at_the_smallest_size(made) -> None:  # type: ignore[no-untyped-def]
     app = QApplication.instance()
     before = app.font(), app.palette(), app.styleSheet()
-    theme.install(app)  # the widths are those of the window's own font and padding
+    theme.install(app)  # before the window, as the application does: the widths are those of its own font
     try:
-        window = made[0]
+        window = MainWindow()
+        assert window.project.open_project(str(made[1]))
         window.resize(1024, 640)
         window.show()
         QApplication.processEvents()
