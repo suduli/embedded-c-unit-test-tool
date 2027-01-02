@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from ectt.atg.lifecycle import format_mark, report_marks
 from ectt.rep.model import ReportModel
-from ectt.rep.render import mcdc_statement
+from ectt.rep.render import mcdc_detail, mcdc_statement
 
 if TYPE_CHECKING:
     from ectt.cov.mcdc import McdcResult
@@ -97,6 +97,7 @@ def _model_lines(
     lines.append("COVERAGE")
     if mcdc is not None:
         lines.append(mcdc_statement(mcdc))
+        lines.extend(mcdc_detail(mcdc))
     lines.extend(
         f"COVERAGE {unit} {figures[unit][0]}/{figures[unit][1]}" for unit in sorted(figures)
     )

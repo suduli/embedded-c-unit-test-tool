@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from ectt.tcm.datacases import DataDrivenTestCase
 
 __all__ = [
+    "mcdc_detail",
     "mcdc_statement",
     "render_json",
     "render_text",
@@ -79,6 +80,48 @@ def mcdc_statement(result: McdcResult) -> str:
     return f"mcdc: form={form}; mechanism={mechanism}; status={result.status}"
 
 
+_SHOWN = {True: "shown", False: "not shown", None: "unknown"}
+
+
+def _one_line(value: str | None, what: str) -> str:
+    return _plain(" ".join((value or "").split()), what)
+
+
+def mcdc_detail(result: McdcResult) -> list[str]:
+    """The per-decision lines of the text and PDF reports (TOOL-REP-050).
+
+    Source text comes last on each line, so a cut PDF line keeps the figures.
+    """
+    if result.status != "measured":
+        reason = _one_line(result.reason or "the result states no reason", "MC/DC reason")
+        return [f"mcdc unmeasured: {reason}"]
+    inventory = (
+        "decision inventory complete" if result.complete else
+        "decision inventory incomplete: some decisions have no record" if result.decisions_known else
+        "decision inventory unavailable"
+    )
+    lines = [f"mcdc outcomes: {result.covered}/{result.total}; {inventory}"]
+    for decision in result.decisions:
+        function = _one_line(decision.function or "unknown function", "function name")
+        expression = _one_line(decision.expression or "unknown expression", "decision expression")
+        lines.append(
+            f"  decision {function}:{decision.line}: {decision.covered}/{decision.total}"
+            f" outcomes shown: {expression}"
+        )
+        lines.extend(
+            f"    condition {status.index}: true={_SHOWN[status.seen_true]},"
+            f" false={_SHOWN[status.seen_false]}: "
+            + _one_line(status.expression or f"condition {status.index}", "condition expression")
+            for status in decision.conditions
+        )
+    for skipped in result.unmeasured:
+        function = _one_line(skipped.function, "function name")
+        expression = _one_line(skipped.expression or "unknown expression", "decision expression")
+        lines.append(f"  decision {function}:{skipped.line} not recorded: {skipped.reason}: {expression}")
+        lines.append(f"    {_one_line(skipped.detail, 'unmeasured decision reason')}")
+    return lines
+
+
 def render_text(
     model: ReportModel,
     *,
@@ -89,7 +132,8 @@ def render_text(
 
     ``cases`` (optional) carries data-driven test cases whose marks are shown
     per test via :func:`format_mark` and summarised via :func:`report_marks`.
-    ``mcdc`` (optional) adds the MC/DC statement line (:func:`mcdc_statement`).
+    ``mcdc`` (optional) adds the MC/DC statement line (:func:`mcdc_statement`)
+    and the per-decision lines (:func:`mcdc_detail`).
 
     The text format has no escaping, so every identifier and fact it writes
     verbatim is first refused when it carries a control character a terminal
@@ -126,6 +170,7 @@ def render_text(
         )
     if mcdc is not None:
         lines.append(mcdc_statement(mcdc))
+        lines.extend(mcdc_detail(mcdc))
     lines.append(f"coverage: {len(figures)} units")
     lines.extend(
         f"COVERAGE {_plain(unit, 'coverage unit id')} {figures[unit][0]}/{figures[unit][1]}"

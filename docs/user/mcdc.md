@@ -132,7 +132,5 @@ silently passes a required minimum.
   match no source decision, so no direction is ever claimed for a source
   decision at -O2 - the data is lost, never invented. Merged outcomes still
   count in the totals, so the figure can be higher than the source-level one.
-- MC/DC detail in the PDF and plain-text reports (today: HTML report and the
-  certification report's JSON).
-- Wiring the MC/DC section into the CLI's HTML invocation (the renderer
-  accepts an `mcdc` result; callers do not pass one yet).
+- Wiring the MC/DC section into the CLI's report commands (the HTML, PDF and
+  plain-text renderers accept an `mcdc` result; callers do not pass one yet).
