@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | 0.1 |  |  |  | #479 (PR 490) and #494 (PR 509) are merged |  |
 | 0.2 | | main | | 5466 passed, 11 skipped, 1 failed: `test_a_killed_run_keeps_the_results_of_finished_tests` (passes alone); Python 3.11, GCC 14.2 | |
-| 1.1 | #508 | docs/508-readme-status | 510 | draft, CI green | review |
+| 1.1 | #508 | docs/508-readme-status | 510 | merged |  |
 | 1.3 | #211 #212 | docs/211-licence-wording | 511 | draft, CI green | review |
 | 1.5 | #496 #332 | test/496-tree-coverage | 512 | draft, CI green; both confirmed | review |
 | 4.1 | #498 | feature/498-analysis-cache | 513 | merged |  |
@@ -23,10 +23,10 @@
 | 6.1 | #113 | feature/113-reqif-test-links | 524 | draft; the note was wrong, links already round-trip | review |
 | 6.2 | #165 | feature/113-reqif-test-links | 524 | draft; no adapter, per-tool search recorded as not confirmed | supply vendor format documents |
 | 6.3 | #48 #49 #50 | feature/50-targeted-generation | 528 | draft; CBMC not run; struct parameters still refused | decide the test case format |
-| 6.4 | #72 | feature/72-cortex-m-link | 525 | draft; real link test ran in CI | review |
-| 6.5 | #44 #121 #122 | feature/44-toolchain-image | 526 | draft; image and workflow never run | run docker build once |
+| 6.4 | #72 | feature/72-cortex-m-link | 525 | merged; the link is tested in CI, the start-up copy has not been run | run it on a simulator or board |
+| 6.5 | #44 #121 #122 | feature/44-toolchain-image | 526 | merged; image and workflow never built or run | run docker build once |
 | 6.6 | #45 | feature/45-proprietary-templates | 527 | draft; untested templates, no Green Hills | try on a licensed compiler |
-| 6.7 | #77 #78 | docs/77-ext-human-checks | 533 | draft; also changes `sec/untrusted.py` | run the checklists (needs 525) |
+| 6.7 | #77 #78 | docs/77-ext-human-checks | 533 | merged; also changes `sec/untrusted.py`; the checklists have never been run | run them on a simulator or board |
 | 7.2 | #176 | feature/176-optional-components | 530 | draft | review |
 | 7.3 7.4 | #12 #169 #177 | feature/169-portable-build | 535 | draft; build script never run, no Nuitka comparison | decide the build tool licence |
 | 7.4 | #169 | fix/169-package-data | 536 | draft; found while reviewing | review |
@@ -54,6 +54,24 @@
 | 3.9 | #138 | feature/138-debugger-launch | 560 | merged; lldb, the console window and launch.json in VS Code not tried; Debug can leave earlier results stale | |
 | 3.10 | #143 | feature/143-report-panel | 562 | merged; a unit with no test makes a report that covers it partial; a case whose unit is in no environment is left out and the report still says `partial: no` (mistyped or re-spelled units were fixed in PR 563); REP-060/110/120/140/150 not met, REP-070 partly | confirm the partial rule |
 
+## Merged since the merge check
+
+Squash merges, all branches kept. The "Tests" run on main passed at 41a7782.
+
+| PR | Commit on main | What |
+|---|---|---|
+| 564 | 4e682df | timing test on a coarse file clock |
+| 526 | b1fe6e0 | toolchain image and CI example |
+| 566 | 5afc3b5 | #565: `typedef`'d anonymous enum in a header-less harness |
+| 568 | aec67ba | #567: `typedef`'d anonymous struct used only through a pointer |
+| 570 | 658b3d1 | #569: layout of packed records in a header-less harness |
+| 510 | 7938973 | README status (#508) |
+| 573 | 957ec25 | #571: Windows cancel test failing on a reused process id |
+| 525 | d87f405 | Cortex-M link (#72) |
+| 533 | 41a7782 | hardware checklists and result-line parsing (#77, #78) |
+
+The run on 658b3d1 failed one timing test (WinError 87); 573 fixed it.
+
 ## Waiting on the owner
 
 - #469 rotate API keys.
@@ -72,7 +90,8 @@
 
 ## Found on main during the Phase 3 reviews, not fixed
 
-The `@file` item and the two report items below are fixed on main by PR 563, merged 2026-12-27.
+The `@file` item and the two report items below are fixed on main by PR 563, merged 2026-12-27. The
+`typedef`'d anonymous enum found while reviewing 526 is fixed by PR 566.
 
 - Run a selected case on a never fully run unit, then Run all: refused with `unmarked_output_root`, and the tree
   keeps the selected run's counts (the status line still says the run finished).
@@ -94,10 +113,10 @@ The `@file` item and the two report items below are fixed on main by PR 563, mer
   that spells a unit unlike the disk makes a report partial with no note; "nothing to report" does not name the cases
   that caused it; a case naming `calc.h.` on Windows, or an existing file that is no C source or header, leaves a report
   complete; a header outside the project is not watched at all.
-- A parameter whose type is a `typedef`'d anonymous enum from a shared header: with no header beside the unit,
-  the generated harness does not compile (`unknown type name`). Seen while reviewing 526.
 
 ## Merge check
+
+This is the record from before the merges above; of these twelve drafts, 510, 525, 526 and 533 are now on main.
 
 2026-12-28: a throwaway `--no-ff` merge, never pushed, of twelve drafts into main at 90a2491 (local commit
 754c75d), in this order and with no conflicts: 510 f302c2a, 511 e906d43, 512 a5c31ad, 521 51800ec, 524 f20bfed,
@@ -147,10 +166,10 @@ Second run, the same day: the same merge with these heads, and 564 added last, o
 `--platform linux`), plan_check, trace_check and licence_check clean. Merge 564 first: until it is on main, the
 timing test can fail at random in the other drafts' checks.
 
-Stacks still open: 533 needs 525; 537 on 532, 538 on 537, 539 on 538.
+Stacks still open: 537 on 532, 538 on 537, 539 on 538.
 
 Merge the stack (532, 537, 538, 539) with a merge commit, not squash, and check that each child PR's base is
-`main` before merging it. 533 already targets `main`.
+`main` before merging it.
 
 ## Merging Phase 2
 
