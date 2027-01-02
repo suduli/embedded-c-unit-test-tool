@@ -289,6 +289,47 @@ def test_record_layout_says_how_to_write_the_same_layout(definition: str, layout
     assert record.layout == layout
 
 
+@pytest.mark.parametrize(
+    ("definition", "kind", "layout"),
+    [
+        ("typedef struct __attribute__((packed)) { char a; int b; } t;", "struct", "packed"),
+        ("typedef union __attribute__((packed)) { char a[5]; int b; } t;", "union", "packed"),
+        ("typedef enum __attribute__((packed)) { A, B } t;", "enum", None),
+        ("typedef struct /* cfg */ { int a; } t;", "struct", None),
+        ("#define PACKED __attribute__((packed))\ntypedef struct PACKED { char a; int b; } t;", "struct", "packed"),
+    ],
+)
+def test_a_typedef_named_record_is_anonymous_whatever_precedes_the_brace(
+    definition: str, kind: str, layout: str | None
+) -> None:
+    """verifies: TOOL-PAR-040, DSN-ANA-020 - there is no ``struct t``, only ``t`` (#579)."""
+    code = f"{definition}\nvoid f(t *p) {{}}\n".encode()
+    ptu = parse("mid.c", args=["-std=gnu11"], unsaved_files=[("mid.c", code)])
+    types = extract_interfaces(ptu).types
+
+    underlying = types["type.t"].underlying_type
+    assert underlying is not None and underlying.startswith(f"ref:type.anon.{kind}.t_")
+    record = types[underlying.removeprefix("ref:")]
+    assert (record.name, record.is_anonymous, record.layout) == (None, True, layout)
+
+
+@pytest.mark.parametrize(
+    ("definition", "key"),
+    [
+        ("typedef struct __attribute__((packed)) tag { char a; } t;", "type.struct.tag"),
+        ("typedef union __attribute__((packed)) t { char a; } t;", "type.union.t"),
+        ("typedef enum __attribute__((packed)) t { A } t;", "type.enum.t"),
+    ],
+)
+def test_a_tagged_record_with_an_attribute_keeps_its_name(definition: str, key: str) -> None:
+    """verifies: TOOL-PAR-040, DSN-ANA-020 - a tag spelled like the typedef is still a tag (#579)."""
+    code = f"{definition}\nvoid f(t *p) {{}}\n".encode()
+    ptu = parse("tag.c", args=["-std=gnu11"], unsaved_files=[("tag.c", code)])
+    record = extract_interfaces(ptu).types[key]
+
+    assert (record.name, record.is_anonymous) == (key.rsplit(".", 1)[1], False)
+
+
 def test_function_pointer_parameters_and_types() -> None:
     """verifies: TOOL-PAR-030, TOOL-PAR-040, DSN-ANA-020"""
     code = b"""

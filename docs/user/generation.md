@@ -56,9 +56,9 @@ visible some other way, or it is defined twice: compile flags that force-include
 (`-include`) the file defining it, or an integration harness where an earlier
 unit's header includes it.
 
-`__attribute__((packed))` after the closing brace of such an `enum` is kept.
-Written between `enum` and `{`, the analysis records a named `enum` and the
-attribute is lost, so give the unit a header for that form.
+`__attribute__((packed))` on such an `enum` is kept, before or after the braces.
+An `analysis.json` written by an earlier build records some of these types (an
+attribute, macro or comment before `{`) as tagged, so run `analyze` again.
 
 A `struct` or `union` packed with `#pragma pack` or `__attribute__((packed))`, or
 over-aligned with `aligned` on the type itself, is written the same way, so it has

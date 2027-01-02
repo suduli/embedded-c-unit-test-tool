@@ -124,6 +124,16 @@ def _record_layout(decl: Any) -> str | None:
     return None if has_bits else "custom"
 
 
+def _named_by_typedef(cursor: Any) -> bool:
+    """Whether a struct, union or enum has no tag and takes its name from a typedef.
+
+    libclang spells such a type after the typedef, as it would a tag; only the USR
+    tells them apart (``@SA@``, ``@UA@``, ``@EA@``).
+    """
+    name = cursor.spelling
+    return bool(cursor.get_usr().endswith((f"@SA@{name}", f"@UA@{name}", f"@EA@{name}")))
+
+
 def _strip_qualifiers(spelling: str) -> str:
     """The base spelling without top-level const/volatile (schema 1.7).
 
@@ -202,7 +212,10 @@ class TypeGraphBuilder:
         if decl is not None and decl.kind != CursorKind.NO_DECL_FOUND:
             if decl.kind == CursorKind.TYPEDEF_DECL:
                 return self._resolve_typedef(decl, context=context)
-            elif decl.kind == CursorKind.STRUCT_DECL:
+            # Another name for a typedef-named type (``cfg_p``, ``same_t``) refers to that typedef, not a copy.
+            if context != decl.spelling and (named := self._naming_typedef(decl)) is not None:
+                return self._resolve_typedef(named, context=context)
+            if decl.kind == CursorKind.STRUCT_DECL:
                 return self._resolve_struct(decl, context=context)
             elif decl.kind == CursorKind.UNION_DECL:
                 return self._resolve_union(decl, context=context)
@@ -557,12 +570,20 @@ class TypeGraphBuilder:
         spelling = cursor.spelling or ""
         if not spelling or spelling.startswith(("(", "<")):
             return True
-        tokens = list(cursor.get_tokens())
-        if tokens:
-            first_tok = tokens[0].spelling
-            if first_tok in ("struct", "union", "enum") and len(tokens) > 1 and tokens[1].spelling == "{":
-                return True
-        return False
+        return _named_by_typedef(cursor)
+
+    def _naming_typedef(self, cursor: Any) -> Any:
+        """The typedef a tagless type is named after; ``None`` for a tagged or unnamed type."""
+        if not _named_by_typedef(cursor):
+            return None
+        return next(
+            (
+                child
+                for child in cursor.semantic_parent.get_children()
+                if child.kind == CursorKind.TYPEDEF_DECL and child.spelling == cursor.spelling
+            ),
+            None,
+        )
 
     def _build_anonymous_id(self, kind_name: str, context: str | None, cursor: Any) -> str:
         """Derive a deterministic, machine-independent identifier for an anonymous type."""

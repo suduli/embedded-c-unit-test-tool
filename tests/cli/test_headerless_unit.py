@@ -128,10 +128,13 @@ def test_an_anonymous_enum_typedef_from_a_shared_header_is_defined(tmp_path: Pat
     )
 
 
-def test_a_packed_enum_keeps_its_size(tmp_path: Path) -> None:
-    """verifies: TOOL-HAR-040 - defined int-sized, the unit would read the array at the wrong stride (#565)."""
+@pytest.mark.parametrize(
+    "modes", [PACKED_MODES, "typedef enum __attribute__((packed)) { MODE_OFF, MODE_ON = 3 } mode_e;\n"]
+)
+def test_a_packed_enum_keeps_its_size(tmp_path: Path, modes: str) -> None:
+    """verifies: TOOL-HAR-040 - defined int-sized, the unit would read the array at the wrong stride (#565, #579)."""
     unit = '#include "src/modes.h"\nint second(const mode_e *m) { return m[1]; }\n'
-    root = _project(tmp_path, unit, shared=PACKED_MODES)
+    root = _project(tmp_path, unit, shared=modes)
     _run_test(
         tmp_path, root,
         "void ectt_test_mode(void)\n{\n    mode_e a[2] = {MODE_OFF, MODE_ON};\n"
@@ -154,7 +157,13 @@ def test_a_stubbed_headerless_unit_with_the_enum_builds_and_runs(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("modes", "parameter"), [(MODES, "mode_e"), (MODES, "const mode_e *"), (PACKED_MODES, "const mode_e *")]
+    ("modes", "parameter"),
+    [
+        (MODES, "mode_e"),
+        (MODES, "const mode_e *"),
+        (PACKED_MODES, "const mode_e *"),
+        ("typedef enum __attribute__((packed)) { MODE_OFF, MODE_ON = 3 } mode_e;\n", "const mode_e *"),
+    ],
 )
 def test_programmed_stubs_do_not_define_the_enum_a_second_time(
     tmp_path: Path, modes: str, parameter: str
@@ -208,6 +217,7 @@ typedef struct { char c; pragma1_t in; int b; } nest_t;
 typedef struct { char a; int b; } __attribute__((packed, aligned(4))) packed4_t;
 typedef struct { char a; int b; } __attribute__((aligned(16))) over_t;
 typedef union { char a[5]; int b; } __attribute__((packed)) either_t;
+typedef union __attribute__((packed)) { char a[5]; int b; } lead_either_t;
 typedef struct { char a : 3; int b : 7; } __attribute__((packed)) bits_t;
 """
 
@@ -216,7 +226,7 @@ typedef struct { char a : 3; int b : 7; } __attribute__((packed)) bits_t;
     "c_type",
     [
         "pragma1_t", "pragma2_t", "trailing_t", "leading_t", "struct tagged",
-        "nest_t", "packed4_t", "over_t", "either_t", "bits_t",
+        "nest_t", "packed4_t", "over_t", "either_t", "lead_either_t", "bits_t",
     ],
 )
 def test_a_headerless_harness_keeps_the_layout_of_a_packed_type(tmp_path: Path, c_type: str) -> None:
@@ -477,6 +487,26 @@ def test_anonymous_aggregates_used_only_through_pointers_are_defined(tmp_path: P
     )
 
 
+@pytest.mark.parametrize("keyword", ["struct", "struct __attribute__((packed))"])
+def test_a_second_typedef_name_is_the_same_type(tmp_path: Path, keyword: str) -> None:
+    """verifies: TOOL-HAR-040 - ``same_t`` and ``cfg_p`` name the type ``cfg_t`` names, not copies of it (#579)."""
+    # ``get`` comes first: the pointer name is met before the name it points to.
+    root = _project(
+        tmp_path,
+        f"typedef {keyword} {{ char a; int b; }} cfg_t, same_t, *cfg_p;\n"
+        "typedef enum { LOW, HIGH } level_e, *level_p;\n"
+        "int get(cfg_p p) { return p->b; }\n"
+        "int first(cfg_t c) { return c.b; }\n"
+        "int second(same_t c) { return c.b; }\n"
+        "int high(level_p l) { return *l == HIGH; }\n",
+    )
+    _run_test(
+        tmp_path, root,
+        "void ectt_test_m(void)\n{\n    static cfg_t c;\n    level_e l = HIGH;\n    c.b = 5;\n"
+        '    if (get(&c) != 5 || first(c) != 5 || second(c) != 5 || !high(&l)) { ectt_fail("m", "5", "?", "t.c", 1u); }\n}\n',
+    )
+
+
 def test_a_stubbed_headerless_unit_with_a_pointer_to_the_struct_builds(tmp_path: Path) -> None:
     """verifies: TOOL-STB-030 - stubs.c is a separate file and defines the type itself (#567)."""
     root = _project(
@@ -529,10 +559,12 @@ def test_programmed_stubs_do_not_define_the_struct_a_second_time(
     [
         "typedef struct { int a; } __attribute__((packed)) cfg_t;\n",
         "#pragma pack(push, 1)\ntypedef struct { char z; int a; } cfg_t;\n#pragma pack(pop)\n",
+        "typedef struct __attribute__((packed)) { int a; } cfg_t;\n",
+        "typedef union __attribute__((packed)) { int a; } cfg_t;\n",
     ],
 )
 def test_programmed_stubs_name_a_packed_struct_they_would_define_twice(tmp_path: Path, definition: str) -> None:
-    """verifies: TOOL-STB-030 - a written-back layout puts text before and after the typedef (#569)."""
+    """verifies: TOOL-STB-030 - a written-back layout puts text before and after the typedef (#569, #579)."""
     _project(
         tmp_path,
         '#include "src/calc.h"\nint keep(const cfg_t *c) { return c->a; }\n'
