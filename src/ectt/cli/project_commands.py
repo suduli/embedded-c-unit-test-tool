@@ -92,6 +92,7 @@ def _environment_from(args: argparse.Namespace) -> Environment:
         coverage=args.coverage or "none",
         scope=args.scope or "",
         sources=_json_list(args.sources, "--sources"),
+        sanitize=args.sanitize,
     )
 
 

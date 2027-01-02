@@ -19,7 +19,11 @@ from typing import TextIO
 
 from ectt.api.catalogue import Catalogue, default_catalogue
 from ectt.cli.diagnostics import CommandLog, finish
-from ectt.cli.errors import CliError, OperationNotAvailable
+from ectt.cli.errors import (
+    CliError,
+    OperationNotAvailable,
+    print_error,
+)
 from ectt.cli.exit_codes import EXIT_TOOL_ERROR, EXIT_USAGE, exit_code_for_category
 from ectt.cli.generator import build_parser, command_names
 from ectt.core.errors import EcttError
@@ -93,11 +97,15 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         compiler_check_command,
         coverage_annotate,
         coverage_run,
+        debug_prepare,
         environment_check_command,
         generate_harness,
+        justification_commands,
         project_commands,
+        report_generate,
         scope_commands,
         test_case_commands,
+        trace_matrix,
         tree_command,
         version_command,
     )
@@ -113,9 +121,13 @@ def default_dispatcher(stdout: TextIO) -> Dispatcher:
         **scope_commands.HANDLERS,
         **test_case_commands.HANDLERS,
         **tree_command.HANDLERS,
+        **trace_matrix.HANDLERS,
         **coverage_annotate.HANDLERS,
+        **report_generate.HANDLERS,
+        **justification_commands.HANDLERS,
         coverage_run.COVERAGE_RUN_COMMAND: coverage_run.run_coverage_run_command,
         build_run.BUILD_RUN_COMMAND: build_run.run_build_run_command,
+        debug_prepare.DEBUG_PREPARE_COMMAND: debug_prepare.run_debug_prepare_command,
         generate_harness.GENERATE_HARNESS_COMMAND: generate_harness.execute_generate_harness,
     }
     dispatcher = Dispatcher()
@@ -162,12 +174,12 @@ def run(
         # Every ectt exception category maps onto the stable documented
         # table (TOOL-CIC-030); the error is reported and the process exits
         # non-zero, never faking success (TOOL-NFR-090, WP-CORE-02).
-        print(text_for("cli.error_line", exc=exc), file=stderr)
+        print_error(exc, stderr)
         log.failed(str(exc))
         code = exit_code_for_category(exc.category)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         # Unreadable or malformed input, as the command runners report it.
-        print(text_for("cli.error_line", exc=exc), file=stderr)
+        print_error(exc, stderr)
         log.failed(str(exc))
         code = exit_code_for_category("api")
     return finish(log, code, namespace.diagnostic_bundle, stderr)
