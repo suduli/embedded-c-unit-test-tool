@@ -34,3 +34,71 @@ here, with execution verification pending a runtime-evidence run.
 WP-EXT-01 is recorded as **PARTIAL** in the ledger: the plan composition and the
 untrusted-data boundary are covered with test evidence; against-real-simulator
 execution is pending a runtime-evidence run.
+
+## Human checklist: real QEMU and Renode run (#77)
+
+Not yet done by anyone.
+
+**Prerequisites.** The link step (`ectt.bld.crosslink`, PR 525) on your checkout, and
+`arm-none-eabi-gcc`. Here all tests run in one program (on the host each has its own process), and
+only the settings of `ectt`'s stubs are reset between them. So take a unit that changes no `static`
+or global variable of its own, with cases that set no globals and stubs you have not edited. Expect
+only integer values: a `float` or `double` expectation does not build here (its message is printed
+with `snprintf`, which the define below leaves undeclared), and code that copies a large struct or
+array can make the compiler call `memcpy` or `memset`, which are not linked. Generate a harness with
+tests in it. Then:
+
+- write `target.h`, so the harness does not use `stdio`:
+
+  ```c
+  void target_write(const char *text);
+  #define ECTT_STREAM_WRITE(text) target_write(text)
+  ```
+
+- write `target_write` for your target's UART (or semihosting, which the composed QEMU line does not
+  enable), from that target's own manual;
+- write a `main` of this shape (leave out the lines for a kind of test you do not have):
+
+  ```c
+  void ectt_run_generated_cases(void);   /* the cases from a .tests file */
+  void ectt_run_setup(void);
+  void ectt_run_teardown(void);
+  void ectt_begin_test(const char *test_id);
+  void ectt_end_test(void);
+  void ectt_test_<name>(void);           /* one for each hand-written test */
+
+  int main(void)
+  {
+      ectt_run_generated_cases();        /* keep first: it registers the stub resets */
+
+      ectt_run_setup();                  /* these five lines for each hand-written test */
+      ectt_begin_test("<name>");         /* without begin and end, no RESULT line is printed */
+      ectt_test_<name>();
+      ectt_end_test();
+      ectt_run_teardown();
+      return 0;
+  }
+  ```
+
+  A hand-written test that runs before the generated cases sees what an earlier one left in a stub;
+- link with `write_cortex_m_support` and `cortex_m_link_command` (the pattern is in
+  `tests/tch/test_cross_link_real.py`), one unit's harness to an image. The composed line takes
+  nothing from your project, so add `-include target.h`, `-I<source root>` (the `--root` you gave
+  `analyze`) and your own `-I` and `-D` options. If you generated with `--expose-statics`, leave
+  the unit's `.c` off the line: the harness includes it.
+
+The shipped linker script has a generic memory map
+(256 KiB flash at 0, 64 KiB RAM at 0x20000000); a part with another map needs its own script. No C
+library is linked. No `ectt` command links or runs anything: you run the composed lines yourself.
+
+| Step | Action | Expected | Record |
+|---|---|---|---|
+| 1 | `qemu-system-arm --version` and `renode --version` | Both print a version | The two outputs |
+| 2 | `plan_simulator_run(qemu_descriptor(), "<image.elf>").command_line`, then run that line | QEMU boots `mps2-an385` and the harness's `RESULT` lines appear | Command line, full output |
+| 3 | Break one expected value (for a `.tests` case, change the file and run `generate-harness` again), relink, run step 2 again | The same test now reports `fail` with a `FAILURE` line | Output |
+| 4 | `consume_simulator_output(output, "qemu")` on the saved output of steps 2 and 3 | One `RESULT` record per test and one `FAILURE` record per failed check, each with its test name | Returned value |
+| 5 | Repeat steps 2 to 4 with `renode_descriptor()`, a linker script for that platform's memory map and a `target_write` for its UART | Same results as QEMU | Command line, script, output |
+
+When `main` returns, the start-up code loops, so stop the simulator by hand. The composed lines
+have never been run: if one is rejected, record the message and the line that worked instead. The
+Renode line loads the image but has no `start` command, so check it against the Renode documentation.

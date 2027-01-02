@@ -21,7 +21,8 @@ __all__ = [
     "parse_target_output",
 ]
 
-RESULT_LINE_KINDS = ("PASS", "FAIL", "ERROR", "TIMEOUT", "LOG")
+# RESULT and FAILURE are what a generated harness prints (ectt.gen.protocol).
+RESULT_LINE_KINDS = ("PASS", "FAIL", "ERROR", "TIMEOUT", "LOG", "RESULT", "FAILURE")
 
 
 @dataclass(frozen=True)
