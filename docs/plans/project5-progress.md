@@ -9,7 +9,7 @@
 | 1.5 | #496 #332 | test/496-tree-coverage | 512 | draft, CI green; both confirmed | review |
 | 4.1 | #498 | feature/498-analysis-cache | 513 | merged |  |
 | 4.2 | #499 | feature/499-parallel-parse | 514 | merged |  |
-| 1.4 | #376 | chore/376-board-proposal | 515 | this branch | run the script |
+| 1.4 | #376 | chore/376-board-proposal | 515 | this branch | do not run the script as written (see below) |
 | 1.2 | #304 | docs/304-verification-notes | 516 | draft; GUI-02..08, COV-06, COV-10 | review the PARTIAL calls |
 | 4.3 | #17 | perf/17-nfr040-measure | 518 | draft; NFR-040 met (2.6 s) | accept or drop the SRS commit |
 | 4.4 | #500 | spike/500-reparse | 521 | draft; not wired in | review |
@@ -74,6 +74,10 @@ The run on 658b3d1 failed one timing test (WinError 87); 573 fixed it.
 
 ## Waiting on the owner
 
+- `tools/board/apply-board-updates.ps1` is out of date, checked 2026-12-27. It moves #332 to Done although the
+  issue says to keep it open until independent verification, and the board's auto-close workflow may then close
+  it. It would add checklist lines that #500 already has, and `-Checked` marks #496 Done without checking that
+  PR 512 is merged. Work merged after 2026-12-24 has no row. Refresh it before any `-Apply`.
 - #469 rotate API keys.
 - D10 (PR 519) replaces the recorded decision of 2026-12-11; confirm.
 - D11: approve the D-1 plan (PR 517) before any code.
