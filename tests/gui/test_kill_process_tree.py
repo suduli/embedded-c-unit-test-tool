@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 
 from ectt.gui.commandline import kill_process_tree
 from tests.watched import Watched
@@ -35,6 +36,9 @@ def test_a_stopped_command_never_sees_its_child_end() -> None:
         kill_process_tree(parent.pid)
         said, _ = parent.communicate(timeout=30)  # the pipe closes once every process holding it has ended
         assert said == ""
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and any(child.alive() for child in children):
+            time.sleep(0.05)  # on POSIX an ended orphan can be seen until init collects it
         assert not any(child.alive() for child in children)
     finally:
         parent.kill()
