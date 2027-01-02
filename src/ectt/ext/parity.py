@@ -275,6 +275,9 @@ def _values(case: DataDrivenTestCase) -> Iterable[tuple[str, str]]:
             yield f"stubs.{stub.name}.returns[{index}]", value
         for name, value in sorted(stub.out_parameters.items()):
             yield f"stubs.{stub.name}.out_parameters.{name}", value
+        for name, expected in sorted(stub.expect_args.items()):
+            for index, value in enumerate(expected):
+                yield f"stubs.{stub.name}.expect_args.{name}[{index}]", value
     for name, value in sorted(case.extra.items()):
         yield f"extra.{name}", value
 

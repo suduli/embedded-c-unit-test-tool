@@ -118,16 +118,19 @@ def _is_test_object(spec_object: ET.Element) -> bool:
     )
 
 
-def import_reqif(text: str) -> tuple[RequirementRecord, ...]:
+def import_reqif(text: str, *, links: bool = True) -> tuple[RequirementRecord, ...]:
     """Import requirements from a ReqIF 1.x document (documented subset).
 
     Records only; use :func:`import_reqif_with_associations` when the
     document's ``SPEC-RELATIONS`` should come back as associations too.
+
+    ``links=False`` leaves the relations unread, for a caller that has its own links: requirement
+    tools also relate requirements to each other, which is not a test link and would be refused.
     """
-    return import_reqif_with_associations(text).records
+    return import_reqif_with_associations(text, links=links).records
 
 
-def import_reqif_with_associations(text: str) -> ReqIfImport:
+def import_reqif_with_associations(text: str, *, links: bool = True) -> ReqIfImport:
     """Import requirements and associations from a ReqIF 1.x document (B7).
 
     Everything :func:`import_reqif` reads, plus the ``SPEC-RELATIONS``: each
@@ -198,7 +201,7 @@ def import_reqif_with_associations(text: str) -> ReqIfImport:
 
     # SPEC-RELATIONS back as requirement-to-test associations.
     associations = AssociationSet()
-    for element in root.iter():
+    for element in root.iter() if links else ():
         if _local_name(element.tag) != "SPEC-RELATION":
             continue
         source_ref = _relation_ref(element, "SOURCE")

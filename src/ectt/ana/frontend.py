@@ -521,6 +521,7 @@ class ClangFrontend:
             translation_unit=tu_handle,
             arguments=tuple(source_args),
             include_dirs=tuple(inc_dirs),
+            working_directory=working_dir or "",
         )
 
     def _prepare_arguments(
