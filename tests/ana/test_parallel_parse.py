@@ -20,6 +20,7 @@ from ectt.ana.persist import assemble_analysis_model
 from ectt.core.determinism import FixedClock, canonical_json_bytes
 from ectt.gui.commandline import kill_process_tree
 from ectt.ing.compdb_adapter import load_compdb
+from tests.watched import Watched
 
 
 def _double(value: int) -> int:
@@ -87,10 +88,7 @@ def _report_and_hang(folder: str) -> None:
     time.sleep(120)
 
 
-def _alive(pid: int) -> bool:
-    if sys.platform == "win32":
-        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False)
-        return str(pid) in listed.stdout.split()
+def _posix_alive(pid: int) -> bool:
     try:
         state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
     except OSError:
@@ -114,7 +112,8 @@ def test_stopping_the_run_leaves_no_parser_process(tmp_path: Path, how: str) -> 
         while time.monotonic() < deadline and len(list(tmp_path.glob("*.pid"))) < 2:
             time.sleep(0.05)
         workers = [int(path.stem) for path in tmp_path.glob("*.pid")]
-        assert len(workers) == 2 and all(_alive(pid) for pid in workers)
+        watched = [Watched(pid, _posix_alive) for pid in workers]
+        assert len(watched) == 2 and all(worker.alive() for worker in watched)
 
         if how == "tree":
             kill_process_tree(parent.pid)
@@ -122,9 +121,9 @@ def test_stopping_the_run_leaves_no_parser_process(tmp_path: Path, how: str) -> 
             parent.kill()
         parent.wait(30)
         deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and any(_alive(pid) for pid in workers):
+        while time.monotonic() < deadline and any(worker.alive() for worker in watched):
             time.sleep(0.2)
-        assert not any(_alive(pid) for pid in workers)
+        assert not any(worker.alive() for worker in watched)
     finally:
         parent.kill()
 
