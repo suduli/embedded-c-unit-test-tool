@@ -191,6 +191,7 @@ QFrame[card="true"] QLabel, QFrame[card="raised"] QLabel {{ background: transpar
 QLabel[kind="title"] {{ font-size: 15pt; font-weight: 600; }}
 QLabel[kind="heading"] {{ font-size: 11pt; font-weight: 600; }}
 QLabel[kind="eyebrow"] {{ font-size: 8pt; font-weight: 600; color: {p.muted}; }}
+QLabel[kind="step"] {{ font-weight: 600; }}
 QLabel[kind="chip"] {{
     border: 1px solid {p.border}; border-radius: {SPACE_2}px; padding: 2px {SPACE_2}px; background: {p.surface_alt};
     font-weight: 600;

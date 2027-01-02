@@ -1,6 +1,6 @@
-"""``analyze``: a compilation database in, an analysis model out.
+"""``analyze``: a compilation database, or a folder of C files, in; an analysis model out.
 
-Satisfies: TOOL-PAR-100, TOOL-PAR-130.
+Satisfies: TOOL-PAR-100, TOOL-PAR-130, TOOL-ING-060.
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ from ectt.core.determinism import SystemClock, canonical_json
 from ectt.core.fs import OutputRoot
 from ectt.core.provenance import tool_version
 from ectt.ing.compdb_adapter import load_compdb
+from ectt.ing.folder import folder_database
+from ectt.ing.model import TranslationUnit
 
 __all__ = [
     "HANDLERS",
@@ -39,10 +41,17 @@ _PARALLEL_FROM = 8
 _MAX_JOBS = 8
 
 
+def _flags(unit: TranslationUnit) -> list[str]:
+    """What ``build-run --cflags`` needs to find the same headers and macros."""
+    folders = [(Path(unit.working_directory) / include).resolve().as_posix() for include in unit.include_paths]
+    standard = [f"-std={unit.language_standard}"] if unit.language_standard else []
+    return [*(f"-I{folder}" for folder in folders), *(f"-D{name}" for name in unit.preprocessor_definitions), *standard]
+
+
 def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
     """Analyse every C entry and write the model; fail when any unit failed."""
     root = Path(args.root).resolve()
-    database = load_compdb(args.compdb, project_root=root)
+    database = load_compdb(args.compdb, project_root=root) if args.compdb else folder_database(root)
     output = OutputRoot(args.output, source_roots=protected_roots(Path(args.output), root, []))
     includes = probe_system_include_dirs(args.system_headers_from) if args.system_headers_from else ()
     # The last entry drops units cached without their decision texts (a relative path read from the wrong place).
@@ -54,7 +63,11 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
     model = assemble_analysis_model(run.units, clock=SystemClock(), source_root=root)
     written = write_analysis_model(output, _ANALYSIS_NAME, model)
     failed = [
-        {"path": unit.path, "reason": unit.failure.reason if unit.failure else "unit_analysis_failed"}
+        {
+            "path": unit.path,
+            "reason": unit.failure.reason if unit.failure else "unit_analysis_failed",
+            "message": unit.failure.message if unit.failure else "",
+        }
         for unit in model.units
         if unit.status == "failed"
     ]
@@ -70,6 +83,7 @@ def run_analyze_command(args: argparse.Namespace, stdout: TextIO) -> int:
                 "analysis": str(written),
                 "analysed": [unit.path for unit in model.units if unit.status != "failed"],
                 "failed": failed,
+                "flags": {unit.source_path: _flags(unit) for unit in database},
                 **({"navigation_only": navigation} if navigation else {}),
                 "skipped": [{"path": path, "reason": reason} for path, reason in run.skipped],
                 **({"warnings": cache.warnings} if cache.warnings else {}),

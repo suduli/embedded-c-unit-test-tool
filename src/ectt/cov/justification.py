@@ -190,14 +190,18 @@ class AnnotatedLine:
     count: int
     status: str  # one of LINE_STATUSES
     justification_id: str | None = None
+    #: How many ways the line's decisions can go, and how many of them were taken; 0 where nothing is decided.
+    branches: int = 0
+    taken: int = 0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        line = {
             "count": self.count,
             "justification_id": self.justification_id,
             "line_number": self.line_number,
             "status": self.status,
         }
+        return {**line, "branches": {"covered": self.taken, "total": self.branches}} if self.branches else line
 
 
 @dataclass(frozen=True)
@@ -271,7 +275,10 @@ def annotate_coverage(
         for line in file.lines:
             if line.count > 0:
                 status = "partial" if line.unexecuted_block else "covered"
-                lines.append(AnnotatedLine(line_number=line.line_number, count=line.count, status=status))
+                lines.append(AnnotatedLine(
+                    line_number=line.line_number, count=line.count, status=status,
+                    branches=len(line.branches), taken=sum(branch.count > 0 for branch in line.branches),
+                ))
                 continue
             applicable = [j for j in valid if j.covers_line(line.line_number)]
             if applicable:

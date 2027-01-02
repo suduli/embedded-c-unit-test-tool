@@ -10,6 +10,26 @@ python -m ectt.gui
 Apart from expanding ranges (Test cases tab), everything the window does, it does by running the same commands as the
 command line, so nothing else can be done here that a terminal cannot do. The Console tab shows each command.
 
+## Test a function in four steps
+
+The window opens on one page. The line at the top says what to do next.
+
+1. **Open code.** Press **Open a folder of C code** and choose the folder. No other file is needed: each `.c` file is read,
+   with the folders that hold headers as include folders.
+2. **Choose a function.** The list shows each function with the C keywords it uses. Click a keyword, such as `switch`, to
+   see only the functions that use it.
+3. **Fill in the test.** *Give it* holds the values the function is called with, *Answers from other files* what the
+   functions it calls should answer, and *Expect back* what should be true afterwards. An empty box under *Expect back* is
+   not checked. Then press **Save and run** (`F5`).
+4. **See the result.** A value that differs is marked where you typed it, with what came back. *Ways through this
+   function* lists each `if`, `case` and loop, and whether your tests have taken it. **Add a test for it** starts the next.
+
+A `static` function can be called only from its own file, so the page offers a function that calls it. Code you edit in
+another program is read again before the next run.
+
+Everything below is for the **All tools** button, which shows the tabs, the panels and the toolbar. The choice is
+remembered. Both ways use the same project and the same test files.
+
 ## The window
 
 - **Project tree** at the left: the open project with each node's state, the search, and **Run tests**.

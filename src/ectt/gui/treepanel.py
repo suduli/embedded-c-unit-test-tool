@@ -53,7 +53,7 @@ from PySide6.QtWidgets import (
 from ectt.bld.diagnostics import BuildDiagnostic
 from ectt.core.text import message as text_for
 from ectt.gui import consolelinks, debuglaunch, theme
-from ectt.gui.build import parse_report
+from ectt.gui.build import BuildReport, parse_report
 from ectt.gui.commandline import kill_process_tree, process_command, show_command
 from ectt.gui.commandlog import (
     LOG,
@@ -153,9 +153,10 @@ class TreePanel(QWidget):
         self._entry: LogEntry | None = None
         self._cancelled = False
         #: Asks whether to generate stubs for the listed units; a test replaces it.
-        self.confirm_stubs: Callable[[list[str]], bool] = self._ask_stubs
+        self.confirm_stubs: Callable[[list[str]], bool] = self.ask_stubs
         self.progress: RunProgress | None = None
         self._errors = ""
+        self.report: BuildReport | None = None  # what the last build of a run said
         self._units: tuple[tuple[str, str], ...] = ()  # (environment, unit) of each planned unit
         self._left_out: tuple[tuple[str, int], ...] = ()
         self._clock = QElapsedTimer()
@@ -688,11 +689,15 @@ class TreePanel(QWidget):
     def run(self) -> None:
         self._run(self.selected_ids())
 
+    def run_nodes(self, ids: list[str]) -> None:
+        """Run these nodes, whatever is selected."""
+        self._run(ids)
+
     def run_all(self) -> None:
         if self.tree is not None:
             self._run([self.tree.node.id])
 
-    def _ask_stubs(self, units: list[str]) -> bool:
+    def ask_stubs(self, units: list[str]) -> bool:
         answer = QMessageBox.question(
             self, text_for("gui.tree.stubs_title"), text_for("gui.tree.stubs_ask", units="\n".join(units))
         )
@@ -754,6 +759,7 @@ class TreePanel(QWidget):
         self._units = units or (("", ""),) * len(plan)
         self.bar.setVisible(True)
         self._clock.start()
+        self.report = None
         self.run_started.emit(sum(planned))
         self._next()
 
@@ -828,7 +834,9 @@ class TreePanel(QWidget):
             data = bytes(self._process.readAllStandardOutput().data())
             output = data.decode("utf-8", errors="replace").rstrip("\n")
             self.console.appendPlainText(output)
-            if (report := parse_report(output)) is not None and report.outcome == "build_failed":
+            report = parse_report(output)
+            self.report = report or self.report
+            if report is not None and report.outcome == "build_failed":
                 self.console.appendPlainText("\n".join(report.raw))  # as lines, so their places can be opened
             if explanation := self._reader.finish():
                 self.console.appendPlainText(explanation)

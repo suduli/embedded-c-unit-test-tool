@@ -41,6 +41,7 @@ class CaseEdit:
     robustness: bool = False  # mark it as supplying invalid input (TOOL-TCD-130)
     stubs: Mapping[str, StubSpec | None] = field(default_factory=dict)  # by dependency; None removes
     call_order: tuple[str, ...] | None = None  # None: leave as it is; empty: remove
+    tolerances: Mapping[str, str | None] = field(default_factory=dict)  # by expected value; "return" is the result
 
 
 def _c_name(case_id: str) -> str:
@@ -78,6 +79,12 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
     # The return keeps its tolerance when blanked: the generator ignores one without a value,
     # and nothing else can add it back. A global's or an output's it refuses.
     gone = {*old.global_finals, *old.out_parameters} - {*finals, *outs}
+    comparison = {target: spec for target, spec in old.comparison.items() if target not in gone}
+    for target, absolute in edit.tolerances.items():
+        if absolute is None:
+            comparison.pop(target, None)
+        else:
+            comparison[target] = {**comparison.get(target, {}), "absolute": absolute}
     stubs = {stub.name: stub for stub in case.stubs}
     for name, spec in edit.stubs.items():
         if spec is None:
@@ -98,7 +105,7 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
             return_value=returns,
             global_finals=finals,
             out_parameters=outs,
-            comparison={target: spec for target, spec in old.comparison.items() if target not in gone},
+            comparison=comparison,
             call_order=old.call_order if edit.call_order is None else edit.call_order,
         ),
     )

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -166,6 +166,17 @@ def _unit_declarations(
     return _declarations_for(signatures, types)
 
 
+def _defined_in(headers: Collection[str], types: Mapping[str, TypeModel]) -> dict[str, None]:
+    """The definitions that ``headers`` themselves hold, spelled as the include block would spell them."""
+    held = [
+        FunctionSignature("held", f"ref:{key}")  # only its type matters
+        for key, model in types.items()
+        if model.location is not None and model.location.file in headers
+    ]
+    # Only a definition may not be repeated; C allows the same typedef twice.
+    return dict.fromkeys(text for text in _declarations_for(held, types) if "{" in text)
+
+
 def _uut_include_block(
     header: str,
     functions: tuple[ExposedFunction, ...],
@@ -173,19 +184,23 @@ def _uut_include_block(
     exposures: tuple[GlobalExposure, ...] = (),
     *,
     standalone: bool = False,
+    stub_headers: Collection[str] = (),
 ) -> str:
     """Include the UUT header if the compiler finds it, else declare what it would have.
 
     The model does not say whether the unit has a header, so the compiler decides (#541).
     ``standalone`` is for a file with no global block of its own that may be C++ (#544):
-    the fallback then declares the globals too, with C linkage.
+    the fallback then declares the globals too, with C linkage. What ``stub_headers`` define is taken from them:
+    the harness includes them with the stubs, and a second definition does not compile.
     """
     declarations = _unit_declarations(functions, types, exposures)
+    provided = _defined_in(stub_headers, types) if stub_headers else {}
+    shared = [f'#include "{name}"' for name in stub_headers if any(text in provided for text in declarations)]
     prototypes = [
         f"{FunctionSignature(fn.name, fn.return_type, fn.parameters).signature_text()};" for fn in _declarable(functions)
     ]
     include = f'#include "{header}"'
-    fallback = [*declarations, *prototypes]
+    fallback = [*(text for text in declarations if text not in provided), *prototypes]
     if standalone:
         fallback = [
             "#ifdef __cplusplus",
@@ -205,6 +220,7 @@ def _uut_include_block(
             include,
             "#else",
             f"/* {header} does not exist: declarations taken from the analysis model. */",
+            *shared,
             *fallback,
             "#endif",
             "#else",
@@ -439,7 +455,9 @@ class HarnessGenerator:
             interface_fingerprint=fingerprint,
             case_section=case_section,
             global_exposures=exposures,
-            backend_include=_uut_include_block(header, functions, self._model.types, exposures, standalone=True),
+            backend_include=_uut_include_block(
+                header, functions, self._model.types, exposures, standalone=True, stub_headers=self._stub_headers
+            ),
         )
 
     def _static_records(self, unit: AnalysisUnit) -> list[str]:
@@ -556,7 +574,9 @@ class HarnessGenerator:
         statics: list[str] | None = None,
     ) -> str:
         include = (
-            _uut_include_block(header, functions, self._model.types, global_exposures)
+            _uut_include_block(
+                header, functions, self._model.types, global_exposures, stub_headers=self._stub_headers
+            )
             if statics is None
             else f'#include "{unit_path}"'
         )
