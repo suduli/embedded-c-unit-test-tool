@@ -239,11 +239,17 @@ def write_harness_and_stubs(
         other_stub_text = plain_stubs
         # harness.c includes ectt_stubs.h, so a tagless type the harness already has is a redefinition.
         # A written-back layout puts a pragma before the typedef or an attribute before its name.
+        # The unit header is only #included, so the model, not the source text, says what it holds (#585).
+        in_uut_header = {
+            t.name
+            for t in model.types.values()
+            if t.kind == "typedef" and t.location is not None and t.location.file == harness.uut_header
+        }
         twice = [
             m.group(1)
             for d in unit.type_declarations
             if (m := re.search(r"^typedef (?:struct|union) \{.*^\}[^\n]*?(\w+);$", d, re.MULTILINE | re.DOTALL))
-            and (expose_statics or d in harness.source)
+            and (expose_statics or d in harness.source or m.group(1) in in_uut_header)
         ]
         if twice:
             raise GenError(

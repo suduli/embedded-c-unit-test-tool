@@ -59,7 +59,8 @@ def _cli(*argv: str) -> tuple[int, str, str]:
 
 
 def _project(
-    tmp_path: Path, unit: str, header: str | None = None, shared: str | None = None, generate: tuple[str, ...] = ()
+    tmp_path: Path, unit: str, header: str | None = None, shared: str | None = None, generate: tuple[str, ...] = (),
+    other: str | None = None,
 ) -> Path:
     root = tmp_path / "proj"
     (root / "src").mkdir(parents=True)
@@ -68,7 +69,11 @@ def _project(
         (root / "src" / "calc.h").write_text(header, encoding="utf-8")
     if shared is not None:
         (root / "src" / "modes.h").write_text(shared, encoding="utf-8")
-    compdb = [{"directory": str(root), "file": "src/calc.c", "arguments": ["gcc", "-I.", "-c", "src/calc.c"]}]
+    files = ["src/calc.c"]
+    if other is not None:
+        (root / "src" / "other.c").write_text(other, encoding="utf-8")
+        files.append("src/other.c")
+    compdb = [{"directory": str(root), "file": file, "arguments": ["gcc", "-I.", "-c", file]} for file in files]
     (tmp_path / "compile_commands.json").write_text(json.dumps(compdb), encoding="utf-8")
     code, _, err = _cli(
         "analyze", "--compdb", str(tmp_path / "compile_commands.json"), "--root", str(root),
@@ -541,6 +546,62 @@ def test_programmed_stubs_name_a_packed_struct_they_would_define_twice(tmp_path:
     )
     code, err = _programmed(tmp_path, "ana", "programmed", "cfg_t")
     assert code != EXIT_SUCCESS and "type(s) cfg_t:" in err and "second time" in err, err
+
+
+def _recorded_by_another_unit(tmp_path: Path, parameter: str, header: str, shared: str | None = None) -> Path:
+    """``calc.c`` only passes a ``cfg_t`` to ``hal_set``; ``other.c`` is what puts the type into the model."""
+    argument = "&c" if "*" in parameter else "c"
+    include = f'#include "src/{"calc.h" if shared is None else "modes.h"}"\n'
+    return _project(
+        tmp_path,
+        f"{include}void run(void) {{ cfg_t c = {{1}}; hal_set({argument}); }}\n",
+        header=header, shared=shared, other=f"{include}int other(cfg_t c) {{ return c.a; }}\n",
+    )
+
+
+def _passes(tmp_path: Path, root: Path) -> None:
+    code, out, err = _cli(
+        "build-run", "--root", str(root), "--unit", "src/calc.c", "--harness", str(_harness(tmp_path).parent),
+        "--output", str(tmp_path / "build"), "--test-cases", str(tmp_path / "calc.tests"),
+    )
+    assert code == EXIT_SUCCESS, out + err
+    assert json.loads(out)["outcome"] == "pass"
+
+
+@pytest.mark.parametrize("parameter", ["cfg_t", "const cfg_t *"])
+@pytest.mark.parametrize("keyword", ["struct", "union"])
+def test_programmed_stubs_name_a_header_type_only_another_unit_records(
+    tmp_path: Path, keyword: str, parameter: str
+) -> None:
+    """verifies: TOOL-STB-030 - the harness includes the unit header, so ectt_stubs.h would define it twice (#585)."""
+    definition = f"typedef {keyword} {{ int a; }} cfg_t;\n"
+    _recorded_by_another_unit(
+        tmp_path, parameter, f"#pragma once\n{definition}void hal_set({parameter} c);\nvoid run(void);\n"
+    )
+    code, err = _programmed(tmp_path, "ana", "refused", parameter)
+    assert code != EXIT_SUCCESS and "type(s) cfg_t:" in err and "second time" in err, err
+    assert not (tmp_path / "refused" / "calc").exists()
+
+
+def test_a_named_header_supplies_the_type_only_another_unit_records(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - the way out the refusal names (#585)."""
+    root = _recorded_by_another_unit(
+        tmp_path, "cfg_t", f"#pragma once\n{CFG}void hal_set(cfg_t c);\nvoid run(void);\n"
+    )
+    code, err = _programmed(tmp_path, "ana", "gen", "cfg_t", "--headers", '["src/calc.h"]')
+    assert code == EXIT_SUCCESS, err
+    _passes(tmp_path, root)
+
+
+def test_programmed_stubs_define_a_type_the_unit_header_does_not_hold(tmp_path: Path) -> None:
+    """verifies: TOOL-STB-030 - the header exists without the type, so ectt_stubs.h is its one definition (#585)."""
+    root = _recorded_by_another_unit(
+        tmp_path, "cfg_t", "#pragma once\nvoid run(void);\n",
+        shared=f"#pragma once\n{CFG}void hal_set(cfg_t c);\n",
+    )
+    code, err = _programmed(tmp_path, "ana", "gen", "cfg_t")
+    assert code == EXIT_SUCCESS, err
+    _passes(tmp_path, root)
 
 
 def test_programmed_stubs_still_define_a_struct_the_harness_does_not(tmp_path: Path) -> None:
