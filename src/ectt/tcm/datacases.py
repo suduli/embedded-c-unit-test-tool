@@ -28,7 +28,6 @@ DSN-TCM-020, DSN-TCM-110.
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import tempfile
 from collections.abc import Mapping
@@ -37,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from ectt.core.determinism import canonical_json_bytes
+from ectt.core.fs import replace_file
 from ectt.prj.errors import CommentPreservationError
 from ectt.prj.model import FileKind, dispatch_schema_version
 from ectt.prj.yaml_adapter import (
@@ -837,5 +837,8 @@ def save_test_cases_file(
     ) as handle:
         handle.write(payload)
         temp_path = Path(handle.name)
-    os.replace(temp_path, target)
+    try:
+        replace_file(temp_path, target)
+    finally:
+        temp_path.unlink(missing_ok=True)
     return target

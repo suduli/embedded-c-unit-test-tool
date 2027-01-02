@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ectt.core.errors import CancellationToken
+from ectt.core.fs import replace_file
 from ectt.prj.errors import (
     CommentPreservationError,
     ProjectError,
@@ -436,7 +437,7 @@ class Project:
                 f.write(new_bytes)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(temp_path, target_path)
+            replace_file(temp_path, target_path)
         except Exception:
             if temp_path is not None and temp_path.exists():
                 with contextlib.suppress(OSError):

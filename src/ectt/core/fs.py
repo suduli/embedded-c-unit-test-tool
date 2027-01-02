@@ -19,6 +19,7 @@ import contextlib
 import hashlib
 import os
 import tempfile
+import time
 from collections.abc import Iterator, Sequence
 from pathlib import Path, PureWindowsPath
 from typing import IO, Any, ClassVar
@@ -38,11 +39,30 @@ __all__ = [
     "UnmarkedOutputRootError",
     "OutputRoot",
     "SourceTree",
+    "replace_file",
 ]
 
 DEFAULT_OUTPUT_REL_PATH = Path("build/ectt")
 MARKER_FILENAME = ".ectt-marker"
 GITIGNORE_FILENAME = ".gitignore"
+
+# Windows refuses a replace while another handle (a scanner, an indexer) is open on
+# either file: 5 for the target, 32 for the source. About 0.6 s in all.
+_HELD_WINERRORS = (5, 32)
+_RETRY_DELAYS = (0.01, 0.02, 0.04, 0.08, 0.16, 0.32)
+
+
+def replace_file(source: Path | str, target: Path | str) -> None:
+    """``os.replace`` that waits out a file briefly held by something else."""
+    for delay in _RETRY_DELAYS:
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in _HELD_WINERRORS:
+                raise
+            time.sleep(delay)
+    os.replace(source, target)
 
 
 class CoreFsError(CoreError):
@@ -208,7 +228,7 @@ class OutputRoot:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(temp_path, file_path)
+            replace_file(temp_path, file_path)
         except Exception:
             if temp_path.exists():
                 with contextlib.suppress(OSError):
@@ -308,7 +328,7 @@ class OutputRoot:
                 f.write(data_bytes)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(temp_path, target_path)
+            replace_file(temp_path, target_path)
         except Exception:
             if temp_path.exists():
                 with contextlib.suppress(OSError):

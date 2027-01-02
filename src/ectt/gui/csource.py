@@ -14,6 +14,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from ectt.core.fs import replace_file
+
 __all__ = ["LIMIT", "SourceFile", "encode", "read_source", "write_source"]
 
 #: A larger file is not a test file; reading it would hold up the window.
@@ -69,6 +71,6 @@ def write_source(path: Path, data: bytes) -> None:
             out.write(data)
         if target.exists():
             shutil.copymode(target, temporary)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         Path(temporary).unlink(missing_ok=True)
