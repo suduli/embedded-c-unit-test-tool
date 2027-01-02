@@ -166,15 +166,18 @@ def _unit_declarations(
     return _declarations_for(signatures, types)
 
 
-def _defined_in(headers: Collection[str], types: Mapping[str, TypeModel]) -> dict[str, None]:
-    """The definitions that ``headers`` themselves hold, spelled as the include block would spell them."""
-    held = [
-        FunctionSignature("held", f"ref:{key}")  # only its type matters
-        for key, model in types.items()
-        if model.location is not None and model.location.file in headers
-    ]
-    # Only a definition may not be repeated; C allows the same typedef twice.
-    return dict.fromkeys(text for text in _declarations_for(held, types) if "{" in text)
+def _defined_in_headers(types: Mapping[str, TypeModel]) -> dict[str, str]:
+    """Each definition that a header of the project holds, as the include block would spell it, and that header."""
+    found: dict[str, str] = {}
+    for key, model in types.items():
+        where = model.location
+        if where is None or where.origin == "external" or where.file.endswith(".c"):
+            continue
+        # Only a definition may not be repeated; C allows the same typedef twice.
+        for text in _declarations_for([FunctionSignature("held", f"ref:{key}")], types):
+            if "{" in text:
+                found.setdefault(text, where.file)
+    return found
 
 
 def _uut_include_block(
@@ -190,12 +193,12 @@ def _uut_include_block(
 
     The model does not say whether the unit has a header, so the compiler decides (#541).
     ``standalone`` is for a file with no global block of its own that may be C++ (#544):
-    the fallback then declares the globals too, with C linkage. What ``stub_headers`` define is taken from them:
-    the harness includes them with the stubs, and a second definition does not compile.
+    the fallback then declares the globals too, with C linkage. With ``stub_headers``, a type that a header
+    of the project defines is included from it: they can reach that header too, and a second definition does not compile.
     """
     declarations = _unit_declarations(functions, types, exposures)
-    provided = _defined_in(stub_headers, types) if stub_headers else {}
-    shared = [f'#include "{name}"' for name in stub_headers if any(text in provided for text in declarations)]
+    provided = _defined_in_headers(types) if stub_headers else {}
+    shared = [f'#include "{name}"' for name in dict.fromkeys(provided[t] for t in declarations if t in provided)]
     prototypes = [
         f"{FunctionSignature(fn.name, fn.return_type, fn.parameters).signature_text()};" for fn in _declarable(functions)
     ]

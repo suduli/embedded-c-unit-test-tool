@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import time
 from collections.abc import Callable, Iterator
@@ -28,17 +29,35 @@ from PySide6.QtWidgets import (
 from ectt.gui import settings
 from ectt.gui.guide import path_states
 from ectt.gui.window import MainWindow
+from ectt.prj.environments import (
+    ENVIRONMENT_FRAMEWORKS,
+    Environment,
+    create_environment,
+)
+from ectt.prj.project import Project
+from ectt.tcm.datacases import (
+    DataDrivenTestCase,
+    TestCaseExpected,
+    TestCaseInputs,
+    TestCasesFile,
+    refresh_digest,
+    save_test_cases_file,
+)
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 
 HEADER = """#ifndef MOTOR_H
 #define MOTOR_H
 #include <stdint.h>
-typedef enum { MODE_OFF, MODE_SLOW, MODE_FAST } Mode;
-typedef struct { int16_t speed; uint8_t gear; } Motor;
+#include "types.h"
 extern int fault_count;
 int read_sensor(int id);
 #endif
+"""
+TYPES = """#pragma once
+#include <stdint.h>
+typedef enum { MODE_OFF, MODE_SLOW, MODE_FAST } Mode;
+typedef struct { int16_t speed; uint8_t gear; } Motor;
 """
 SOURCE = """#include "motor.h"
 int fault_count = 0;
@@ -80,6 +99,7 @@ def folder(tmp_path: Path) -> Path:
     (root / "include").mkdir(parents=True)
     (root / "src").mkdir()
     (root / "include" / "motor.h").write_text(HEADER, encoding="utf-8")
+    (root / "include" / "types.h").write_text(TYPES, encoding="utf-8")
     (root / "src" / "motor.c").write_text(SOURCE, encoding="utf-8")
     return root
 
@@ -236,6 +256,36 @@ def test_a_float_has_a_tolerance_and_an_outside_call_gets_an_answer(
     _enter(window, ("stubs", "read_sensor", ""), "41")
     _enter(window, ("return", "", ""), "42")
     assert _run(window)[0].startswith("Passed: 1")
+
+
+def test_a_project_made_earlier_keeps_its_flags_and_its_one_test_file(
+    window: MainWindow, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unit = "src/motor.c"
+    source = folder / "src" / "motor.c"
+    source.write_text(SOURCE + "int limit(int x) { return x + LIMIT; }\n", encoding="utf-8")  # only the flags define it
+    entry = {"directory": str(folder), "file": unit, "arguments": ["gcc", "-DLIMIT=7", "-Iinclude", "-c", unit]}
+    (folder / "compile_commands.json").write_text(json.dumps([entry]), encoding="utf-8")
+    project = Project.create(folder, name="Earlier")
+    create_environment(project, Environment("host", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(unit,)))
+    case = DataDrivenTestCase(
+        case_id="old.one", unit=unit, function="clamp", inputs=TestCaseInputs(parameters={"value": "5", "low": "0"}),
+        expected=TestCaseExpected(return_value="5"), stubs=(),
+    )
+    (folder / "tests").mkdir()
+    mine = folder / "tests" / "my own name.tests"
+    save_test_cases_file(TestCasesFile("1", (refresh_digest(case),)), mine)
+
+    _open(window, folder, monkeypatch)
+    _choose(window, "clamp")
+    guide = window.guide
+    assert guide.case == "old.one" and guide.editors["parameters", "value", ""].text() == "5"
+    _choose(window, "limit")  # no test yet, in a unit that has a test file
+    _enter(window, ("parameters", "x", ""), "1")
+    _enter(window, ("return", "", ""), "8")
+    assert _run(window)[0].startswith("Passed: 1")
+    assert list(folder.rglob("*.tests")) == [mine]
+    assert "old.one" in mine.read_text(encoding="utf-8")
 
 
 def test_a_crash_does_not_mark_a_value_as_expected(

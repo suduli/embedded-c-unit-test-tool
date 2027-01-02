@@ -29,13 +29,13 @@ Comments, strings and preprocessor lines are left out. `function-list` gives the
 
 ## Rules
 
-- A folder without a compilation database is read as it is: each `.c` file, with every folder that holds a header as an include folder. Folders that start with `.` or `build` are left out. With a compilation database, **All tools** is still the way in.
+- A folder without a compilation database is read as it is: each `.c` file, with every folder that holds a header as an include folder. Folders that start with `.` or `build` are left out. A `compile_commands.json` in the folder or in its `build` folder is used instead, with its flags.
 - A wrong folder is not changed: a project is written only after code was read.
 - A file that cannot be read does not stop the others. Its name and the compiler's reason are shown.
 - A way counts as done only when its decision went both ways. One way is shown as "not every way yet".
 - Source edited since it was read is read again before a run.
 - Unsaved values are asked about before they would be lost.
-- The stand-ins and the harness need the same types. When the unit has no header of its own, the harness takes the types that the stubs' header defines from that header. Before, both defined them and the build failed.
+- The stand-ins and the harness need the same types. When the unit has no header of its own, the harness includes the project header that defines a type instead of writing the type again. Before, both defined them and the build failed.
 
 ## All tools
 

@@ -131,16 +131,15 @@ def test_a_hand_written_stubs_file_is_kept_byte_for_byte(app_instance: QApplicat
     assert not asked and (folder / "stubs.c").read_bytes() == mine
 
 
-@pytest.mark.parametrize("direct", [True, False])
-def test_a_type_of_the_stubs_header_is_taken_from_it_and_a_deeper_clash_is_explained(
-    app_instance: QApplication, tmp_path: Path, direct: bool
+@pytest.mark.parametrize("guarded", [True, False])
+def test_a_type_of_a_shared_header_is_included_and_a_header_without_a_guard_is_explained(
+    app_instance: QApplication, tmp_path: Path, guarded: bool
 ) -> None:
     point = "struct pt { int x; };\n"
-    holds = point if direct else '#include "point.h"\n'
-    header = f"#ifndef D\n#define D\n{holds}struct pt get_point(void);\nvoid put(struct pt p);\n#endif\n"
+    header = '#ifndef D\n#define D\n#include "point.h"\nstruct pt get_point(void);\nvoid put(struct pt p);\n#endif\n'
     code = '#include "dep.h"\nint calc(int a) { put(get_point()); return a; }\nstruct pt mine(struct pt p) { return p; }\n'
     root = _project(tmp_path, False, code, header, StubSpec(name="put", mode="default", expect_calls="1"),
-                    {"point.h": f"#ifndef P\n#define P\n{point}#endif\n"})
+                    {"point.h": f"#ifndef P\n#define P\n{point}#endif\n" if guarded else point})
     refused: list[str] = []
 
     window = MainWindow()
@@ -149,7 +148,7 @@ def test_a_type_of_the_stubs_header_is_taken_from_it_and_a_deeper_clash_is_expla
     window.tree.cflags.setText('["-std=gnu17"]')
     _window, _asked = _run(app_instance, tmp_path, root, True, window)
 
-    if direct:
+    if guarded:
         assert not refused and window.tree.tree is not None
         assert window.tree.tree.node.counts["pass"] == 1, window.tree.console.toPlainText()
         return
