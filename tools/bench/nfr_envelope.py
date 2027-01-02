@@ -1,4 +1,4 @@
-"""Measure the WP-CORE-05 envelope: TOOL-NFR-030, 050 and 150.
+"""Measure the WP-CORE-05 envelope: TOOL-NFR-030, 040, 050 and 150.
 
 Reports numbers; it does not pass or fail. The thresholds of NFR-030 and
 NFR-150 are provisional until post-pilot calibration (decision D-04).
@@ -12,19 +12,20 @@ What is measured:
   analysis model and write its harness (no compile, no link);
 * scale: the same analysis over ``--units`` translation units, then write and
   read back ``--cases`` test cases spread over one ``.tests`` file per unit;
-* memory: peak resident size of this process.
-
-Not measured: TOOL-NFR-040 (re-running a compiled suite), which needs a build
-port that the tool does not ship yet.
+* memory: peak resident size of this process;
+* re-run: a second ``build-run`` of an unchanged harness with ``--suite``
+  hand-written tests (needs gcc on PATH; ``null`` without it).
 """
 
 from __future__ import annotations
 
 import argparse
 import ctypes
+import io
 import json
 import os
 import platform
+import shutil
 import sys
 import tempfile
 import time
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from ectt.ana import frontend, persist
+from ectt.cli.dispatch import run
 from ectt.core.determinism import FixedClock
 from ectt.core.fs import OutputRoot
 from ectt.gen.harness_run import write_harness_and_stubs
@@ -129,6 +131,41 @@ def measure_scale(work: Path, units: int, cases: int, lines: int) -> dict[str, f
     }
 
 
+def _cli(*argv: str) -> None:
+    out, err = io.StringIO(), io.StringIO()
+    if run(list(argv), stdout=out, stderr=err) != 0:
+        raise RuntimeError(f"{argv[0]} failed: {err.getvalue() or out.getvalue()}")
+
+
+def measure_rerun(work: Path, suite: int) -> float:
+    """Seconds for the second ``build-run`` of an unchanged suite (TOOL-NFR-040)."""
+    root = work / "run-src"
+    root.mkdir()
+    (root / "u.h").write_text("int u0_f0(int a, int b);\n", encoding="utf-8", newline="\n")
+    (root / "u.c").write_text('#include "u.h"\n' + _function("u0_f0"), encoding="utf-8", newline="\n")
+    database = work / "compile_commands.json"
+    entry = {"directory": str(root), "file": "u.c", "arguments": ["gcc", "-c", "u.c"]}
+    database.write_text(json.dumps([entry]), encoding="utf-8")
+    _cli("analyze", "--compdb", str(database), "--root", str(root), "--output", str(work / "run-ana"),
+         "--system-headers-from", "gcc")
+    _cli("generate-harness", "--analysis", str(work / "run-ana" / "analysis.json"), "--unit", "u.c",
+         "--output", str(work / "run-gen"))
+    harness = work / "run-gen" / "u" / "harness.c"
+    text = harness.read_text(encoding="utf-8")
+    at = text.index("/* ectt:user-region: test-cases end */")
+    tests = "".join(
+        f'void ectt_test_t{i}(void) {{ if (u0_f0(1, 2) != 3) ectt_fail("sum", "3", "other", "t.c", 1u); }}\n'
+        for i in range(suite)
+    )
+    harness.write_text(text[:at] + tests + text[at:], encoding="utf-8", newline="\n")
+    command = ("build-run", "--root", str(root), "--unit", "u.c", "--harness", str(harness.parent),
+               "--output", str(work / "run-out"))
+    _cli(*command)
+    started = time.perf_counter()
+    _cli(*command)
+    return time.perf_counter() - started
+
+
 def peak_memory_mib() -> float:
     if sys.platform == "win32":
         from ctypes import wintypes
@@ -162,11 +199,14 @@ def peak_memory_mib() -> float:
     return peak / 2**20 if sys.platform == "darwin" else peak / 2**10
 
 
-def measure(units: int, cases: int, lines: int) -> dict[str, Any]:
+def measure(units: int, cases: int, lines: int, suite: int = 100) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         environment = measure_environment(work, lines)
         scale = measure_scale(work, units, cases, lines)
+        # Peak memory is read before the re-run: it describes the analysis, not the builds.
+        peak = peak_memory_mib()
+        rerun = round(measure_rerun(work, suite), 2) if shutil.which("gcc") else None
     return {
         "platform": f"{platform.system()} {platform.release()}",
         "processor_count": os.cpu_count(),
@@ -174,7 +214,8 @@ def measure(units: int, cases: int, lines: int) -> dict[str, Any]:
         "size": {"units": units, "test_cases": cases, "lines_per_unit": lines},
         "environment_one_unit_seconds": round(environment, 2),
         "scale": {key: round(value, 2) for key, value in scale.items()},
-        "peak_memory_mib": round(peak_memory_mib(), 1),
+        "peak_memory_mib": round(peak, 1),
+        "rerun_suite": {"tests": suite, "seconds": rerun},
     }
 
 
@@ -183,8 +224,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--units", type=int, default=500)
     parser.add_argument("--cases", type=int, default=10_000)
     parser.add_argument("--lines", type=int, default=1000)
+    parser.add_argument("--suite", type=int, default=100)
     args = parser.parse_args(argv)
-    print(json.dumps(measure(args.units, args.cases, args.lines), indent=1))
+    print(json.dumps(measure(args.units, args.cases, args.lines, args.suite), indent=1))
     return 0
 
 

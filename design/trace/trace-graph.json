@@ -1693,7 +1693,7 @@
       "priority": "M",
       "phase": "P2",
       "verification": "D",
-      "text": "[PROVISIONAL, calibrate before WP-CORE-05 exits P2] Environment creation for a single translation unit of 1000 lines shall complete in under 30 seconds on typical developer hardware.",
+      "text": "Environment creation for a single translation unit of 1000 lines shall complete in under 30 seconds on typical developer hardware.",
       "satisfied_by": [
         "DSN-CORE-130"
       ]
@@ -1704,7 +1704,7 @@
       "priority": "S",
       "phase": "P2",
       "verification": "D",
-      "text": "[PROVISIONAL, calibrate before WP-CORE-05 exits P2] Incremental re-execution of an unchanged test suite of 100 test cases shall complete in under 10 seconds on host.",
+      "text": "Incremental re-execution of an unchanged test suite of 100 test cases shall complete in under 10 seconds on host.",
       "satisfied_by": [
         "DSN-CORE-130"
       ]
@@ -1825,7 +1825,7 @@
       "priority": "S",
       "phase": "P2",
       "verification": "D",
-      "text": "[PROVISIONAL, calibrate before WP-CORE-05 exits P2] The tool shall operate within a documented memory ceiling on a project of the scale defined in TOOL-NFR-050, and shall degrade predictably rather than exhausting host memory.",
+      "text": "The tool shall operate within 2 GiB of peak resident memory, summed over its processes, on a project of the scale defined in TOOL-NFR-050, and shall degrade predictably rather than exhausting host memory.",
       "satisfied_by": [
         "DSN-CORE-140"
       ]
