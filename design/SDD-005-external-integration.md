@@ -6,7 +6,7 @@
 **Upstream:** SRS-001 v0.1, ADR-001 (accepted 2026-09-19; corrections dated 2026-10-17), ADR-006, ADR-008
 **Constrains:** ADR-003 (symbolic execution engine), ADR-004 (coverage backend), ADR-005 (license selection), ADR-007 (distribution and packaging)
 
-**Correction note, 2026-10-17:** Responds to DR-21–23: LibTooling isolation, dependency facts, and artifact-specific licensing/runtime eligibility. The project license conflict in §3.2 remains unresolved pending the owner decision. Historical acceptance dates and dated observations remain history; these edits correct the document baseline and do not assert implementation or new approval.
+**Correction note, 2026-10-17:** Responds to DR-21–23: LibTooling isolation, dependency facts, and artifact-specific licensing/runtime eligibility. The project license conflict in §3.2 remains unresolved pending the owner decision. *Resolved 2026-11-21 (D-01, ADR-005): the project licence is Apache-2.0; that statement is historical.* Historical acceptance dates and dated observations remain history; these edits correct the document baseline and do not assert implementation or new approval.
 
 ---
 
@@ -45,8 +45,8 @@ does is make those decisions *smaller* by fixing the constraints they must
 satisfy in advance.
 
 It also does not list dependencies of the tool's own implementation language or
-GUI toolkit. Those follow ADR-001, which is unresolved, and adding them now
-would presume its outcome.
+GUI toolkit. Those follow ADR-001 (accepted 2026-09-19: Python and PySide6) and
+are not listed here.
 
 ### 1.2 Why "Google Test and equivalent" is the wrong frame, slightly
 
