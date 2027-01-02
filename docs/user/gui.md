@@ -130,10 +130,10 @@ put the cursor on it and press Enter, to open the source there.
 ## Test cases tab
 
 The **Test cases** tab shows one row per case of the function chosen with **Edit tests**: its parameters, the initial
-value of each global the function accesses, the expected return value and the expected final globals. Columns and
-types come from the analysis file given in the tree's **Run settings**; without one, only the values the cases already hold have
+value of each global the function accesses, the expected return value, the expected final globals and what the function
+must have written through its parameters (`<name> out`). Columns and types come from the analysis file given in the tree's **Run settings**; without one, only the values the cases already hold have
 columns. Some values cannot be changed here (hover for the reason): a structured return or a
-global the harness cannot use. A float result can be edited only where the case already has a tolerance for it, and no
+global the harness cannot use. A float result or output can be edited only where the case already has a tolerance for it, and no
 case is added to a function with a parameter the editor cannot give, or without an analysis file when it has no case yet.
 
 A struct, union or array has one column; choosing its cell opens its members and elements in a tree under the table,
@@ -141,9 +141,22 @@ to any depth. Enumerations are chosen by name, and a number outside its type, or
 needed, is refused with the reason; a name or C expression is accepted and judged by the compiler. Giving a value to
 one member of a union drops the others. In the tree, Enter or F2 edits the value and the arrow keys open and close
 nodes. An array, struct or union parameter with no member given can instead be typed in its cell as one C expression,
-such as the name of a global. Unnamed members, a structured return and output parameters are not offered. A pointer
-parameter, or a pointer member of a parameter, is typed as a C expression; a pointer or `long double` member of a global
-cannot be set or checked. The first 1024 elements of an array are shown.
+such as the name of a global. Unnamed members and a structured return are not offered. A pointer member of a parameter
+is typed as a C expression; a pointer or `long double` member of a global or an output cannot be set or checked. The
+first 1024 elements of an array are shown.
+
+A pointer parameter (or `a[]`) takes a number of elements or a C expression. Choose its cell and set **Elements**, or
+type the number in brackets in the cell, such as `[8]`: the tool makes that many elements, 1 to 1024, and passes their
+address. The tree then shows `[0]` to `[7]`; an element left blank is zero. With 0 elements the cell is typed as a C
+expression, such as `NULL` or the address of a global. A smaller number drops the values beyond it, and an expression or a
+blank drops them all, expected outputs included. A pointer to `void`, a function, another pointer or a type the analysis
+does not know takes only an expression.
+
+**Output parameters**: the `<name> out` column holds what each element must be after the call; blank ones are not
+checked. It is there for a pointer parameter the function can write through and for an array parameter, not for a pointer
+to `const`. A pointer needs its number of elements first, and nothing can be expected of a parameter given as a C
+expression.
+
 **Reload** reads the file again. A blank cell means "not given". The **Notes** column names a parameter with no value.
 
 **Add** and **Copy** create a case with an id the tool picks; a copy keeps the stubs, requirements and suites.
@@ -157,7 +170,7 @@ integer inputs; every combination becomes a case, as ranged inputs do in the eng
 case expects. **Boundary values only** gives lowest, lowest + 1, the middle, highest - 1 and highest instead, one input
 at a time or in every combination, optionally with the values just outside the range marked as robustness cases; their
 expected results are left blank. A case saved without expected results does not check them (expected stub calls, argument values and call order are
-still checked), so give them before you save; a float global saved blank also loses its tolerance, which only the `.tests` file can give back. The dialog says how many cases will be created before it creates them, and refuses more
+still checked), so give them before you save; a float global or output saved blank also loses its tolerance, which only the `.tests` file can give back. The dialog says how many cases will be created before it creates them, and refuses more
 than 1000. Nothing reaches the file until **Save**. Members of structured inputs and float inputs take no range.
 
 Static functions are not offered yet.

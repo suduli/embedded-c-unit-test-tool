@@ -1,4 +1,4 @@
-# implements: TOOL-STB-040, TOOL-STB-050, TOOL-TCD-090
+# implements: TOOL-STB-040, TOOL-STB-050, TOOL-TCD-050, TOOL-TCD-090
 """Per-case test bodies: stub programming, expectation checks, protocol markers (A2).
 
 Wires the WP-GEN-07 stub API (``render_stub_setup`` and
@@ -64,6 +64,7 @@ __all__ = [
     "render_global_init_lines",
     "render_harness_interface_header",
     "render_local_argument_lines",
+    "render_output_check_lines",
     "render_selectable_cases",
     "render_state_reset_registration",
     "render_uut_call_lines",
@@ -117,10 +118,11 @@ class GlobalValue:
 
 @dataclass(frozen=True)
 class LocalArgument:
-    """A struct, union or array argument built member by member before the call."""
+    """A struct, union, array or pointed-to argument built member by member before the call."""
 
     name: str  # the parameter's
-    declaration: str
+    c_type: str
+    suffix: str  # array bounds, which follow the name in a declaration
     #: ``name`` is the member or element of the local object, ``ectt_arg_<key>``.
     values: tuple[GlobalValue, ...]
 
@@ -139,6 +141,8 @@ class StubbedCase:
     global_inits: tuple[GlobalValue, ...] = ()
     global_expectations: tuple[GlobalValue, ...] = ()
     local_arguments: tuple[LocalArgument, ...] = ()
+    #: What the call must have written: ``name`` is the path below a local argument (``out[0]``).
+    output_expectations: tuple[GlobalValue, ...] = ()
     #: Every stub call of the case, in order; empty: not checked.
     call_order: tuple[str, ...] = ()
 
@@ -426,11 +430,13 @@ def _comparison_lines(
     )
 
 
-def _global_kind(value: GlobalValue, types: Mapping[str, TypeModel] | None, case_id: str) -> str:
+def _global_kind(
+    value: GlobalValue, types: Mapping[str, TypeModel] | None, case_id: str, what: str = "global"
+) -> str:
     kind = scalar_kind(value.c_type, types)
     if kind is None:
         raise GenError(
-            f"case '{case_id}': global '{value.name}' of type '{value.c_type}' is not a scalar",
+            f"case '{case_id}': {what} '{value.name}' of type '{value.c_type}' is not a scalar",
             reason="unsupported_global_type",
         )
     return kind
@@ -481,7 +487,8 @@ def render_local_argument_lines(
     for argument in arguments:
         prefix = len(f"ectt_arg_{argument.name}")
         given = ", ".join(f"{value.name[prefix:]} = ({value.value})" for value in argument.values)
-        lines.append(f"{argument.declaration} = {{{given}}};")
+        # ISO C has no empty initialiser; ``{0}`` zeroes an object of any type.
+        lines.append(f"{argument.c_type} ectt_arg_{argument.name}{argument.suffix} = {{{given or '0'}}};")
         for value in argument.values:
             kind = scalar_kind(value.c_type, types)
             if kind in ("signed", "unsigned"):
@@ -517,6 +524,29 @@ def render_global_check_lines(
                 kind=_global_kind(value, types, case_id),
                 tolerance=value.tolerance,
                 what=f"global '{value.name}'",
+                case_id=case_id,
+            )
+        )
+    return tuple(lines)
+
+
+def render_output_check_lines(
+    values: Sequence[GlobalValue],
+    types: Mapping[str, TypeModel] | None = None,
+    *,
+    case_id: str = "",
+) -> tuple[str, ...]:
+    """Compare what the call wrote into the local arguments with the expected values."""
+    lines: list[str] = []
+    for value in values:
+        lines.extend(
+            _comparison_lines(
+                assertion=f"param.{value.name}",
+                actual=f"ectt_arg_{value.name}",
+                expected=value.value,
+                kind=_global_kind(value, types, case_id, "parameter"),
+                tolerance=value.tolerance,
+                what=f"parameter '{value.name}'",
                 case_id=case_id,
             )
         )

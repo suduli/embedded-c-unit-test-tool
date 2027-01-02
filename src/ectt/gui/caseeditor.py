@@ -17,7 +17,14 @@ from ectt.gui.engine import call
 from ectt.tcm.edit import next_case_id
 from ectt.tcm.errors import ValueParseError
 from ectt.tcm.nested import parse_expected_path
-from ectt.tcm.valueshape import COMPOSITE, leaf_shape, value_problem
+from ectt.tcm.valueshape import (
+    COMPOSITE,
+    MOST_ELEMENTS,
+    element_count,
+    leaf_shape,
+    sized_shape,
+    value_problem,
+)
 
 __all__ = ["CaseEditSession", "Column"]
 
@@ -43,6 +50,11 @@ class Column:
     def composite(self) -> bool:
         return self.shape is not None and self.shape["kind"] in COMPOSITE
 
+    @property
+    def counted(self) -> bool:
+        """A pointer parameter that takes a number of elements, or what is expected of one."""
+        return self.shape is not None and self.shape["kind"] == "pointer" and "element" in self.shape
+
 
 def _column(
     section: str, name: str, type_name: str = "", editable: bool = True, why: str = "",
@@ -63,7 +75,7 @@ def _split(key: str) -> tuple[str, tuple[str | int, ...]]:
     return path.root, path.steps
 
 
-_REASONS = ("nested", "composite", "return", "unknown", "structured")
+_REASONS = ("nested", "composite", "return", "unknown", "structured", "const_output")
 
 
 def _posix(path: str) -> str:
@@ -100,8 +112,16 @@ def _columns(form: dict[str, Any] | None, cases: list[dict[str, Any]]) -> list[C
             )
             for g in form["globals"]
         ]
+        held = {_split(name)[0] for case in cases for name in case["expected_out_parameters"]}
+        columns += [
+            _column(
+                "expected_out_parameters", p["name"], p["type"], p["output"], "" if p["output"] else "const_output", p["shape"]
+            )
+            for p in form["parameters"]
+            if p["output"] or (p["name"] in held and "element" in p["shape"])
+        ]
     known = {(c.section, c.name) for c in columns}
-    trees = {(c.section, c.name) for c in columns if c.composite}
+    trees = {(c.section, c.name) for c in columns if c.composite or c.counted}
     composite = any(isinstance(case["return"], dict) for case in cases)
     for section in _TITLES:
         if section == "return":
@@ -208,6 +228,26 @@ class CaseEditSession:
         ]
         return sorted(stored, key=_natural) + list(self._new)
 
+    def shape(self, case_id: str, column: Column) -> dict[str, Any] | None:
+        """The column's shape in this case: a pointer parameter with a count is an array."""
+        if column.shape is None or not column.counted:
+            return column.shape
+        count = element_count(self._given(case_id, column)) or 0
+        return sized_shape(column.shape, count) if 0 < count <= MOST_ELEMENTS else column.shape
+
+    def _given(self, case_id: str, column: Column) -> str:
+        """What the cell of the parameter holds: a count, a C expression or nothing."""
+        return self.value(case_id, Column("parameters", column.name, ""))
+
+    def _stored_path(self, case_id: str, column: Column, path: str) -> str:
+        """``path``, or "" where the file holds ``out[0]`` as plain ``out``, as the CSV import writes it."""
+        if path != "[0]" or column.section != "expected_out_parameters" or column.shape is None or not column.counted:
+            return path
+        case = self._cases.get(self._new.get(case_id, case_id))
+        held = case[column.section] if case else {}
+        scalar = column.shape["element"]["kind"] not in COMPOSITE
+        return "" if scalar and column.name in held and column.name + path not in held else path
+
     def _stored(self, case_id: str, column: Column, path: str = "") -> str:
         case = self._cases.get(self._new.get(case_id, case_id))
         if case is None:
@@ -222,6 +262,7 @@ class CaseEditSession:
 
     def value(self, case_id: str, column: Column, path: str = "") -> str:
         """The value of the column, or of the member or element ``path`` below it."""
+        path = self._stored_path(case_id, column, path)
         key = (column.section, column.name + path)
         changes = self._changes.get(case_id, {})
         return changes[key] if key in changes else self._stored(case_id, column, path)
@@ -232,7 +273,9 @@ class CaseEditSession:
         names = set(case[column.section]) if case and column.section != "return" else set()
         names |= {name for section, name in self._changes.get(case_id, {}) if section == column.section}
         found = {}
-        for name in sorted(names):
+        if self._stored_path(case_id, column, "[0]") == "":
+            names.add(column.name + "[0]")
+        for name in sorted(names, key=_natural):
             root, steps = _split(name)
             if root == column.name and steps:
                 path = name[len(root):]
@@ -245,14 +288,20 @@ class CaseEditSession:
         if not column.editable:
             return column.why_not
         needs = (column.section, column.name) in self._tolerance
-        if path and column.shape is not None:
-            leaf = leaf_shape(column.shape, _split(column.name + path)[1])
-            if column.section != "parameters" and (leaf is None or leaf["kind"] in ("pointer", "other", "unsupported")):
+        shape = self.shape(case_id, column)
+        output = column.section == "expected_out_parameters"
+        # An array parameter given whole points to something the harness does not know either.
+        unsized = (column.counted and shape == column.shape) or (output and column.composite and self._given(case_id, column))
+        if unsized and (path or output):
+            return text_for("gui.cases.why.no_elements", name=column.name)
+        if path and shape is not None:
+            leaf = leaf_shape(shape, _split(column.name + path)[1])
+            if leaf is None or (column.section != "parameters" and leaf["kind"] in ("pointer", "other", "unsupported")):
                 return text_for("gui.cases.why.leaf")
-            needs = column.section == "expected_globals" and leaf is not None and leaf["kind"] == "float"
+            needs = column.section in ("expected_globals", "expected_out_parameters") and leaf["kind"] == "float"
         if needs:
             case = self._cases.get(self._new.get(case_id, case_id))
-            target = column.name + path or "return"
+            target = column.name + self._stored_path(case_id, column, path) or "return"
             if case is None or target not in case["tolerances"]:
                 return text_for("gui.cases.why.tolerance")
         return ""
@@ -265,25 +314,50 @@ class CaseEditSession:
         if not text.strip():
             text = ""
         steps = _split(column.name + path)[1] if path else ()
-        leaf = None if column.shape is None else leaf_shape(column.shape, steps)
+        shape = self.shape(case_id, column)
+        leaf = None if shape is None else leaf_shape(shape, steps)
         fresh = text != self.value(case_id, column, path)  # what is stored is not judged again
         if fresh and leaf is not None and leaf["kind"] not in COMPOSITE and (problem := value_problem(leaf, text)):
             return text_for("gui.values.refused", name=column.name + path, problem=problem)
-        if text and path and column.shape is not None:
-            self._leave_one_member(case_id, column, steps)
-        if text and column.composite and column.section == "parameters":
-            # A parameter is given whole or member by member, never both.
-            for other in ("",) if path else self.leaves(case_id, column):
-                self._change(case_id, column, other, "")
-        self._change(case_id, column, path, text)
+        if fresh and not path and column.section == "parameters" and (column.counted or (column.composite and text)):
+            count = element_count(text) or 0 if column.counted else 0
+            if count > MOST_ELEMENTS:
+                return text_for("gui.values.too_many", name=column.name, most=MOST_ELEMENTS)
+            if not count and text.lstrip().startswith("["):
+                problem = text_for("gui.values.not_a_value", value=text, type=column.shape["type"] if column.shape else "")
+                return text_for("gui.values.refused", name=column.name, problem=problem)
+            if count:
+                text = f"[{count}]"
+            self._drop_elements(case_id, column, count)
+        if text and path and shape is not None:
+            self._leave_one_member(case_id, column, shape, steps)
+            if column.composite and column.section == "parameters":
+                # A parameter is given whole or member by member, never both.
+                self._change(case_id, column, "", "")
+            if column.section == "expected_out_parameters" and self._stored_path(case_id, column, "[0]"):
+                # A plain ``out`` beside ``out[0]``, or for a structured value, is no expectation.
+                self._change(case_id, column, "", "")
+        self._change(case_id, column, self._stored_path(case_id, column, path), text)
         return ""
 
-    def _leave_one_member(self, case_id: str, column: Column, steps: tuple[str | int, ...]) -> None:
+    def _drop_elements(self, case_id: str, column: Column, count: int) -> None:
+        """Blank what is given and expected of the parameter's elements from ``count`` on."""
+        for section in ("parameters", "expected_out_parameters"):
+            below = Column(section, column.name, "", shape=column.shape)
+            for path in self.leaves(case_id, below):
+                step = _split(column.name + path)[1][0]
+                if not isinstance(step, int) or step >= count:
+                    self._change(case_id, below, self._stored_path(case_id, below, path), "")
+        if not count:
+            self._change(case_id, Column("expected_out_parameters", column.name, ""), "", "")
+
+    def _leave_one_member(
+        self, case_id: str, column: Column, whole: dict[str, Any], steps: tuple[str | int, ...]
+    ) -> None:
         """A union holds one member: giving one drops the others."""
-        assert column.shape is not None
         prefix = ""
         for depth, step in enumerate(steps):
-            shape = leaf_shape(column.shape, steps[:depth])
+            shape = leaf_shape(whole, steps[:depth])
             if shape is not None and shape["kind"] == "union":
                 for other in self.leaves(case_id, column):
                     rest = other[len(prefix):]
@@ -353,10 +427,11 @@ class CaseEditSession:
     def clear_expected(self, case_id: str) -> None:
         """Blank every expected value, also one that no column lets a person edit."""
         case = self._cases.get(self._new.get(case_id, case_id))
-        names = set(case["expected_globals"]) if case else set()
-        names |= {name for section, name in self._changes.get(case_id, {}) if section == "expected_globals"}
-        for name in sorted(names):
-            self._change(case_id, Column("expected_globals", "", ""), name, "")
+        for section in ("expected_globals", "expected_out_parameters"):
+            names = set(case[section]) if case else set()
+            names |= {name for changed, name in self._changes.get(case_id, {}) if changed == section}
+            for name in sorted(names):
+                self._change(case_id, Column(section, "", ""), name, "")
         self._change(case_id, Column("return", "", ""), "", "")
 
     def remove(self, case_id: str) -> None:

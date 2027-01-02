@@ -930,7 +930,8 @@ components:
           expected output parameter values, and stub behaviour and expectations.
           It is stored in plain diffable text and compiled into harness code at
           build time, so the data is the artifact under version control and the
-          C is derived.
+          C is derived. A pointer parameter is either a C expression or a count
+          of elements given by path, and expected outputs name such elements.
         satisfies: [TOOL-TCD-020, TOOL-TCD-030, TOOL-TCD-040]
         verification: [I, T]
         open: ADR-002
@@ -1979,7 +1980,8 @@ components:
           component in the product and the one users spend their day in
           (ADR-001 R-02); it is prototyped before the UI technology is frozen,
           and its data contract is the test case model of DSN-TCM-020, not a
-          GUI-private structure.
+          GUI-private structure. A pointer parameter given a count expands into
+          its elements, as input and, unless they are const, as expected output.
         satisfies: [TOOL-UIX-150, TOOL-UIX-160, TOOL-UIX-170]
         verification: T
         open: ADR-001

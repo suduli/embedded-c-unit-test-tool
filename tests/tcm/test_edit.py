@@ -58,6 +58,23 @@ def test_none_removes_and_takes_its_tolerance_along() -> None:
     assert case.inputs == RICH.inputs
 
 
+def test_an_expected_output_is_set_removed_with_its_tolerance_and_copied() -> None:
+    """verifies: TOOL-UIX-150, TOOL-TCD-040"""
+    given = replace(
+        RICH.expected, out_parameters={"out[0]": "1.5", "out[1]": "2"},
+        comparison={"g_sum": {"absolute": "0.1"}, "out[0]": {"absolute": "0.1"}},
+    )
+    doc = replace(DOC, cases=(refresh_digest(replace(RICH, expected=given)),))
+    changed, copy = apply_edits(
+        doc,
+        [edit(out_parameters={"out[0]": None, "out[1]": "3"}), edit(case_id="add.2", copy_of="add.1")],
+    ).cases
+    assert changed.expected.out_parameters == {"out[1]": "3"}
+    assert changed.expected.comparison == {"g_sum": {"absolute": "0.1"}} and not changed.stale
+    assert copy.expected == given
+    assert apply_edits(doc, [edit(out_parameters={"out[1]": "2"})]) == doc
+
+
 def test_an_edit_that_changes_nothing_keeps_the_case() -> None:
     """verifies: TOOL-UIX-150"""
     assert apply_edits(DOC, [edit(parameters={"a": "1"})]) == DOC

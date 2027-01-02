@@ -245,6 +245,49 @@ def test_the_form_marks_structs_and_floats(tmp_path: Path, monkeypatch: pytest.M
     assert form["return_needs_tolerance"] and form["globals"][0]["needs_tolerance"]
 
 
+def test_the_form_says_what_a_pointer_points_to_and_whether_it_is_an_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """verifies: TOOL-UIX-160, TOOL-TCD-040"""
+    source = (
+        b"typedef struct { int gain; } Cfg; struct hidden;\n"
+        b"int fill(const Cfg *cfg, unsigned char *buf, int a[], int b[4], int len, void *v, struct hidden *h, char **s)"
+        b" { return len; }\n"
+    )
+    monkeypatch.setitem(globals(), "SOURCE", source)
+    code, out, err = _form(tmp_path, "fill")
+    assert code == EXIT_SUCCESS, err
+    given = {p["name"]: p for p in json.loads(out)["parameters"]}
+    assert all(p["usable"] for p in given.values())
+    assert {name: p["shape"]["kind"] for name, p in given.items()} == {
+        "cfg": "pointer", "buf": "pointer", "a": "pointer", "b": "array", "len": "int",
+        "v": "pointer", "h": "pointer", "s": "pointer",
+    }
+    assert {name: p["shape"]["element"]["kind"] for name, p in given.items() if "element" in p["shape"]} == {
+        "cfg": "struct", "buf": "int", "a": "int", "b": "int",
+    }
+    assert [name for name, p in given.items() if p["output"]] == ["buf", "a", "b"]
+
+
+def test_an_expected_output_is_saved_shown_copied_and_removed(tmp_path: Path) -> None:
+    """verifies: TOOL-UIX-150, TOOL-TCD-040"""
+    _project(tmp_path, [_case("c.1", "add"), _case("c.2", "add")])
+    untouched = load_test_cases_file(tmp_path / FILE).cases[1]
+    edits = [one(parameters={"buf": "[2]", "buf[0]": "1"}, expected_out_parameters={"buf[1]": "5", "out": "8"})]
+    code, out, err = save(tmp_path, edits, show(tmp_path)["digest"])
+    assert code == EXIT_SUCCESS, err
+    shown = json.loads(out)
+    assert shown["cases"][0]["expected_out_parameters"] == {"buf[1]": "5", "out": "8"}
+    assert shown["cases"][0]["parameters"]["buf"] == "[2]" and not shown["cases"][0]["stale"]
+    assert load_test_cases_file(tmp_path / FILE).cases[1] == untouched
+
+    edits = [one(id="c.3", copy_of="c.1"), one(expected_out_parameters={"buf[1]": None})]
+    code, out, err = save(tmp_path, edits, shown["digest"])
+    assert code == EXIT_SUCCESS, err
+    outputs = {c["id"]: c["expected_out_parameters"] for c in json.loads(out)["cases"]}
+    assert outputs == {"c.1": {"out": "8"}, "c.2": {}, "c.3": {"buf[1]": "5", "out": "8"}}
+
+
 @pytest.mark.parametrize("character", ["\x7f", "\x92", "\uffff"], ids=["delete", "c1-control", "noncharacter"])
 def test_a_value_the_harness_would_refuse_for_a_control_character_is_not_saved(
     tmp_path: Path, character: str

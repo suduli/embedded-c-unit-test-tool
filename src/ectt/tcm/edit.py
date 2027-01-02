@@ -34,6 +34,7 @@ class CaseEdit:
     parameters: Mapping[str, str | None] = field(default_factory=dict)
     global_inits: Mapping[str, str | None] = field(default_factory=dict)
     global_finals: Mapping[str, str | None] = field(default_factory=dict)
+    out_parameters: Mapping[str, str | None] = field(default_factory=dict)
     return_value: str | None = None
     set_return: bool = False  # False: leave the return expectation as it is
     copy_of: str = ""  # new case only: start from this case of the same file
@@ -72,10 +73,11 @@ def _merged(values: Mapping[str, str], changes: Mapping[str, str | None]) -> dic
 def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
     old = case.expected
     finals = _merged(old.global_finals, edit.global_finals)
+    outs = _merged(old.out_parameters, edit.out_parameters)
     returns = edit.return_value if edit.set_return else old.return_value
     # The return keeps its tolerance when blanked: the generator ignores one without a value,
-    # and nothing else can add it back. A global's it refuses.
-    gone = {name for name in old.global_finals if name not in finals}
+    # and nothing else can add it back. A global's or an output's it refuses.
+    gone = {*old.global_finals, *old.out_parameters} - {*finals, *outs}
     stubs = {stub.name: stub for stub in case.stubs}
     for name, spec in edit.stubs.items():
         if spec is None:
@@ -95,6 +97,7 @@ def _apply(case: DataDrivenTestCase, edit: CaseEdit) -> DataDrivenTestCase:
             old,
             return_value=returns,
             global_finals=finals,
+            out_parameters=outs,
             comparison={target: spec for target, spec in old.comparison.items() if target not in gone},
             call_order=old.call_order if edit.call_order is None else edit.call_order,
         ),

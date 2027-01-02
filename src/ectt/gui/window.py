@@ -349,6 +349,7 @@ class MainWindow(QMainWindow):
         self.run_button.clicked.connect(self._run)
         self.tabs.currentChanged.connect(lambda _index: self.scope.update_save())
         self.project.changed.connect(self._project_changed)
+        self.scope.analysis_loaded.connect(self._analysis_loaded)
         self.tree.edit_requested.connect(self._edit_cases)
         self.editor.saved.connect(self._cases_saved)
         self.c_editor.saved.connect(self._source_saved)
@@ -471,6 +472,9 @@ class MainWindow(QMainWindow):
             if not self.tree.running and self.tree.tree is not None:
                 self.tree.forget()  # running it now would run the project before
             self.toasts.clear()  # they, and the state, speak of the project before
+            if self._shown_root:  # so does the analysis, unless it was chosen with no project open
+                self.tree.analysis.clear()
+                self.scope.forget()
             self.scope.show_navigation()  # its files are read from the open project
             if not self.tree.running and not self.build.running:
                 self.chip.set_state("idle")
@@ -819,6 +823,11 @@ class MainWindow(QMainWindow):
         self.docks["output"].show()
         self.docks["output"].raise_()
         self.output_tabs.tabBar().setFocus()
+
+    def _analysis_loaded(self, path: str) -> None:
+        self.tree.analysis.setText(path)
+        if not self.tree.running:  # the run loads the tree again when it ends
+            self.tree.load_async()
 
     def _cases_saved(self) -> None:
         self.toasts.show(text_for("gui.toast.saved"), self.editor.heading.text(), "pass")

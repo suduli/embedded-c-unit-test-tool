@@ -114,14 +114,14 @@ def test_scope_run_and_report_with_the_keyboard_alone(tmp_path: Path, monkeypatc
     _press(Qt.Key.Key_Space)
     assert "ab" in window.scope.status.text()
 
-    # Run: paste the analysis into the run settings, then F5.
+    # Run: the analysis chosen on Scope is in the run settings, which Tab reaches; then F5.
+    assert window.tree.wait_loaded()
     _press(Qt.Key.Key_1, CTRL)
     _tab_to(window.tree.lower_tabs.tabBar())
     _press(Qt.Key.Key_Right)
     _press(Qt.Key.Key_Right)
     _tab_to(window.tree.analysis)
-    QApplication.clipboard().setText(analysis)
-    _press(Qt.Key.Key_V, CTRL)
+    assert window.tree.analysis.text() == analysis
     _press(Qt.Key.Key_F5)
     assert window.tree.running
     _wait(lambda: not window.tree.running and not window.tree.loading)
