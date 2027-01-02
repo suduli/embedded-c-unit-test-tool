@@ -39,6 +39,7 @@ class Annotation:
     stale: bool = False  # some coverage was measured before the source changed and is left out
     invalidated: int = 0  # justifications that no longer apply: the source or the build changed since
     unverifiable: int = 0  # justifications not counted: what was compiled cannot be told
+    one_way: frozenset[int] = frozenset()  # lines that ran, whose decision has not gone every way
 
     @property
     def covered(self) -> int:
@@ -69,6 +70,8 @@ def annotation_from(data: dict[str, Any]) -> Annotation:
     return Annotation(
         bool(data["measured"]), str(data["reason"]), rows, "", tuple(str(p) for p in data["problems"]),
         bool(data["stale"]), len(data.get("invalidated", ())), len(data.get("unverifiable", ())),
+        frozenset(int(line["line_number"]) for line in data["lines"]
+                  if (ways := line.get("branches")) and ways["covered"] < ways["total"]),
     )
 
 

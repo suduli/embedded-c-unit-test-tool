@@ -32,6 +32,9 @@ def _own_settings(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.
         return None
     folder = tmp_path_factory.mktemp("settings")
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(folder))
+    from ectt.gui import settings
+
+    settings.store().setValue("all_tools", "true")  # most tests are about the panels; the guided page's turn it off
     return folder
 
 

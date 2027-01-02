@@ -280,7 +280,7 @@ _JUSTIFICATION_ADD_ARGUMENTS = (
 )
 
 _ANALYZE_ARGUMENTS = (
-    Argument("--compdb", required=True, help=text_for("cli.arg.analyze.compdb")),
+    Argument("--compdb", help=text_for("cli.arg.analyze.compdb")),
     Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
     Argument("--output", required=True, help=text_for("cli.arg.analyze.output")),
     Argument("--system-headers-from", help=text_for("cli.arg.analyze.system_headers_from")),
@@ -320,6 +320,10 @@ _ENVIRONMENT_LIST_ARGUMENTS = (
     Argument("--names", help=text_for("cli.arg.environment.names")),
 )
 
+_FUNCTION_LIST_ARGUMENTS = (
+    Argument("--analysis", required=True, help=text_for("cli.arg.scope.analysis")),
+    Argument("--root", required=True, help=text_for("cli.arg.analyze.root")),
+)
 _SCOPE_PREVIEW_ARGUMENTS = (
     Argument("--analysis", required=True, help=text_for("cli.arg.scope.analysis")),
     Argument("--members", required=True, help=text_for("cli.arg.scope.members")),
@@ -468,6 +472,7 @@ def default_catalogue() -> Catalogue:
         ("environment-update", text_for("cli.op.environment-update.summary"), _ENVIRONMENT_UPDATE_ARGUMENTS),
         ("environment-delete", text_for("cli.op.environment-delete.summary"), _ENVIRONMENT_DELETE_ARGUMENTS),
         ("environment-list", text_for("cli.op.environment-list.summary"), _ENVIRONMENT_LIST_ARGUMENTS),
+        ("function-list", text_for("cli.op.function-list.summary"), _FUNCTION_LIST_ARGUMENTS),
         ("scope-preview", text_for("cli.op.scope-preview.summary"), _SCOPE_PREVIEW_ARGUMENTS),
         ("scope-create", text_for("cli.op.scope-create.summary"), _SCOPE_CREATE_ARGUMENTS),
         ("scope-list", text_for("cli.op.scope-list.summary"), _SCOPE_LIST_ARGUMENTS),

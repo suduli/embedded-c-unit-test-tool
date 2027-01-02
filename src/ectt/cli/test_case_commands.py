@@ -60,6 +60,7 @@ _REQUIRED = ("id", "unit", "function")
 _MAPS = {
     "parameters": "parameters", "globals": "global_inits",
     "expected_globals": "global_finals", "expected_out_parameters": "out_parameters",
+    "tolerances": "tolerances",
 }
 _EDIT_KEYS = frozenset({*_REQUIRED, *_MAPS, "return", "copy_of", "robustness", "stubs", "call_order"})
 #: generate-harness refuses a value holding one of these, so such a case is not written.
@@ -239,7 +240,7 @@ def _shown(case: DataDrivenTestCase) -> dict[str, Any]:
         "stubs": [stub.name for stub in case.stubs],
         "stub_specs": {stub.name: stub_to_dict(stub) for stub in case.stubs},
         "call_order": list(case.expected.call_order),
-        "tolerances": sorted(case.expected.comparison),
+        "tolerances": {target: spec.get("absolute", "") for target, spec in case.expected.comparison.items()},
     }
 
 

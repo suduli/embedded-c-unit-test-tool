@@ -289,7 +289,6 @@ class CaseEditSession:
         """Why this cell cannot be changed, or ``""`` when it can."""
         if not column.editable:
             return column.why_not
-        needs = (column.section, column.name) in self._tolerance
         shape = self.shape(case_id, column)
         output = column.section == "expected_out_parameters"
         # An array parameter given whole points to something the harness does not know either.
@@ -300,13 +299,29 @@ class CaseEditSession:
             leaf = leaf_shape(shape, _split(column.name + path)[1])
             if leaf is None or (column.section != "parameters" and leaf["kind"] in ("pointer", "other", "unsupported")):
                 return text_for("gui.cases.why.leaf")
-            needs = column.section in ("expected_globals", "expected_out_parameters") and leaf["kind"] == "float"
-        if needs:
-            case = self._cases.get(self._new.get(case_id, case_id))
-            target = column.name + self._stored_path(case_id, column, path) or "return"
-            if case is None or target not in case["tolerances"]:
-                return text_for("gui.cases.why.tolerance")
+        if self.needs_tolerance(case_id, column, path) and not self.tolerance(case_id, column, path):
+            return text_for("gui.cases.why.tolerance")
         return ""
+
+    def needs_tolerance(self, case_id: str, column: Column, path: str = "") -> bool:
+        """Whether this expected value is a fraction, which is only ever compared within a tolerance."""
+        shape = self.shape(case_id, column)
+        if path and shape is not None:
+            leaf = leaf_shape(shape, _split(column.name + path)[1])
+            return (leaf is not None and leaf["kind"] == "float"
+                    and column.section in ("expected_globals", "expected_out_parameters"))
+        return (column.section, column.name) in self._tolerance
+
+    def _tolerance_of(self, case_id: str, column: Column, path: str) -> Column:
+        return Column("tolerances", column.name + self._stored_path(case_id, column, path) or "return", "")
+
+    def tolerance(self, case_id: str, column: Column, path: str = "") -> str:
+        """How far off the expected value may be; "" when nothing says so."""
+        return self.value(case_id, self._tolerance_of(case_id, column, path))
+
+    def set_tolerance(self, case_id: str, column: Column, text: str, path: str = "") -> None:
+        if case_id in self.rows():
+            self._change(case_id, self._tolerance_of(case_id, column, path), "", text.strip())
 
     def set_value(self, case_id: str, column: Column, text: str, path: str = "") -> str:
         """Hold the edit; ``""`` when held, else why the text cannot be a value of the type."""

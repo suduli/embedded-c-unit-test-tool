@@ -367,6 +367,8 @@ ectt coverage-annotate --root . --environment host --unit src/a.c
 ```
 
 Each line of the unit is `covered` (executed), `partial` (executed, but a block of it was not) or `uncovered`.
+A line that ran and decides something also has `branches`: how many ways it can go (`total`) and how many of them
+were taken (`covered`), when the environment measures branches.
 When a line was executed in several runs, the counts add up, and a block counts as unexecuted if any run left it
 unexecuted. A line that did not run, and that a justification of what was compiled covers, is `justified` and carries
 its `justification_id` (see `justification-add`); a line that ran is never shown as justified. `justifications` is
@@ -684,6 +686,19 @@ every problem named) if any is missing or unusable, so a run over a subset never
 | `--root` | yes | project root directory |
 | `--names` | no | JSON list of environment names to select; any unusable one refuses the whole selection |
 
+## `function-list`
+
+List every function of an analysis with the C keywords it uses, as JSON. Each function has its `signature`, whether it
+is `static`, its `callers` in the same file, the functions it calls that are defined elsewhere (`calls_outside`), its
+`keywords`, the keywords behind each parameter and the result (`words`: `uint8_t` is `unsigned char`), and its `paths`:
+each `if`, `else`, `case`, `default`, `for`, `while` and `?:` with its line. `keywords` lists each keyword in use, what it
+means for a test, and how many functions use it.
+
+| option | required | value |
+|---|---|---|
+| `--analysis` | yes | analysis model JSON file |
+| `--root` | yes | project root; the sources are read from it |
+
 ## `scope-preview`
 
 Show, before anything is built, what a set of units would link and what it would need stubbed: calls to a function
@@ -757,7 +772,7 @@ not checked.
 
 Add, change, copy or remove cases of one `.tests` file and print it as `test-case-show` does. Each edit names `id`,
 `unit` and `function`; it may give `parameters`, `globals`, `return`, `expected_globals` and `expected_out_parameters` (path to value) (a text sets the value,
-`null` removes it, a name left out stays), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text), `expect_args` (parameter name to a list of values, one per call, `""` for a call not checked) and `out_parameters` (parameter name to value). `call_order` is a list of dependency names; `[]` or `null` removes it. A value that is not a plain C expression, an expected argument with a quote or backslash, a name that is not a C identifier, and any other key, are refused. Save does not read the analysis: a setting or call order for a function that is not a dependency of the unit, a return value for a `void` function, a number for a struct or union return, an argument that cannot be compared or an output parameter the stub does not have is saved, and `generate-harness` then refuses the whole unit, naming the case. Only edited cases change. The save is refused
+`null` removes it, a name left out stays), `tolerances` (expected value to how far off it may be, for `float` and `double`; `return` names the result), `robustness` (`true` marks a case that supplies invalid input) and, for a new case, `copy_of`. `stubs` maps a dependency to its whole setting, or `null` to remove it: `mode` (`default`, `fixed`, `sequence` or `callback`), `returns` (a list: one value for `fixed`, at least one for `sequence`, the function's name for `callback`), `expect_calls` (a non-negative integer as text), `expect_args` (parameter name to a list of values, one per call, `""` for a call not checked) and `out_parameters` (parameter name to value). `call_order` is a list of dependency names; `[]` or `null` removes it. A value that is not a plain C expression, an expected argument with a quote or backslash, a name that is not a C identifier, and any other key, are refused. Save does not read the analysis: a setting or call order for a function that is not a dependency of the unit, a return value for a `void` function, a number for a struct or union return, an argument that cannot be compared or an output parameter the stub does not have is saved, and `generate-harness` then refuses the whole unit, naming the case. Only edited cases change. The save is refused
 when the file's digest differs from `--digest`, when a new id is already used for the unit in another file, and when
 the file has comments and `--discard-comments` is not given. A case without a digest is written back without one, so it
 stays stale. Removing an expected global or output also removes its tolerance; a removed `return` keeps its own. A value the file cannot keep as typed is refused, and so is a new case while another `.tests` file cannot be
@@ -809,7 +824,11 @@ ectt analyze --compdb build/compile_commands.json --root . --output ../ectt-out
 ```
 
 Analyse every `.c` entry of a compilation database and write `analysis.json`
-into the output directory, which must be outside the project root.
+into the output directory, which must be outside the project's source folders (`build/ectt` of a project is).
+
+Without `--compdb`, every `.c` file under the root is analysed, and each folder that holds a header is an include
+folder. Hidden folders and folders whose name starts with `build` are left out. `flags` in the output gives, for each
+file, what to pass to `build-run --cflags` so that the same headers are found.
 
 A file that cannot be analysed is recorded in the model as failed and the others
 continue; the exit code is then 1. For each failed file the output also has
@@ -828,7 +847,7 @@ more entries is parsed in several processes (at most 8); the result is the same.
 
 | option | required | value |
 |---|---|---|
-| `--compdb` | yes | `compile_commands.json` to read |
+| `--compdb` | no | `compile_commands.json` to read; every `.c` file under the root when left out |
 | `--root` | yes | project root; every source must be inside it |
 | `--output` | yes | directory outside the project for `analysis.json` |
 | `--system-headers-from` | no | compiler to ask for its header folders (it is run) |

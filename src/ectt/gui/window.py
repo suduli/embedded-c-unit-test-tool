@@ -4,6 +4,8 @@ The panels keep their own logic. This module places them, gives them one toolbar
 shortcuts, and turns their signals into the run view, messages and the start page. The Operations tab is here too:
 operation list, argument form, command line, console.
 
+It opens on the guided page (``guidepage``) alone. "All tools" shows the other panels in its place.
+
 Needs PySide6 (the optional ``gui`` extra). Running an operation starts the
 engine's own command line in a separate process, so the interface stays
 responsive and the console shows exactly what a terminal would (TOOL-UIX-010).
@@ -42,6 +44,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -77,6 +80,7 @@ from ectt.gui.coverage import last_document, report_argv
 from ectt.gui.coveragepanel import CoveragePanel
 from ectt.gui.errors import ErrorReader, ask_for_error_fields, ended, explain_fields
 from ectt.gui.feedback import RunChip, ToastHost
+from ectt.gui.guidepage import GuidePage
 from ectt.gui.projectpanel import ProjectPanel
 from ectt.gui.reportspanel import ReportsPanel
 from ectt.gui.results import FinishedTest, RunOutcome
@@ -111,6 +115,12 @@ _KEYS = {
     "open": "Ctrl+O",
     "shortcuts": "F1",
 }
+#: The toolbar's buttons for the other panels, and every action that only makes sense beside them.
+_TOOL_BUTTONS = ("run", "cancel", "build", "coverage", "generate_report")
+_WITH_ALL_TOOLS = (
+    "build", "coverage", "report", "generate_report", "home", "next_problem", "previous_problem",
+    "focus_tree", "focus_work", "focus_output", "search", "reset_layout",
+)
 
 
 def _first_few(items: Sequence[str]) -> list[str]:
@@ -164,6 +174,7 @@ class MainWindow(QMainWindow):
         split.addWidget(self.operations)
         split.addWidget(right)
         split.setStretchFactor(1, 1)
+        self.all_tools = True  # False: the guided page alone
         self._last_problem: tuple[str, int] | None = None
         self._shown_root = ""
         self._shown_environments: list[dict[str, object]] = []
@@ -175,9 +186,11 @@ class MainWindow(QMainWindow):
         self._connect()
         self.setMinimumSize(*_MINIMUM)
         self.resize(*_DEFAULT)
-        self._default_layout = self.saveState(_LAYOUT_VERSION)
+        self._default_layout = self._tools_layout = self.saveState(_LAYOUT_VERSION)
         self._restore_layout()
         self._project_changed()
+        if not settings.flag("all_tools"):
+            self._arrange(False)
 
     # -- building the window --------------------------------------------------
 
@@ -195,6 +208,7 @@ class MainWindow(QMainWindow):
         self.console_pane = ConsolePane()
         self.start_page = StartPage()
         self.run_view = RunView()
+        self.guide = GuidePage(self.project, self.scope, self.tree)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         for panel, name in (
@@ -223,12 +237,16 @@ class MainWindow(QMainWindow):
             ("coverage", lambda: self._show(self.coverage)), ("report", self.coverage.open_report),
             ("generate_report", self.generate_report),
             ("theme", self._toggle_theme), ("home", lambda: self._show(self.start_page)),
-            ("open", self.project.choose_open), ("quit", self.close),
+            ("open", self._open), ("quit", self.close),
             ("next_problem", lambda: self.step_problem(1)), ("previous_problem", lambda: self.step_problem(-1)),
             ("focus_tree", self._focus_tree), ("focus_work", self._focus_work), ("focus_output", self._focus_output),
             ("search", self._focus_search), ("reset_layout", self.reset_layout), ("shortcuts", self.show_shortcuts),
         ):
             self._action(name).triggered.connect(lambda _checked=False, call=handler: call())
+        tools = self._action("all_tools")
+        tools.setCheckable(True)
+        tools.setChecked(True)
+        tools.triggered.connect(self.show_all_tools)
         reduce = self._action("motion")
         reduce.setCheckable(True)
         reduce.setChecked(settings.flag("reduce_motion"))
@@ -251,7 +269,10 @@ class MainWindow(QMainWindow):
         return action
 
     def _place(self) -> None:
-        self.setCentralWidget(self.tabs)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.tabs)
+        self.pages.addWidget(self.guide)
+        self.setCentralWidget(self.pages)
         self.setCorner(Qt.Corner.BottomLeftCorner, Qt.DockWidgetArea.LeftDockWidgetArea)
         self.docks: dict[str, QDockWidget] = {}
         for name, widget, area in (("tree", self.tree, Qt.DockWidgetArea.LeftDockWidgetArea),
@@ -285,24 +306,33 @@ class MainWindow(QMainWindow):
         row.addWidget(self.context, 1)
         brand.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(brand)
-        for key in ("run", "cancel", "build", "coverage", "generate_report", "theme", "motion"):
+        self.toolbar = bar
+        for key in (*_TOOL_BUTTONS, "all_tools", "theme", "motion"):
             action = self.actions_by_name[key]
             tip = text_for(f"gui.action.{key}_tip")
             action.setToolTip(text_for("gui.action.tip", tip=tip, keys=_KEYS[key]) if key in _KEYS else tip)
-            bar.addAction(action)
-            button = bar.widgetForAction(action)
-            button.setMinimumHeight(theme.TARGET - theme.SPACE_2)
-            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        theme.mark(bar.widgetForAction(self.actions_by_name["run"]), primary=True)
-        # The least used one is its picture alone, so that every button is in sight at the smallest width.
-        quiet = bar.widgetForAction(self.actions_by_name["motion"])
-        assert isinstance(quiet, QToolButton)
-        quiet.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.toolbar = bar
+            self._add_button(key)
+        # The least used ones are their picture alone, so that every button is in sight at the smallest width.
+        for key in ("theme", "motion"):
+            quiet = bar.widgetForAction(self.actions_by_name[key])
+            assert isinstance(quiet, QToolButton)
+            quiet.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.addToolBar(bar)
         # A toolbar button drawn over its own shortcut would hide the toolbar for good: it cannot be closed.
         bar.toggleViewAction().setEnabled(False)
         self._draw_icons()
+
+    def _add_button(self, key: str, before: str = "") -> None:
+        action = self.actions_by_name[key]
+        if before:
+            self.toolbar.insertAction(self.actions_by_name[before], action)
+        else:
+            self.toolbar.addAction(action)
+        button = self.toolbar.widgetForAction(action)
+        button.setMinimumHeight(theme.TARGET - theme.SPACE_2)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        if key == "run":
+            theme.mark(button, primary=True)
 
     def _place_menus(self) -> None:
         named = self.actions_by_name
@@ -316,6 +346,7 @@ class MainWindow(QMainWindow):
             for entry in entries:
                 menu.addAction(named[entry]) if entry else menu.addSeparator()
             if title == "view":
+                menu.addAction(named["all_tools"])
                 for dock in self.docks.values():
                     menu.addAction(dock.toggleViewAction())
                 menu.addSeparator()
@@ -366,12 +397,7 @@ class MainWindow(QMainWindow):
         self.tree.progressed.connect(self._run_progressed)
         self.tree.test_finished.connect(self.run_view.add_result)
         self.tree.run_finished.connect(self._run_finished)
-        self.tree.refused.connect(
-            lambda why: self.toasts.show(
-                text_for("gui.toast.refused"), "\n".join(_first_few(why.splitlines())), "fail",
-                [(text_for("gui.toast.show_output"), self.show_run_output)], lasting=True,
-            )
-        )
+        self.tree.refused.connect(self._run_refused)
         self.tree.cancel_button.clicked.connect(self._cancelling)
         self.build.build_started.connect(self._build_started)
         self.build.build_finished.connect(self._build_ended)
@@ -386,6 +412,8 @@ class MainWindow(QMainWindow):
         )
         self.start_page.step_chosen.connect(self._open_step)
         self.toasts.said.connect(self._remember)
+        self.guide.changed.connect(self._refresh_actions)
+        self.guide.output_requested.connect(self.show_run_output)
 
     # -- layout and looks -----------------------------------------------------
 
@@ -400,13 +428,49 @@ class MainWindow(QMainWindow):
         except TypeError:  # the settings file was edited by hand and holds something else
             self.reset_layout()
 
+    def show_all_tools(self, on: bool) -> bool:
+        """Show every panel, or the guided page alone; ``False`` when unsaved work keeps the window as it is."""
+        if on != self.all_tools:
+            leaving = (self.editor.confirm_leave() and self.c_editor.confirm_leave()) if self.all_tools \
+                else self.guide.confirm_leave()
+            if leaving:
+                self._arrange(on)
+                settings.store().setValue("all_tools", str(on).lower())
+                if on:
+                    self.editor.reload()  # the guided page may have saved to the same file
+                else:
+                    self.guide.adopt()
+        self.actions_by_name["all_tools"].setChecked(self.all_tools)
+        return self.all_tools == on
+
+    def _arrange(self, all_tools: bool) -> None:
+        if not all_tools:
+            self._tools_layout = self.saveState(_LAYOUT_VERSION)
+        self.all_tools = all_tools
+        for key in _TOOL_BUTTONS:
+            self._add_button(key, before="all_tools") if all_tools else self.toolbar.removeAction(self.actions_by_name[key])
+        for key in _WITH_ALL_TOOLS:
+            self.actions_by_name[key].setVisible(all_tools)
+        for dock in self.docks.values():
+            dock.toggleViewAction().setVisible(all_tools)
+            dock.setVisible(all_tools)
+        if all_tools:
+            self.restoreState(self._tools_layout, _LAYOUT_VERSION)
+        self.pages.setCurrentWidget(self.tabs if all_tools else self.guide)
+        self.tree.confirm_stubs = self.tree.ask_stubs if all_tools else lambda _units: True
+        self.actions_by_name["all_tools"].setChecked(all_tools)
+        self._refresh_actions()
+
+    def _open(self) -> None:
+        self.project.choose_open() if self.all_tools else self.guide.choose_folder()
+
     def reset_layout(self) -> None:
         self.restoreState(self._default_layout, _LAYOUT_VERSION)
 
     def _save_layout(self) -> None:
         saved = settings.store()
         saved.setValue("layout/geometry", self.saveGeometry())
-        saved.setValue("layout/state", self.saveState(_LAYOUT_VERSION))
+        saved.setValue("layout/state", self.saveState(_LAYOUT_VERSION) if self.all_tools else self._tools_layout)
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
@@ -415,7 +479,7 @@ class MainWindow(QMainWindow):
 
     def _draw_icons(self) -> None:
         self.logo.setPixmap(icons.logo())
-        for key in ("run", "cancel", "build", "coverage", "report", "generate_report", "theme", "motion", "home"):
+        for key in (*_TOOL_BUTTONS, "report", "all_tools", "theme", "motion", "home"):
             drawn = "report" if key == "generate_report" else key
             self.actions_by_name[key].setIcon(icons.icon(drawn, on_accent=key == "run"))
 
@@ -433,14 +497,15 @@ class MainWindow(QMainWindow):
     def shortcuts_dialog(self) -> QDialog:
         dialog = QDialog(self)
         dialog.setWindowTitle(text_for("gui.action.shortcuts"))
-        table = QTableWidget(len(_KEYS), 2)
+        names = [name for name in _KEYS if self.actions_by_name[name].isVisible()]
+        table = QTableWidget(len(names), 2)
         table.setTabKeyNavigation(False)
         table.setAccessibleName(text_for("gui.action.shortcuts"))
         table.setHorizontalHeaderLabels([text_for("gui.shortcuts.key"), text_for("gui.shortcuts.action")])
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setStretchLastSection(True)
-        for row, name in enumerate(_KEYS):
+        for row, name in enumerate(names):
             action = self.actions_by_name[name]
             table.setItem(row, 0, QTableWidgetItem(action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)))
             table.setItem(row, 1, QTableWidgetItem(action.text()))
@@ -515,7 +580,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_actions(self) -> None:
         can_run = self.tree.tree is not None and not self.tree.running and not self.tree.loading
-        self.actions_by_name["run"].setEnabled(can_run)
+        self.actions_by_name["run"].setEnabled(can_run if self.all_tools else self.guide.can_run)
         self.run_view.set_can_run(can_run)
         self.actions_by_name["cancel"].setEnabled(
             (self.tree.running and not self.tree.cancelling) or self.build.running
@@ -538,8 +603,10 @@ class MainWindow(QMainWindow):
     # -- running --------------------------------------------------------------
 
     def run_tests(self) -> None:
-        """Run the selected nodes, or the whole project when none is selected."""
-        if self.tree.selected_ids():
+        """Run the selected nodes, or the whole project when none is selected; the guided page runs its own test."""
+        if not self.all_tools:
+            self.guide.save_and_run()
+        elif self.tree.selected_ids():
             self.tree.run()
         else:
             self.tree.run_all()
@@ -612,11 +679,19 @@ class MainWindow(QMainWindow):
             self.chip.set_state("cancelling")
             self._refresh_actions()
 
+    def _run_refused(self, why: str) -> None:
+        if self.all_tools:  # the guided page says it itself
+            self.toasts.show(
+                text_for("gui.toast.refused"), "\n".join(_first_few(why.splitlines())), "fail",
+                [(text_for("gui.toast.show_output"), self.show_run_output)], lasting=True,
+            )
+
     def _run_started(self, total: int) -> None:
         self._run_of = self.project.session.root, self.project.session.name
         self.toasts.clear()  # they speak of the run before
         self.run_view.begin(total)
-        self._show(self.run_view)
+        if self.all_tools:
+            self._show(self.run_view)
         self.chip.set_state("building")
         self.run_bar.setRange(0, max(total, 1))
         self.run_bar.setValue(0)
@@ -636,6 +711,9 @@ class MainWindow(QMainWindow):
         self.run_bar.hide()
         self.run_view.finish(outcome)
         self._refresh()
+        if not self.all_tools:  # the guided page shows the result itself
+            self.chip.set_state("cancelled" if outcome.cancelled else "idle")
+            return
         numbers = {**outcome.counts, "not_run": outcome.not_run}
         counts = ", ".join(text_for(f"gui.toast.count.{o}", count=n) for o, n in numbers.items() if n)
         told = text_for("gui.toast.run.counts", counts=counts or text_for("gui.toast.count.pass", count=0),
@@ -741,6 +819,8 @@ class MainWindow(QMainWindow):
 
     def _show(self, panel: QWidget) -> None:
         """Bring ``panel`` to the front, wherever it lives."""
+        if not self.show_all_tools(True):
+            return
         for tabs in (self.tabs, self.output_tabs):
             if tabs.indexOf(panel) >= 0:
                 tabs.setCurrentWidget(panel)
@@ -762,6 +842,8 @@ class MainWindow(QMainWindow):
         self.results.table.setFocus()
 
     def show_run_output(self) -> None:
+        if not self.show_all_tools(True):
+            return
         self.docks["tree"].show()
         self.docks["tree"].raise_()
         self.tree.lower_tabs.setCurrentWidget(self.tree.console)
@@ -974,12 +1056,13 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         # Asked first: a cancelled close must not have stopped a run.
-        if not (self.editor.confirm_leave() and self.c_editor.confirm_leave()):
+        if not (self.guide.confirm_leave() and self.editor.confirm_leave() and self.c_editor.confirm_leave()):
             event.ignore()
             return
         self.tree.stop()
         self.build.stop()
         self.trace.stop()
+        self.guide.stop()
         self._stop_operation()
         self.coverage.stop()
         self.reports.stop()

@@ -21,6 +21,7 @@ _SHAPES = {
     "report": '<path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 16h6"/>',
     "theme": '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>',
     "motion": '<path d="M3 8h10M3 12h7M3 16h10"/><path d="M15 6l6 6-6 6"/>',
+    "all_tools": '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
     "home": '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
 }
 _LOGO = '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 7v10M7 9.5l10 5M17 9.5l-10 5"/>'

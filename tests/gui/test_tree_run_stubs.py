@@ -38,9 +38,10 @@ CODE = '#include "dep.h"\nint calc(int a) { return get_value(a) + 1; }\n'
 
 
 def _project(
-    tmp_path: Path, stubbed: bool, code: str = CODE, header: str = HEADER, stub: StubSpec | None = None
+    tmp_path: Path, stubbed: bool, code: str = CODE, header: str = HEADER, stub: StubSpec | None = None,
+    more: dict[str, str] | None = None,
 ) -> Path:
-    root = analyzed(tmp_path, code, header)
+    root = analyzed(tmp_path, code, header, more)
     stubs = (stub,) if stub else ((StubSpec(name="get_value", mode="fixed", returns=("5",)),) if stubbed else ())
     project = Project.create(root, name="Demo")
     create_environment(project, Environment("host", "gcc", "host", ENVIRONMENT_FRAMEWORKS[0], sources=(UNIT,)))
@@ -130,10 +131,15 @@ def test_a_hand_written_stubs_file_is_kept_byte_for_byte(app_instance: QApplicat
     assert not asked and (folder / "stubs.c").read_bytes() == mine
 
 
-def test_a_type_clash_of_a_headerless_unit_is_explained(app_instance: QApplication, tmp_path: Path) -> None:
-    header = "#ifndef D\n#define D\nstruct pt { int x; };\nstruct pt get_point(void);\nvoid put(struct pt p);\n#endif\n"
+@pytest.mark.parametrize("guarded", [True, False])
+def test_a_type_of_a_shared_header_is_included_and_a_header_without_a_guard_is_explained(
+    app_instance: QApplication, tmp_path: Path, guarded: bool
+) -> None:
+    point = "struct pt { int x; };\n"
+    header = '#ifndef D\n#define D\n#include "point.h"\nstruct pt get_point(void);\nvoid put(struct pt p);\n#endif\n'
     code = '#include "dep.h"\nint calc(int a) { put(get_point()); return a; }\nstruct pt mine(struct pt p) { return p; }\n'
-    root = _project(tmp_path, False, code, header, StubSpec(name="put", mode="default", expect_calls="1"))
+    root = _project(tmp_path, False, code, header, StubSpec(name="put", mode="default", expect_calls="1"),
+                    {"point.h": f"#ifndef P\n#define P\n{point}#endif\n" if guarded else point})
     refused: list[str] = []
 
     window = MainWindow()
@@ -142,6 +148,10 @@ def test_a_type_clash_of_a_headerless_unit_is_explained(app_instance: QApplicati
     window.tree.cflags.setText('["-std=gnu17"]')
     _window, _asked = _run(app_instance, tmp_path, root, True, window)
 
+    if guarded:
+        assert not refused and window.tree.tree is not None
+        assert window.tree.tree.node.counts["pass"] == 1, window.tree.console.toPlainText()
+        return
     assert any("no header of its own" in text and "src/calc.h" in text for text in refused), (
         refused, window.tree.console.toPlainText()
     )

@@ -153,6 +153,7 @@ def test_the_layout_is_kept_and_a_broken_one_falls_back(app: QApplication) -> No
         assert third.docks["output"].isVisible() and third.docks["tree"].isVisible(), broken
         third.docks["output"].show()
         settings.store().clear()
+        settings.store().setValue("all_tools", "true")
         third.close()
 
 
