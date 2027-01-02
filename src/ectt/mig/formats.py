@@ -394,8 +394,8 @@ INTERCHANGE_FORMATS: tuple[FormatSpec, ...] = (
         "ectt.tcm.datacases",
         "Restricted YAML, one document, root mapping with `schema_version` (string) and `test_cases` (list). Each case has `id`, `unit`, "
         "`function` (non-empty strings) and optional `origin`, `requirements`, `suites`, `robustness`, `inputs` (`parameters`, `globals`), "
-        "`expected` (`return`, `globals`, `out_parameters`, `comparison`), `stubs` (name -> `mode`, `returns`, `expect_calls`, "
-        "`out_parameters`) and `digest`. Every scalar is a string. Aliases, anchors, tags, merge keys, duplicate keys and non-string keys are rejected.",
+        "`expected` (`return`, `globals`, `out_parameters`, `comparison`, `call_order`), `stubs` (name -> `mode`, `returns`, "
+        "`expect_calls`, `expect_args`, `out_parameters`) and `digest`. `call_order` and `expect_args` are written only when set. Every scalar is a string. Aliases, anchors, tags, merge keys, duplicate keys and non-string keys are rejected.",
         "`schema_version` selects the reader; an older version is read, a newer one is refused with a named error. Content digest binds each case (D-02).",
         "A malformed document, unknown key, missing required field or unsupported version raises a named project error carrying path and line where known.",
         "Lossless within the model; YAML comments are not preserved on rewrite and a save over a file containing comments is refused unless discarding is requested.",
@@ -411,7 +411,8 @@ INTERCHANGE_FORMATS: tuple[FormatSpec, ...] = (
         "1",
         "ectt.tcm.interchange",
         "CSV with a fixed header whose first column is `ectt_interchange_version`; the column set is `ectt.tcm.interchange.COLUMNS`. "
-        "List-valued fields are `;`-joined; mapping-valued fields are canonical JSON cells. Rows are sorted by id; LF line endings.",
+        "List-valued fields are `;`-joined; mapping-valued fields are canonical JSON cells. A last column `expected_call_order` "
+        "(a JSON list) is present only when some case has a call order. Rows are sorted by id; LF line endings.",
         "The version column states the format version; the reader refuses other versions and validates the column set strictly.",
         "A missing or unknown column, a malformed row, a duplicate id or an unparseable cell is a named error; rows whose recorded digest no longer matches are reported.",
         "Content the format cannot express (non-schema keys, `;` inside list fields) is reported as an explicit per-case loss, never dropped silently.",
@@ -457,7 +458,7 @@ INTERCHANGE_FORMATS: tuple[FormatSpec, ...] = (
         "Analysis model S1 (JSON)",
         "both",
         "json",
-        "1.8",
+        "1.10",
         "ectt.ana.persist",
         "One JSON object with `schema_version` first, `provenance`, `units` (path, status, diagnostics, functions, unsupported constructs), `types`, "
         "`capabilities`, `decision_inventory`. One published JSON Schema per version under `ectt/ana/schema`.",
@@ -467,7 +468,7 @@ INTERCHANGE_FORMATS: tuple[FormatSpec, ...] = (
         _analysis_example,
         _analysis_reader,
         _analysis_version,
-        ("ectt.ana.schema", "analysis-model-1.8.schema.json"),
+        ("ectt.ana.schema", "analysis-model-1.10.schema.json"),
     ),
     FormatSpec(
         "reqif",

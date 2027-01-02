@@ -202,6 +202,7 @@ class ParsedTranslationUnit:
     translation_unit: Any = field(default=None, repr=False)
     arguments: tuple[str, ...] = field(default_factory=tuple)
     include_dirs: tuple[str, ...] = field(default_factory=tuple)
+    working_directory: str = ""  # where a relative source path is read from
 
     @property
     def is_parsed(self) -> bool:
@@ -355,7 +356,7 @@ CALL_VIA: tuple[str, ...] = ("direct", "function_pointer", "undeclared")
 class CallModel:
     """One call site inside a function body (SDD-002 §4.1 ``calls[]``, schema 1.3).
 
-    classification: ``internal`` (defined in the unit under test), ``external``
+    classification: ``internal`` (defined in the unit under test or in a header it includes), ``external``
     (declared outside the unit and not a system header), ``library`` (declared in a
     system header), or ``unresolved`` (no declared target).
     via: ``direct`` (named callee with a declaration), ``function_pointer`` (indirect
@@ -526,6 +527,9 @@ class TypeModel:
     is_anonymous: bool = False
     value_range: RangeModel | None = None
     dimensions: tuple[DimensionModel, ...] = field(default_factory=tuple)
+    #: Schema 1.10, struct/union only: ``packed``, ``aligned(N)``, ``packed,aligned(N)``, ``pack(N)``
+    #: or ``custom`` when the members alone do not give the record's layout.
+    layout: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return dictionary representation conforming to SDD-002 §4.1."""
@@ -541,6 +545,8 @@ class TypeModel:
 
         if self.kind in ("struct", "union"):
             res["members"] = [m.to_dict() for m in self.members]
+            if self.layout is not None:
+                res["layout"] = self.layout
         elif self.kind == "enum":
             res["enumerators"] = [e.to_dict() for e in self.enumerators]
             if self.underlying_type is not None:
@@ -593,6 +599,7 @@ class TypeModel:
             dimensions=tuple(
                 DimensionModel.from_dict(d) for d in data.get("dimensions", [])
             ),
+            layout=data.get("layout"),
         )
 
 
@@ -879,6 +886,42 @@ class UnitFailureModel:
 
 
 @dataclass(frozen=True)
+class PrototypeModel:
+    """What an external direct callee looks like, spelled as C (schema 1.9, TOOL-STB-010).
+
+    ``header`` is the file that declares it, or None when the unit's own source does.
+    ``unsupported`` names why no stub can be written from this record.
+    """
+
+    name: str
+    return_type: str
+    parameters: tuple[tuple[str, str], ...] = ()  # (C type, parameter name)
+    header: str | None = None
+    unsupported: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return dictionary representation."""
+        return {
+            "name": self.name,
+            "return_type": self.return_type,
+            "parameters": [list(pair) for pair in self.parameters],
+            **({"header": self.header} if self.header is not None else {}),
+            **({"unsupported": self.unsupported} if self.unsupported is not None else {}),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PrototypeModel:
+        """Create PrototypeModel from dictionary representation."""
+        return cls(
+            name=data.get("name", ""),
+            return_type=data.get("return_type", ""),
+            parameters=tuple((str(t), str(n)) for t, n in data.get("parameters", [])),
+            header=data.get("header"),
+            unsupported=data.get("unsupported"),
+        )
+
+
+@dataclass(frozen=True)
 class AnalysisUnit:
     """Extracted unit containing functions, types, and diagnostics.
 
@@ -902,6 +945,13 @@ class AnalysisUnit:
     # ``decisions_complete`` is False when some construct could not be walked.
     decisions: tuple[DecisionModel, ...] | None = None
     decisions_complete: bool = True
+    # Schema 1.9: the external direct callees, sorted by name; omitted while empty.
+    external_prototypes: tuple[PrototypeModel, ...] = field(default_factory=tuple)
+
+    def _prototype_fields(self) -> dict[str, Any]:
+        if not self.external_prototypes:
+            return {}
+        return {"external_prototypes": [p.to_dict() for p in self.external_prototypes]}
 
     def _decision_fields(self) -> dict[str, Any]:
         if self.decisions is None:
@@ -922,6 +972,7 @@ class AnalysisUnit:
             "unsupported_constructs": [u.to_dict() for u in self.unsupported_constructs],
             **({"global_variables": [g.to_dict() for g in self.global_variables]} if self.global_variables else {}),
             **self._decision_fields(),
+            **self._prototype_fields(),
             **({"failure": self.failure.to_dict()} if self.failure is not None else {}),
         }
 
@@ -935,6 +986,7 @@ class AnalysisUnit:
             "unsupported_constructs": [u.to_dict() for u in self.unsupported_constructs],
             **({"global_variables": [g.to_dict() for g in self.global_variables]} if self.global_variables else {}),
             **self._decision_fields(),
+            **self._prototype_fields(),
             "cfg": None,
             **({"failure": self.failure.to_dict()} if self.failure is not None else {}),
         }
@@ -966,6 +1018,7 @@ class AnalysisUnit:
                 else None
             ),
             decisions_complete=bool(data.get("decisions_complete", True)),
+            external_prototypes=tuple(PrototypeModel.from_dict(p) for p in data.get("external_prototypes", [])),
         )
 
 
