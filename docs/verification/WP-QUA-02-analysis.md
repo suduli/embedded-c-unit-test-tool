@@ -42,3 +42,9 @@ Derived from the SRS-001 text (TOOL-QUA-020, method *I*):
 ## Verification status
 
 Gates re-run after the increment: suite green, ruff/mypy/plan_check/trace_check exit 0.
+
+## Update 2026-12-24
+
+- Limitation list brought up to date (revision 2026-12-24): the unsupported-construct inventory is
+  populated and macro resolution exists, so both entries now state the remaining boundary.
+- Intended use stays `OPEN` (WP-QUA-01).

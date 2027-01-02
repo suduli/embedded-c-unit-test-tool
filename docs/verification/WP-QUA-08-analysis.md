@@ -37,3 +37,7 @@ Derived from the SRS-001 text (TOOL-QUA-100, method *I*):
 ## Verification status
 
 Gates re-run after the increment: suite green, ruff/mypy/plan_check/trace_check exit 0.
+
+## Update 2026-12-24
+
+- No change to the templates: the classification prefill stays blank while WP-QUA-01 is `OPEN`.

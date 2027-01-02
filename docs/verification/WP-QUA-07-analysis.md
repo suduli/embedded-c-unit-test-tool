@@ -47,3 +47,13 @@ not hold):
 ## Verification status
 
 Gates re-run after the increment: suite green, ruff/mypy/plan_check/trace_check exit 0.
+
+## Update 2026-12-24
+
+- The statement is now published at `docs/qualification-scope.md`, equal to the rendered text
+  (`tests/qua/test_no_overclaim.py::test_published_statement_is_the_rendered_one`).
+- "No other document claims more" is checked by
+  `::test_no_document_claims_more_than_the_scope_statement` over README.md and docs/ (historical
+  records under docs/glm-night, docs/reviews and docs/proposals excluded). It found one claim, the
+  README certification-reporting bullet, now reworded.
+- Limit: the scan matches known claim phrasings. It does not replace the TOOL-QUA-090 inspection.
