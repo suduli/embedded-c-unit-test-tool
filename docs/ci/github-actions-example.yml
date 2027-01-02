@@ -1,0 +1,44 @@
+# Example: run a unit's tests with ectt in GitHub Actions (TOOL-CIC-050, #122).
+# Copy to .github/workflows/ in your project and change the unit, stubs and paths.
+# It needs the unit (src/unit.c) and its cases (tests/unit.tests). No header is required:
+# docs/user/generation.md says when one still is.
+# NOT YET RUN in a real pipeline.
+name: Unit tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # The commit of ectt to install; change it to update. The cache is keyed on it, because
+      # ectt's version number does not change between commits.
+      ECTT_REF: 90a24911201bc72f73722bb2d9a4e300bf505f86
+    steps:
+      # Outside the checkout; the runner context is not available in job-level env.
+      # GEN is not cached: a restored harness is refused once a signature has changed.
+      - run: |
+          echo "OUT=$RUNNER_TEMP/ectt-out" >> "$GITHUB_ENV"
+          echo "GEN=$RUNNER_TEMP/ectt-gen" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-python@v5.3.0
+        with:
+          python-version: "3.11"
+      - run: pip install "git+https://github.com/suduli/embedded-c-unit-test-tool@$ECTT_REF"
+      # analyze reads compile_commands.json. This writes a one-unit file when there is none; add
+      # your -I and -D options, or point --compdb at the one your build makes. build-run does not
+      # read it: give it the same options with --cflags '["-DNAME", "-Iinclude"]'.
+      - run: >-
+          python -c "import json, os, pathlib;
+          p = pathlib.Path('compile_commands.json');
+          p.exists() or p.write_text(json.dumps([{'directory': os.getcwd(), 'file': 'src/unit.c',
+          'arguments': ['gcc', '-c', 'src/unit.c']}]))"
+      # Keeps the output folder between runs. build-run still recompiles every time.
+      - uses: actions/cache@v4.2.0
+        with:
+          path: ${{ env.OUT }}
+          key: ectt-${{ runner.os }}-${{ env.ECTT_REF }}-${{ hashFiles('src/**', 'tests/**', 'compile_commands.json') }}
+          restore-keys: ectt-${{ runner.os }}-${{ env.ECTT_REF }}-
+      - run: python -m ectt.cli analyze --compdb compile_commands.json --root . --output "$OUT/ana" --system-headers-from gcc
+      - run: python -m ectt.cli generate-harness --analysis "$OUT/ana/analysis.json" --unit src/unit.c --output "$GEN" --test-cases tests/unit.tests
+      - run: python -m ectt.cli build-run --root . --unit src/unit.c --harness "$GEN/unit" --output "$OUT/build" --test-cases tests/unit.tests

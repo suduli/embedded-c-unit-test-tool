@@ -19,7 +19,6 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     theme.install(app)
     window = MainWindow()
-    window.resize(1000, 640)
     window.show()
     return int(app.exec())
 

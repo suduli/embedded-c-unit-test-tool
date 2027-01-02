@@ -39,3 +39,13 @@ The Linux CI job requires both compilers, so it cannot pass by skipping.
 Still PARTIAL for TOOL-TGT-010: the plan is compile-only. No target image is linked (that needs a
 linker script and start-up code, which no plan carries), and nothing is run.
 
+
+## Update 2026-12-24 — a Cortex-M image links (#72)
+
+`src/ectt/bld/crosslink.py` writes minimal start-up code and a linker script and composes the link
+command; `tests/tch/test_cross_link_real.py` links a generated harness with `arm-none-eabi-gcc`
+(skipped where that compiler is missing, required in the Linux CI job). This supersedes "no target
+image is linked" above.
+
+Still PARTIAL for TOOL-TGT-010: the image has never been run on an emulator or a board, the memory
+map is generic, no C library is linked, no command calls the link step, and only Cortex-M has one.
