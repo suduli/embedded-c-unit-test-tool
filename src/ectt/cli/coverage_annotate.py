@@ -1,8 +1,12 @@
 # implements: TOOL-UIX-250
 """``coverage-annotate``: the per-line coverage status of one unit in one environment, as JSON.
 
-Each instrumented line is ``covered``, ``partial`` (executed, but a block of it was not) or
-``uncovered``. ``justified`` is not produced yet: the justification ledger is WP-COV-09.
+Each instrumented line is ``covered``, ``partial`` (executed, but a block of it was not),
+``uncovered``, or ``justified``: not run, and a justification recorded for what was compiled covers it
+(``justification-add``). ``justifications`` is ``recorded`` when the unit has any, lines or conditions,
+``invalidated`` names those that no longer apply because the source, an included file, a build flag or the way it
+is compiled changed,
+and ``unverifiable`` those not counted because what was compiled cannot be told (``problems`` says so).
 When the unit has no current coverage, or its source file is missing, there are no lines and ``reason``
 says why. Coverage measured before the source changed is left out, as the tree leaves it out, and ``stale``
 says so when current coverage exists beside it.
@@ -49,9 +53,9 @@ def run_coverage_annotate_command(args: argparse.Namespace, stdout: TextIO) -> i
                 "measured": result.measured,
                 "reason": result.reason,
                 "stale": result.stale,
-                # Justifications are not recorded yet; the fields are fixed now so the ledger adds no format change.
-                "justifications": "not_recorded",
-                "invalidated": [],
+                "justifications": "recorded" if result.justified else "not_recorded",
+                "invalidated": list(result.invalidated),
+                "unverifiable": list(result.unverifiable),
                 "lines": [line.to_dict() for line in result.lines],
                 "problems": list(result.problems),
             }

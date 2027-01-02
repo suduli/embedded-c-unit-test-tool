@@ -26,22 +26,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
-from collections.abc import Iterator
+import stat
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
 from ectt.ana.model import AnalysisModel
 from ectt.bld.coverage_map import map_unit_path_to_gcov_file
 from ectt.bld.hostcoverage import PUBLISHED
+from ectt.core.determinism import canonical_json
 from ectt.core.errors import EcttError
+from ectt.core.text import message as text_for
 from ectt.cov import read_gcov_document
-from ectt.cov.justification import AnnotatedLine, annotate_coverage
+from ectt.cov.justification import AnnotatedLine, Justification, annotate_coverage
+from ectt.cov.justification_store import load_justifications, source_digest
 from ectt.cov.merge import _merge_files
 from ectt.cov.metrics import branch_coverage, function_coverage
 from ectt.cov.model import GcovDocument, GcovFile, GcovFunction, GcovLine
-from ectt.exh.results import ResultRecord
+from ectt.exh.results import ExecutionMetadata, ResultRecord
 from ectt.prj.environments import Environment, list_environments
 from ectt.prj.errors import ProjectError
 from ectt.prj.project import Project
@@ -50,16 +56,22 @@ from ectt.rep.from_archive import result_set_from_dict
 from ectt.tcm.datacases import DataDrivenTestCase, load_test_cases_file
 
 __all__ = [
+    "CHANGED_SINCE_RUN",
     "INPUTS_NAME",
     "INPUTS_VERSION",
+    "PROGRESS_VERSION",
     "OUTCOMES",
     "RESULTS_NAME",
     "JOURNAL_NAME",
     "Node",
+    "build_digest",
     "build_tree",
     "filter_tree",
     "find_node",
+    "judged",
+    "load_cases",
     "output_root_of",
+    "unit_coverage",
     "unit_key",
 ]
 
@@ -70,6 +82,10 @@ JOURNAL_NAME = "results.partial.jsonl"
 INPUTS_NAME = "inputs.json"
 #: ``inputs.json``, written by ``build-run`` beside the results it describes (SDD-003 §5).
 INPUTS_VERSION = "1"
+#: ``build_digest`` of a run whose files have changed since it compiled them: no justification matches it.
+CHANGED_SINCE_RUN = "0" * 64
+#: Of the ``ectt_progress`` lines ``build-run --progress`` writes.
+PROGRESS_VERSION = 1
 
 _MAX_BYTES = 32 * 1024 * 1024
 _MAX_FILES = 20_000
@@ -104,6 +120,14 @@ class Node:
     branch_total: int = 0
     function_covered: int = 0
     function_total: int = 0
+    #: What a report needs and the tree does not show (not part of :meth:`to_dict`): of a test that
+    #: ran, the digest of the definition it ran, where it ran and when (file time, ns); of a case,
+    #: its definition; of a unit, its measured lines.
+    digest: str = ""
+    execution: ExecutionMetadata | None = None
+    ran_at: int = 0
+    case: DataDrivenTestCase | None = None
+    unit_coverage: UnitCoverage | None = None
 
     def mark_stale(self, why: str) -> None:
         self.stale = True
@@ -148,6 +172,8 @@ class _Run:
     record: ResultRecord
     sources: dict[str, str]  # project-relative path -> sha256
     harness: str  # project-relative path of harness.c
+    execution: ExecutionMetadata | None
+    ran_at: int
 
 
 @dataclass(frozen=True)
@@ -162,6 +188,9 @@ class _Attempt:
     cases: tuple[str, ...]
     tests: tuple[str, ...] | None  # hand-written; None: the harness was never read
     records: tuple[ResultRecord, ...]
+    execution: ExecutionMetadata | None
+    lost: str = ""  # why results this run recorded cannot be read
+    argument_files: frozenset[str] = frozenset()  # those of ``sources`` that only gave compiler arguments
 
 
 @dataclass
@@ -174,6 +203,7 @@ class _Current:
     sources: frozenset[str] = frozenset()
     note: str = ""
     superseded: frozenset[str] = frozenset()  # folders of runs a newer full run replaced
+    lost: tuple[str, ...] = ()  # of the runs that count: results that cannot be read
 
 
 def unit_key(unit: str) -> str:
@@ -193,18 +223,104 @@ def _posix(path: str) -> str:
     return text
 
 
-def _files(directory: Path, pattern: str) -> list[Path]:
-    """Matching files really inside ``directory``, in name order."""
-    if not directory.is_dir():
-        return []
-    base = directory.resolve()
-    found: list[Path] = []
-    for path in directory.rglob(pattern):
-        if len(found) >= _MAX_FILES:
+def _is_link(entry: os.DirEntry[str]) -> bool:
+    """A symbolic link or a junction, told from what listing its folder already gave."""
+    if entry.is_symlink():
+        return True
+    if os.name != "nt":
+        return False
+    attributes = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
+    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _is_folder(entry: os.DirEntry[str]) -> bool:
+    try:
+        return entry.is_dir()
+    except OSError:  # a loop of links
+        return False
+
+
+def _walk(top: str, failed: Callable[[OSError], None]) -> Iterator[tuple[list[os.DirEntry[str]], list[os.DirEntry[str]]]]:
+    """The folders and the other entries of each folder from ``top`` down.
+
+    As ``os.walk``, symbolic folders are not entered; nor is a junction leading back to a folder it is in.
+    """
+    real = os.path.realpath(top)
+    pending = [(top, real, frozenset({real}))]
+    while pending:
+        folder, real, above = pending.pop()
+        try:
+            with os.scandir(folder) as listed:
+                entries = list(listed)
+        except OSError as error:
+            failed(error)
+            continue
+        folders = [e for e in entries if _is_folder(e)]
+        yield folders, [e for e in entries if e not in folders]
+        for entry in folders:  # without those the caller dropped
+            if entry.is_symlink():
+                continue
+            inner = os.path.realpath(entry.path) if _is_link(entry) else os.path.join(real, entry.name)
+            if inner not in above:
+                pending.append((entry.path, inner, above | {inner}))
+
+
+def _not_a_folder(directory: Path) -> Path | None:
+    """What stands where ``directory`` or a parent of it should be, such as a link to nothing."""
+    for part in (directory, *directory.parents):
+        if part.is_dir():
             break
-        if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(base):
-            found.append(path)
+        if os.path.lexists(part):
+            return part
+    return None
+
+
+def _files(directory: Path, pattern: str, left_out: list[str] | None = None) -> list[Path]:
+    """Matching files really inside ``directory``, in name order.
+
+    ``left_out`` gets what could hold a match and was not read.
+    """
+    missed = [] if left_out is None else left_out
+    if not directory.is_dir():
+        if (part := _not_a_folder(directory)) is not None:
+            missed.append(f"{part}: not a folder that can be read")
+        return []
+    base = os.path.realpath(directory)
+    found: list[Path] = []
+
+    def unlistable(error: OSError) -> None:
+        missed.append(f"{error.filename}: {error.strerror}")
+
+    def inside(path: str) -> bool:
+        return Path(os.path.realpath(path)).is_relative_to(base)
+
+    for folders, others in _walk(os.fspath(directory), unlistable):
+        for entry in list(folders):
+            if not _is_link(entry) or inside(entry.path):
+                continue
+            folders.remove(entry)  # a link that leads out is not followed
+            if any(fnmatch(f.name, pattern) for _, files in _walk(entry.path, unlistable) for f in files):
+                missed.append(f"{entry.path}: a link that leads elsewhere, not read")
+        for entry in others:
+            leads_out = _is_link(entry) and not inside(entry.path)
+            if leads_out and not os.path.exists(entry.path):
+                missed.append(f"{entry.path}: a link to nothing")
+            elif not fnmatch(entry.name, pattern):
+                continue
+            elif leads_out:
+                missed.append(f"{entry.path}: a link that leads elsewhere, not read")
+            elif entry.is_file() and not entry.is_symlink():
+                if len(found) >= _MAX_FILES:
+                    missed.append(f"{directory}: more than {_MAX_FILES} files named {pattern}, the rest not read")
+                    return sorted(found)
+                found.append(Path(entry.path))
     return sorted(found)
+
+
+def _recorded_name(root: Path, unit: str) -> str:
+    """The name ``build-run`` records for ``unit``: that of the file as it is on disk."""
+    real = (root / unit).resolve()
+    return real.relative_to(root).as_posix() if real.is_relative_to(root) else real.as_posix()
 
 
 def _read(path: Path) -> bytes:
@@ -274,11 +390,11 @@ class _Sources:
         return self._seen[relpath]
 
 
-def _load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
+def load_cases(root: Path, problems: list[str]) -> dict[str, list[tuple[DataDrivenTestCase, str]]]:
     """Cases by unit path, each with the file it lives in."""
     by_unit: dict[str, list[tuple[DataDrivenTestCase, str]]] = {}
     seen: set[tuple[str, str]] = set()
-    for path in _files(root / "tests", "*.tests"):
+    for path in _files(root / "tests", "*.tests", problems):
         relpath = path.relative_to(root).as_posix()
         try:
             if path.stat().st_size > _MAX_BYTES:
@@ -306,20 +422,27 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
     if status not in ("done", "build_failed", "incomplete"):
         raise ValueError(f"unknown run status {status!r}")
     records: tuple[ResultRecord, ...] = ()
+    execution: ExecutionMetadata | None = None
+    lost = ""
     if status == "done":
         try:
-            records = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME)))).results
+            result_set = result_set_from_dict(json.loads(_read(path.with_name(RESULTS_NAME))))
+            records, execution = result_set.results, result_set.execution
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             # The run happened and its results are lost: it still supersedes older ones.
-            problems.append(f"results {label}: {exc}")
+            lost = f"results {label}: {exc}"
+            problems.append(lost)
             status = "incomplete"
     elif status == "incomplete" and path.with_name(JOURNAL_NAME).is_file():
         try:
             # The text after the last newline is a line the run was stopped while writing.
             lines = _read(path.with_name(JOURNAL_NAME)).split(b"\n")[:-1]
-            records = tuple(r for line in lines for r in result_set_from_dict(json.loads(line)).results)
+            sets = [result_set_from_dict(json.loads(line)) for line in lines]
+            records = tuple(r for one in sets for r in one.results)
+            execution = sets[0].execution if sets else None
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            problems.append(f"results {label}: {exc}")
+            lost = f"results {label}: {exc}"
+            problems.append(lost)
     selected, tests = data["selected"], data["tests"]
     return _posix(str(data["unit"])), _Attempt(
         order=(path.stat().st_mtime_ns, label),
@@ -330,6 +453,9 @@ def _attempt(path: Path, label: str, problems: list[str]) -> tuple[str, _Attempt
         cases=tuple(str(i) for i in data["cases"]),
         tests=None if tests is None else tuple(str(i) for i in tests),
         records=records,
+        execution=execution,
+        lost=lost,
+        argument_files=frozenset(_posix(str(name)) for name in data.get("argument_files", ())),
     )
 
 
@@ -342,7 +468,8 @@ def _current(attempts: list[_Attempt]) -> _Current:
     layers = ([baseline] if baseline is not None else []) + overlays
     out = _Current(
         cases=frozenset(i for a in layers for i in a.cases),
-        sources=frozenset(p for a in layers for p in a.sources),
+        # What coverage is timed against; a run's argument files are compared by content instead.
+        sources=frozenset(p for a in layers for p in a.sources if p not in a.argument_files),
     )
     # The last full run that got far enough to know which tests the harness has.
     hand = next((a.tests for a in reversed(full) if a.tests is not None), ())
@@ -353,9 +480,12 @@ def _current(attempts: list[_Attempt]) -> _Current:
             for test_id in attempt.selected:
                 out.runs.pop(test_id, None)
         for record in attempt.records:
-            out.runs[record.test_id] = _Run(record, attempt.sources, attempt.harness)
+            out.runs[record.test_id] = _Run(
+                record, attempt.sources, attempt.harness, attempt.execution, attempt.order[0]
+            )
     out.hand_written = tuple(sorted(names))
     out.superseded = frozenset(a.order[1] for a in attempts) - frozenset(a.order[1] for a in layers)
+    out.lost = tuple(a.lost for a in layers if a.lost)
     last = layers[-1] if layers else None
     if last is not None and last.status != "done":
         out.note = "the last build failed" if last.status == "build_failed" else "the last run did not finish"
@@ -364,21 +494,34 @@ def _current(attempts: list[_Attempt]) -> _Current:
     return out
 
 
-def _load_results(directory: Path, problems: list[str]) -> dict[str, _Current]:
-    """What the runs below ``directory`` say, per unit."""
+def _load_results(directory: Path, problems: list[str], unread: list[str] | None = None) -> dict[str, _Current]:
+    """What the runs below ``directory`` say, per unit; ``unread`` gets the folders nothing is known of."""
     attempts: dict[str, list[_Attempt]] = {}
-    for path in _files(directory, INPUTS_NAME):
+    left_out: list[str] = []
+    for path in _files(directory, INPUTS_NAME, left_out):
         label = path.parent.relative_to(directory).as_posix()
         try:
             unit, attempt = _attempt(path, label, problems)
         except (EcttError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             problems.append(f"results {label}: {exc}")
+            if unread is not None:  # not even its unit is known
+                unread.append(problems[-1])
             continue
         attempts.setdefault(unit, []).append(attempt)
-    for path in _files(directory, RESULTS_NAME):
-        if not path.with_name(INPUTS_NAME).is_file():
+    for name in (RESULTS_NAME, JOURNAL_NAME):
+        for path in _files(directory, name, left_out):
+            if path.with_name(INPUTS_NAME).is_file():
+                continue
             label = path.relative_to(directory).as_posix()
-            problems.append(f"results {label}: ignored, there is no {INPUTS_NAME} saying what it was built from")
+            why = f"results {label}: ignored, there is no {INPUTS_NAME} saying what it was built from"
+            if name == RESULTS_NAME:
+                problems.append(why)
+            if unread is not None:
+                unread.append(why)
+    missed = list(dict.fromkeys(left_out))  # the same link is met once for each name
+    problems.extend(f"results {why}" for why in missed)
+    if unread is not None:
+        unread.extend(missed)
     return {unit: _current(found) for unit, found in attempts.items()}
 
 
@@ -401,6 +544,8 @@ class UnitCoverage:
     lines: dict[int, GcovLine]  # merged over the current documents, by line number
     outdated: bool  # a document was measured before a source changed and is left out
     functions: tuple[GcovFunction, ...] = ()
+    #: The gcov documents that record the unit: the current ones, or the outdated ones when there is no other.
+    documents: tuple[Path, ...] = ()
 
 
 def _merge_counts(existing: GcovFile, incoming: GcovFile) -> GcovFile:
@@ -422,23 +567,46 @@ def _merge_counts(existing: GcovFile, incoming: GcovFile) -> GcovFile:
     )
 
 
+def _arguments_changed(document: Path, hashes: _Sources) -> bool:
+    """Whether a file the run of ``document`` only took compiler arguments from reads differently now.
+
+    Such a file is judged by content and not by time: each run can be given its own, and builds write
+    them again. Nothing is known of a document copied in by hand or of a record that cannot be read, and a
+    file that is gone counts as a missing source does.
+    """
+    if document.name != PUBLISHED:
+        return False
+    try:
+        record = json.loads(_read(document.with_name(INPUTS_NAME)))
+        return any(
+            hashes.digest(name) not in (None, record["sources"][name]) for name in record.get("argument_files", ())
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def _load_unit_coverage(
     directory: Path,
     project: Project,
     units: dict[str, list[str]],
     problems: list[str],
     superseded: frozenset[str] = frozenset(),
+    hashes: _Sources | None = None,
 ) -> dict[str, UnitCoverage]:
     """Each unit's coverage, merged over the gcov documents of one environment.
 
     ``units`` maps each unit to its source files. A document older than one of them was measured
-    from other code: it is left out and the unit is marked outdated. This is the one loader for the
-    tree's coverage counts and for the per-line annotation, so they cannot disagree.
+    from other code, as was one whose run took arguments from a file that now reads differently: it is
+    left out and the unit is marked outdated. This is the one loader for the tree's coverage counts and
+    for the per-line annotation, so they cannot disagree.
     """
+    hashes = hashes or _Sources(project.root)
     merged: dict[str, GcovFile] = {}
     files: dict[str, str] = {}
     outdated: set[str] = set()
     mixed: set[str] = set()  # units whose documents were instrumented differently
+    current: dict[str, list[Path]] = {}
+    older: dict[str, list[Path]] = {}
     changed = {unit: _newest_change(project.root, sources) for unit, sources in units.items()}
     paths = _files(directory, "*.gcov.json") + _files(directory, "*.gcov.json.gz")
     for path in paths:
@@ -458,9 +626,11 @@ def _load_unit_coverage(
                 name = map_unit_path_to_gcov_file(unit, document, root=str(project.root))
             except EcttError:
                 continue  # this document does not record the unit
-            if measured < changed[unit]:
+            if measured < changed[unit] or _arguments_changed(path, hashes):
                 outdated.add(unit)
+                older.setdefault(unit, []).append(path)
                 continue
+            current.setdefault(unit, []).append(path)
             files.setdefault(unit, name)  # the first name reported; each document's own lines still count
             for gcov_file in document.files:
                 if gcov_file.file != name:
@@ -492,6 +662,7 @@ def _load_unit_coverage(
             {line.line_number: line for line in merged.get(unit, GcovFile(file=unit)).lines},
             unit in outdated,
             merged.get(unit, GcovFile(file=unit)).functions,
+            tuple(current.get(unit) or older.get(unit, ())),
         ) for unit in units
     }
 
@@ -545,38 +716,63 @@ _DEFINITION = re.compile(r"\bvoid\s+ectt_test_(\w+)\s*\(\s*(?:void\s*)?\)\s*\{")
 _COMMENT_OR_STRING = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.DOTALL)
 
 
-def _code_only(text: str) -> str:
-    """``text`` with comments, literals and ``#if 0`` blocks emptied, every line kept in place."""
-    bare = _COMMENT_OR_STRING.sub(lambda match: " " + "\n" * match.group().count("\n"), text)
-    lines, off = bare.split("\n"), 0  # off: how deep inside a disabled block
-    for number, line in enumerate(lines):
-        words = line.replace("#", "# ", 1).split() if line.lstrip().startswith("#") else []
-        directive = words[1] if len(words) > 1 else ""
-        if off:
-            if directive.startswith("if"):
-                off += 1
-            elif directive == "endif":
-                off -= 1
-            elif off == 1 and directive in ("else", "elif"):
-                off = 0
-            lines[number] = ""
-        elif directive == "if" and words[2:] == ["0"]:
-            off = 1
-    return "\n".join(lines)
+#: How much a preprocessor branch can be trusted to be compiled.
+_DEAD, _UNKNOWN, _LIVE = 0, 1, 2
+_DIRECTIVE = re.compile(r"\s*#\s*(\w+)(.*)")
+_CONSTANT = re.compile(r"(!?)\(*(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\)*")
+
+
+def _condition(text: str) -> int:
+    # shortcut: only a lone integer constant is evaluated; macros need the build's defines,
+    # which are not known here.
+    match = _CONSTANT.fullmatch("".join(text.split()))
+    if match is None:
+        return _UNKNOWN
+    negate, number = match.groups()
+    return _LIVE if bool(number.strip("0xX")) != bool(negate) else _DEAD
+
+
+def _line_states(lines: list[str]) -> list[int]:
+    """Per line: inside a branch that is never, maybe or always compiled."""
+    open_ifs: list[tuple[int, int]] = []  # (this branch, the surest branch so far)
+    states: list[int] = []
+    for line in lines:
+        match = _DIRECTIVE.match(line)
+        name, rest = match.groups() if match else ("", "")
+        if name in ("if", "ifdef", "ifndef"):
+            here = _condition(rest) if name == "if" else _UNKNOWN
+            open_ifs.append((here, here))
+        elif name in ("elif", "elifdef", "elifndef", "else") and open_ifs:
+            taken = open_ifs[-1][1]
+            value = _LIVE if name == "else" else _condition(rest) if name == "elif" else _UNKNOWN
+            here = min(value, _LIVE - taken)
+            open_ifs[-1] = (here, max(taken, value))
+        elif name == "endif" and open_ifs:
+            open_ifs.pop()
+        states.append(min((here for here, _ in open_ifs), default=_LIVE))
+    return states
 
 
 def _definition_lines(path: Path) -> dict[str, int]:
-    """Hand-written test name to the line that defines it, for one harness."""
+    """Hand-written test name to the line that defines it, for one harness; 0 when ambiguous."""
     try:
-        text = _code_only(_read(path).decode("utf-8", errors="replace"))
+        text = _read(path).decode("utf-8", errors="replace")
     except (OSError, ValueError):
         return {}
-    found: dict[str, int] = {}
+    # Comments and literals emptied, every line kept in place.
+    text = _COMMENT_OR_STRING.sub(lambda match: " " + "\n" * match.group().count("\n"), text)
+    states = _line_states(text.split("\n"))
+    found: dict[str, tuple[int, int]] = {}  # name: (state, line)
     line, seen = 1, 0
     for match in _DEFINITION.finditer(text):
         line, seen = line + text.count("\n", seen, match.start()), match.start()
-        found.setdefault(match.group(1), line)
-    return found
+        name, state = match.group(1), states[line - 1]
+        best = found.get(name, (_DEAD, 0))[0]
+        if state > best:
+            found[name] = (state, line)
+        elif state == best == _UNKNOWN:
+            found[name] = (state, 0)  # two maybes: opening either would be a guess
+    return {name: number for name, (_, number) in found.items()}
 
 
 def _locate(sources: _Sources, reported: str, line: int, run: _Run, case_id: str, cases_file: str) -> tuple[str, int]:
@@ -679,6 +875,9 @@ def _case_node(
                 f"({failure.location.file}:{failure.location.line})"
             )
     node.outcome = outcome
+    node.case = case
+    if run is not None and outcome != "not_run":
+        node.digest, node.execution, node.ran_at = run.record.test_digest, run.execution, run.ran_at
     if case is not None:
         node.source_file, node.source_line = cases_file, sources.case_line(cases_file, test_id)
     elif run is not None and run.harness:
@@ -703,12 +902,19 @@ def _aggregate(node: Node) -> None:
             node.function_total += child.function_total
 
 
-def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[Node, list[str]]:
-    """The whole tree of ``project`` and what could not be read."""
+def build_tree(
+    project: Project, model: AnalysisModel | None = None, lost: list[str] | None = None
+) -> tuple[Node, list[str]]:
+    """The whole tree of ``project`` and what could not be read.
+
+    ``lost`` gets what may hide a result, so a caller that gives a verdict can refuse to.
+    """
+    lost = [] if lost is None else lost
     problems: list[str] = []
     root = Node(id="project", kind="project", name=project.name, file="ectt.project")
+    root_path = project.root.resolve()
     sources = _Sources(project.root)
-    cases = _load_cases(project.root, problems)
+    cases = load_cases(project.root, problems)
     analysed: dict[str, Any] = {}
     digests: dict[str, str] = {}
     if model is not None:
@@ -728,17 +934,32 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         root.children.append(env_node)
         if entry.environment is None:
             env_node.notes.append(f"not usable: {entry.problem}")
+            lost.append(f"environment {entry.name}: {entry.problem}")
             continue
         results_dir = output / entry.name / "results"
+        before = len(problems)
         units = _environment_units(project, entry.environment, problems)
+        lost.extend(problems[before:])  # an unread scope drops its units and their results
         used_units.update(units)
-        ran = _load_results(results_dir, problems)
+        unread: list[str] = []
+        ran = _load_results(results_dir, problems, unread)
+        unread += (why for unit in units if unit in ran for why in ran[unit].lost)
+        # Results of a file the environment spells another way would be left out without a word.
+        for unit in units:
+            recorded = _recorded_name(root_path, unit)
+            if recorded != unit and recorded in ran and recorded not in units:
+                unread.append(
+                    f"results are recorded for {recorded}, which the environment or its scope names {unit}: "
+                    f"name it {recorded} there and in its test cases"
+                )
+        lost.extend(f"environment {entry.name}: {why}" for why in unread)
         coverage = _load_unit_coverage(
             results_dir,
             project,
             {unit: [unit, *sorted(ran[unit].sources if unit in ran else ())] for unit in units},
             problems,
             frozenset().union(*(current.superseded for current in ran.values())),
+            sources,
         )
         for unit in units:
             current = ran.get(unit, _Current())
@@ -751,6 +972,7 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
                 file=unit,
             )
             env_node.children.append(unit_node)
+            unit_node.unit_coverage = coverage.get(unit)
             if sources.digest(unit) is None:
                 unit_node.mark_stale("the source file is missing")
             elif unit in digests and sources.digest(unit) != digests[unit]:
@@ -820,6 +1042,10 @@ def build_tree(project: Project, model: AnalysisModel | None = None) -> tuple[No
         _aggregate(env_node)
     _aggregate(root)
 
+    for unit in sorted(set(cases) - used_units):
+        recorded = _recorded_name(root_path, unit)
+        if recorded != unit and recorded in used_units:  # their file is built, under its own name
+            lost.append(f"test cases name the unit {unit}, which is {recorded}: name it {recorded} in the .tests files")
     problems.extend(
         f"{len(cases[unit])} test case(s) for {unit} are in no environment"
         for unit in sorted(set(cases) - used_units)
@@ -846,6 +1072,12 @@ class UnitAnnotation:
     stale: bool
     lines: tuple[AnnotatedLine, ...]
     problems: tuple[str, ...]
+    #: Something is recorded as justified for this unit, lines or conditions, valid or not.
+    justified: bool = False
+    #: The ids of those that no longer apply: the source, an included file, a flag or the way it is compiled changed.
+    invalidated: tuple[str, ...] = ()
+    #: The ids of those that are not counted because what was compiled cannot be told; ``problems`` says so.
+    unverifiable: tuple[str, ...] = ()
 
 
 def environment_units(project: Project, name: str) -> list[str] | None:
@@ -857,16 +1089,89 @@ def environment_units(project: Project, name: str) -> list[str] | None:
     return None
 
 
-def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:
-    """Per-line status of ``unit`` in ``environment``: covered, partial or uncovered.
+def _built_from(project: Project, unit: str, document: Path) -> str:
+    """The digest of what ``document`` measured ``unit`` compiled from; "" when that cannot be told.
 
-    ``justified`` is not produced: the justification ledger is WP-COV-09, so no line can be justified yet.
+    ``CHANGED_SINCE_RUN`` when a file is no longer what the run compiled, whatever its time stamp says.
+    """
+    if document.name != PUBLISHED:
+        return ""  # copied in by hand: no run says how it was built
+    try:
+        compiled = json.loads(_read(document.with_name(INPUTS_NAME)))["compiled"]
+        files = dict(compiled["files"][unit])  # the sources and argument files, as the run read them
+        how = dict(compiled["how"][unit])
+        now = {name: source_digest(project, name) for name in files}
+        if not files or None in files.values() or None in now.values() or how.get("lines", "") is None:
+            return ""
+        if now != files:
+            return CHANGED_SINCE_RUN
+        text = canonical_json({"cflags": compiled["cflags"], "files": files, "how": how})
+    except (EcttError, OSError, ValueError, KeyError, TypeError):
+        return ""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def build_digest(project: Project, unit: str, documents: Collection[Path]) -> str:
+    """What a justification of ``unit`` binds to, for coverage read from ``documents`` (TOOL-COV-150).
+
+    The digest of the files the run compiled the unit from (those it took arguments from too), their line
+    endings as ``\\n``, the compiler flags it was given, whether the unit was compiled inside the harness and,
+    for a unit that uses ``__has_include``, the lines its conditionals kept. It is "" when that cannot be told:
+    a document without a run record, a file that is gone or cannot be read, or runs that were built differently.
+    """
+    found = {_built_from(project, unit, document) for document in documents}
+    return found.pop() if len(found) == 1 else ""
+
+
+def judged(records: Iterable[Justification], digest: str) -> tuple[tuple[Justification, str], ...]:
+    """Each record with what it is for coverage whose ``build_digest`` is ``digest``, as a report lists it."""
+    return tuple(
+        (record, ("valid" if record.source_digest == digest else "invalidated") if digest else "unverifiable")
+        for record in records
+    )
+
+
+def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnotation:
+    """Per-line status of ``unit`` in ``environment``: covered, partial, uncovered or justified.
+
+    A line no test ran is ``justified`` when a recorded justification of what was compiled covers it; the tree's
+    counts do not change, so justified is never counted as covered. A damaged store is an error.
     The lines come from the loader the tree's counts use, so the two agree.
     """
     problems: list[str] = []
+    records = tuple(record for record in load_justifications(project) if record.file == unit)
+    justified = bool(records)
+
+    def answer(
+        file: str, reason: str, outdated: bool, lines: tuple[AnnotatedLine, ...] = (), digest: str | None = None
+    ) -> UnitAnnotation:
+        # None: there is no coverage document to judge a record against, so nothing is said about it.
+        lapsed = tuple(sorted(r.id for r in records if digest and r.source_digest != digest))
+        unknown = tuple(sorted(r.id for r in records)) if digest == "" else ()
+        if unknown:
+            problems.append(text_for("rep.tree.justification_unverifiable", ids=", ".join(unknown)))
+        return UnitAnnotation(
+            environment, unit, file, not reason, reason, outdated, lines, tuple(problems), justified, lapsed, unknown
+        )
+
     if not (project.root / unit).is_file():
         # The tree marks such a unit stale; so does this, rather than measuring against a file that is gone.
-        return UnitAnnotation(environment, unit, "", False, "source_missing", False, (), tuple(problems))
+        return answer("", "source_missing", False)
+    coverage = unit_coverage(project, environment, unit, problems)
+    # No store, no extra file checks.
+    digest = build_digest(project, unit, coverage.documents) if records and coverage.documents else None
+    if not coverage.lines:
+        return answer("", "stale" if coverage.outdated else "no_coverage_data", coverage.outdated, digest=digest)
+    numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
+    document = GcovDocument(
+        format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
+    )
+    annotated = annotate_coverage(document, records if digest else (), {unit: digest or ""})
+    return answer(coverage.file, "", coverage.outdated, annotated.files[0].lines, digest)
+
+
+def unit_coverage(project: Project, environment: str, unit: str, problems: list[str]) -> UnitCoverage:
+    """``unit``'s current coverage in ``environment``, merged over its runs as the tree merges it."""
     results_dir = output_root_of(project) / environment / "results"
     ran = _load_results(results_dir, problems)
     sources = [unit, *sorted(ran[unit].sources if unit in ran else ())]
@@ -874,17 +1179,7 @@ def unit_annotation(project: Project, environment: str, unit: str) -> UnitAnnota
     coverage = _load_unit_coverage(results_dir, project, {unit: sources}, problems, superseded)[unit]
     if coverage.outdated:
         problems.append("coverage measured before the source changed is left out")
-    if not coverage.lines:
-        reason = "stale" if coverage.outdated else "no_coverage_data"
-        return UnitAnnotation(environment, unit, "", False, reason, coverage.outdated, (), tuple(problems))
-    numbered = tuple(coverage.lines[number] for number in sorted(coverage.lines))
-    document = GcovDocument(
-        format_version="", gcc_version="", data_file="", files=(GcovFile(file=unit, lines=numbered),)
-    )
-    annotated = annotate_coverage(document, (), {})
-    return UnitAnnotation(
-        environment, unit, coverage.file, True, "", coverage.outdated, annotated.files[0].lines, tuple(problems)
-    )
+    return coverage
 
 
 def find_node(root: Node, node_id: str) -> Node | None:

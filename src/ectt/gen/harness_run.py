@@ -64,6 +64,23 @@ _CASE_SECTION = re.compile(
 )
 
 
+_UUT_HEADER = re.compile(
+    r"/\* ectt:uut-header begin \*/\n"
+    r"/\* ectt:uut-header sha256 (?P<digest>[0-9a-f]{64}) \*/\n"
+    r"(?P<body>.*?)\n"
+    r"/\* ectt:uut-header end \*/",
+    re.DOTALL,
+)
+
+
+def _plain_include(match: re.Match[str]) -> str:
+    """An unedited header block as the one include line older harnesses have."""
+    body = match.group("body")
+    if hashlib.sha256(canonical_text(body).encode("utf-8")).hexdigest() != match.group("digest"):
+        return match.group(0)
+    return body.rsplit("\n", 2)[-2]  # the include in the no-__has_include branch
+
+
 def _outside_user_regions(text: str) -> str:
     """The text with every user-region body emptied: what the generator owns."""
     return _USER_REGION.sub(lambda m: m.group(1) + m.group(4), canonical_text(text))
@@ -94,7 +111,7 @@ def _fixed_text(text: str) -> str:
     cases, with the stub include that comes with it, so both are left out. An
     edited section stays in and makes the comparison fail.
     """
-    outside = _outside_user_regions(text)
+    outside = _UUT_HEADER.sub(_plain_include, _outside_user_regions(text))
     match = _intact_case_section(outside)
     if match is not None:
         outside = outside[: match.start()] + outside[match.end() :]
@@ -162,7 +179,7 @@ def write_harness_and_stubs(
     Nothing is written when any check fails: every check runs before the first
     write, so a refusal leaves the output root as it was.
     """
-    _unit(model, unit_path)  # raises unknown_unit before any work
+    uut = _unit(model, unit_path)  # raises unknown_unit before any work
     externals = set(external_direct_callees(model, unit_path))
     for signature in stubs:
         if signature.name not in externals:
@@ -180,7 +197,7 @@ def write_harness_and_stubs(
         model, uut_path=unit_path, tool_version=tool_version, expose_statics=expose_statics
     ).generate()
     ordered_stubs = tuple(sorted(stubs, key=lambda s: s.name))
-    programmable = any(case.stubs for case in cases)
+    programmable = any(case.stubs or case.expected.call_order for case in cases)
     if cases:
         harness = HarnessGenerator(
             model,
@@ -192,6 +209,8 @@ def write_harness_and_stubs(
                 functions=harness.functions,
                 variables=harness.global_exposures,
                 types=model.types,
+                parameter_types={f.name: {p.name: p.type for p in f.parameters} for f in uut.functions},
+                global_types={g.name: g.type for g in uut.global_variables},
             ),
             stub_signatures={s.name: s for s in ordered_stubs} if programmable else None,
             stub_types=model.types,
@@ -206,9 +225,33 @@ def write_harness_and_stubs(
     other_stub_text = None
     if stubs and programmable:
         unit = generate_programmable_stubs(ordered_stubs, types=model.types, headers=headers)
+        # The harness includes ectt_stubs.h next to the unit header, so an enum written there is a redefinition.
+        enums = [d.rsplit("} ", 1)[1].rstrip(";") for d in unit.type_declarations if d.startswith(("typedef enum {", "typedef enum __attribute__"))]
+        if enums:
+            raise GenError(
+                f"cannot program stubs that use the anonymous enum type(s) {', '.join(enums)}: "
+                "ectt_stubs.h would define them a second time; give the unit a header that includes them "
+                "and name it with --headers",
+                reason="anonymous_enum_in_programmed_stubs",
+            )
         stub_text = canonical_text(unit.source)
         header_text = canonical_text(unit.header)
         other_stub_text = plain_stubs
+        # harness.c includes ectt_stubs.h, so a tagless type the harness already has is a redefinition.
+        # A written-back layout puts a pragma before the typedef or an attribute before its name.
+        twice = [
+            m.group(1)
+            for d in unit.type_declarations
+            if (m := re.search(r"^typedef (?:struct|union) \{.*^\}[^\n]*?(\w+);$", d, re.MULTILINE | re.DOTALL))
+            and (expose_statics or d in harness.source)
+        ]
+        if twice:
+            raise GenError(
+                f"cannot program stubs that use the anonymous struct/union type(s) {', '.join(twice)}: "
+                "ectt_stubs.h would define them a second time; give the unit a header, with an include guard, that "
+                "includes them and name it with --headers",
+                reason="anonymous_aggregate_in_programmed_stubs",
+            )
     elif stubs:
         stub_text = plain_stubs()
 
