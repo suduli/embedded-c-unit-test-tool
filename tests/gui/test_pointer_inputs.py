@@ -190,6 +190,28 @@ def test_a_wrong_count_is_refused_and_changes_nothing(pointers: tuple[Path, Path
     assert not session.dirty and session.leaves("c.1", buf) == {"[1]": "1"}
 
 
+@pytest.mark.parametrize("between", ["[7]", "[1]", "NULL", ""])
+def test_values_dropped_by_a_count_come_back_until_saved(pointers: tuple[Path, Path], between: str) -> None:
+    session = stored(pointers, "fill", {"buf": "[8]", "buf[7]": "7", "cfg": "0", "len": "1", "out": "[1]"}, {"buf[7]": "9"})
+    buf, out = column(session, IN, "buf"), column(session, OUT, "buf")
+    assert session.set_value("c.1", buf, between) == "" and not session.leaves("c.1", buf)
+    assert session.set_value("c.1", buf, "[8]") == ""
+    assert session.leaves("c.1", buf) == {"[7]": "7"} and session.leaves("c.1", out) == {"[7]": "9"}
+    assert not session.dirty
+    session.set_value("c.1", buf, between)
+    assert session.save() == ""
+    session.set_value("c.1", buf, "[8]")
+    assert not session.leaves("c.1", buf) and not session.leaves("c.1", out)
+
+
+def test_a_plain_output_comes_back_too(pointers: tuple[Path, Path]) -> None:
+    session = stored(pointers, "fill", {"buf": "0", "cfg": "0", "len": "1", "out": "[1]"}, {"out": "3"})
+    out = column(session, IN, "out")
+    session.set_value("c.1", out, "NULL")
+    session.set_value("c.1", out, "[1]")
+    assert not session.dirty
+
+
 def test_nothing_is_expected_of_a_parameter_without_elements(pointers: tuple[Path, Path]) -> None:
     session = reopened(pointers, "mean")
     case = session.add()

@@ -170,6 +170,8 @@ class CaseEditSession:
     _removed: set[str] = field(default_factory=set)
     _robust: set[str] = field(default_factory=set)  # new cases that supply invalid input
     _tolerance: set[tuple[str, str]] = field(default_factory=set)  # expectations that need one
+    #: Values a smaller count dropped since the last save, given back when the count grows again.
+    _dropped: dict[str, dict[tuple[str, str], str]] = field(default_factory=dict)
 
     @classmethod
     def open(cls, root: str, analysis: str, unit: str, function: str, file: str = "") -> CaseEditSession:
@@ -338,6 +340,8 @@ class CaseEditSession:
                 # A plain ``out`` beside ``out[0]``, or for a structured value, is no expectation.
                 self._change(case_id, column, "", "")
         self._change(case_id, column, self._stored_path(case_id, column, path), text)
+        if column.counted and column.section == "parameters" and not path:
+            self._give_back(case_id, column, element_count(text) or 0)
         return ""
 
     def _drop_elements(self, case_id: str, column: Column, count: int) -> None:
@@ -347,9 +351,22 @@ class CaseEditSession:
             for path in self.leaves(case_id, below):
                 step = _split(column.name + path)[1][0]
                 if not isinstance(step, int) or step >= count:
-                    self._change(case_id, below, self._stored_path(case_id, below, path), "")
+                    self._drop(case_id, below, self._stored_path(case_id, below, path))
         if not count:
-            self._change(case_id, Column("expected_out_parameters", column.name, ""), "", "")
+            self._drop(case_id, Column("expected_out_parameters", column.name, ""), "")
+
+    def _drop(self, case_id: str, column: Column, path: str) -> None:
+        if value := self.value(case_id, column, path):
+            self._dropped.setdefault(case_id, {})[column.section, column.name + path] = value
+            self._change(case_id, column, path, "")
+
+    def _give_back(self, case_id: str, column: Column, count: int) -> None:
+        dropped = self._dropped.get(case_id, {})
+        for section, name in list(dropped):
+            root, steps = _split(name)
+            first = steps[0] if steps else 0  # a plain ``out`` is ``out[0]``
+            if root == column.name and isinstance(first, int) and first < count:
+                self._change(case_id, Column(section, name, ""), "", dropped.pop((section, name)))
 
     def _leave_one_member(
         self, case_id: str, column: Column, whole: dict[str, Any], steps: tuple[str | int, ...]
@@ -436,6 +453,7 @@ class CaseEditSession:
 
     def remove(self, case_id: str) -> None:
         self._changes.pop(case_id, None)
+        self._dropped.pop(case_id, None)
         self._robust.discard(case_id)
         if self._new.pop(case_id, None) is None and case_id in self._cases:
             self._removed.add(case_id)
@@ -494,5 +512,5 @@ class CaseEditSession:
         if not result.ok or not result.data:
             return result.error
         self._take(result.data)
-        self._changes, self._new, self._removed, self._robust = {}, {}, set(), set()
+        self._changes, self._new, self._removed, self._robust, self._dropped = {}, {}, set(), set(), {}
         return ""

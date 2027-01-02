@@ -149,7 +149,7 @@ A pointer parameter (or `a[]`) takes a number of elements or a C expression. Cho
 type the number in brackets in the cell, such as `[8]`: the tool makes that many elements, 1 to 1024, and passes their
 address. The tree then shows `[0]` to `[7]`; an element left blank is zero. With 0 elements the cell is typed as a C
 expression, such as `NULL` or the address of a global. A smaller number drops the values beyond it, and an expression or a
-blank drops them all, expected outputs included. A pointer to `void`, a function, another pointer or a type the analysis
+blank drops them all, expected outputs included; they come back if the number grows again before you save. A pointer to `void`, a function, another pointer or a type the analysis
 does not know takes only an expression.
 
 **Output parameters**: the `<name> out` column holds what each element must be after the call; blank ones are not

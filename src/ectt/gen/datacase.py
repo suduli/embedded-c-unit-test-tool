@@ -55,6 +55,8 @@ def _unsupported(case: DataDrivenTestCase) -> list[tuple[str, str]]:
     if isinstance(case.expected.return_value, Mapping):
         found.append(("unsupported_composite_return", "a composite expected.return"))
     for target, spec in case.expected.comparison.items():
+        if target in case.expected.global_finals and target in case.expected.out_parameters:
+            found.append(("ambiguous_tolerance", f"expected.comparison.{target}, which names both a global and a parameter"))
         compared = target == "return" or target in {**case.expected.global_finals, **case.expected.out_parameters}
         if not compared or set(spec) != {"absolute"}:
             found.append(

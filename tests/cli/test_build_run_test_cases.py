@@ -720,6 +720,19 @@ def test_pointer_values_that_cannot_be_used_are_refused_by_name(
     assert not _harness(base).exists()
 
 
+def test_a_tolerance_naming_a_global_and_a_parameter_is_refused(tmp_path: Path) -> None:
+    """verifies: TOOL-TCD-050 - a loose tolerance for one must not pass the other (#572)."""
+    base = _analysed(tmp_path, "double level;\nvoid half(double *level) { *level /= 2.0; }\n")
+    case = _pointer_case(
+        "tc.both", "half", {"level": "[1]", "level[0]": "4.0"}, {"level": "2.0"},
+        globals={"level": "0.0"}, comparison={"level": {"absolute": "0.5"}},
+    )
+    code, _, err = _generate(base, "--test-cases", str(_write_cases(base, [case])), stubs=False)
+    assert code == EXIT_TOOL_ERROR
+    assert "expected.comparison.level, which names both a global and a parameter" in err
+    assert not _harness(base).exists()
+
+
 def test_every_refused_pointer_value_is_reported_at_once(tmp_path: Path) -> None:
     """verifies: TOOL-TCD-040 - the refusals of all cases are gathered (#572)."""
     base = _analysed(tmp_path, POINTER_TYPES + POINTER_BODIES)

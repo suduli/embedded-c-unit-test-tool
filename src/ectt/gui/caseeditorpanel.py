@@ -46,6 +46,11 @@ _WIDEST = 400
 
 
 class _Count(QSpinBox):
+    def __init__(self) -> None:
+        super().__init__()
+        # The style sheet's border leaves the step buttons undrawn; typing and the arrow keys remain.
+        self.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+
     def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()  # scrolling past must not drop elements
 

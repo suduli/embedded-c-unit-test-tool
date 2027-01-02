@@ -40,9 +40,9 @@ expected:
 - An index at or beyond the count is refused, in inputs and in expected outputs.
 - A parameter given as a C expression has no elements, and nothing can be expected of it.
 - A sized array parameter (`int a[4]`) needs no count. Its elements can be expected when it is given element by element.
-- An expected output of a const pointee is refused: the function cannot write it.
+- An expected output of a const pointee is refused: the function cannot write it. The analysis does not record the `const` of an array parameter or of a `typedef const`, so an output of those is compared instead.
 - A plain `out` in `out_parameters`, as the CSV import writes it, means `out[0]` when the pointee is a scalar. Giving both is refused.
-- A float output needs an absolute tolerance, under its path, as a float global does.
+- A float output needs an absolute tolerance, under its path, as a float global does. A tolerance whose path names both an expected global and an expected output is refused (`ambiguous_tolerance`).
 - `void *`, function pointers, pointers to pointers and opaque types stay C expressions.
 
 `ectt.tcm.valueshape.parameter_shape`, `element_count` and `sized_shape` hold the shared part.

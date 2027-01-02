@@ -98,7 +98,12 @@ zero. What the function must have written goes under `expected.out_parameters`:
 Refused by name: elements without a count, a count or an index out of range, and
 an output the function cannot write because the parameter points to `const`. The
 analysis does not record the `const` of an array parameter (`const int a[]`) or
-of a `typedef const`, so an output of those is compared instead.
+of a `typedef const`, so an output of those is compared instead. A tolerance whose
+name fits both an expected global and an expected output is refused.
+
+The elements live on the stack: 1024 elements of a large struct can overflow it,
+and the case then ends as an error. Without a header, a struct with a member of an
+unnamed enum or union type does not compile; give the unit a header.
 
 For a unit without a header, the harness defines a `struct` or `union` that such a
 parameter points to. With programmed stubs and `--headers`, those headers must
