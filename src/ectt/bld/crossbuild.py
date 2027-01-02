@@ -124,7 +124,8 @@ def plan_cross_build(
         tokens: list[str] = [config.invocation.executable]
         tokens.extend(config.debug_flags)
         tokens.extend(coverage_flags)
-        tokens.append(config.invocation.compile_only_flag)
+        if config.invocation.compile_only_flag:
+            tokens.append(config.invocation.compile_only_flag)
         tokens.extend(config.optimization_flags.get("none", ()))
         tokens.append(config.invocation.output_flag)
         tokens.append(output)

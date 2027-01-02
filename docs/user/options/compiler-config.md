@@ -15,7 +15,11 @@ A compiler configuration (`ectt.tch.config`) declares:
 - **flags**: the switches for includes, defines, warnings, coverage;
 - **coverage** (`KNOWN_COVERAGE_KINDS`): which coverage kinds the compiler
   can produce, gated against the toolchain's measured support
-  (`ectt.tch.gating`).
+  (`ectt.tch.gating`). `coverage.kinds` may be empty: the compiler then offers no
+  coverage, and a request for one is refused.
+
+`invocation.compile_only_flag` defaults to `-c`; set it to `""` for a compiler with no
+compile-only option.
 
 The schema is versioned (`CONFIG_SCHEMA_VERSION`); loading refuses unknown
 schema versions and unknown fields. Built-in GCC and Clang configurations

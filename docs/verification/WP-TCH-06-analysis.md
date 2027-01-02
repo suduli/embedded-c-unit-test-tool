@@ -30,6 +30,14 @@ licensed toolchain.
 |---|---|---|---|
 | **TOOL-TCH-100** | The tool shall support proprietary compilers (Keil armcc/armclang, IAR, TASKING, Green Hills) through the compiler configuration mechanism where their invocation is externally scriptable. | `src/ectt/tch/proprietary.py` (`proprietary_families`, `ProprietaryFamily`, `PROPRIETARY_FAMILIES`), support mechanism = WP-TCH-01 public config path; re-exported by `src/ectt/tch/__init__.py` | **Guarantee:** the proprietary family roster documents all five SRS families (armcc, armclang, iar, tasking, greenhills) with their drivers and external-scriptability notes, frozen and deterministic; support is by authoring a schema-version-1 configuration through the public path — demonstrated end-to-end for Keil armclang (file → load → registry → lookup, `.axf` conventions, `--coverage` line) and IAR iccarm (text path), with zero tool source changes. The format stays open: an unknown family name still loads as data.<br><br>**This is why WP-TCH-06 lands as PARTIAL:** executing licensed proprietary toolchains is outside this environment; mechanism and roster are verified here, against-real-compiler verification is pending a runtime-evidence run.<br><br>**Test evidence:** `tests/tch/test_proprietary.py` — `test_proprietary_roster_covers_the_srs_families`, `test_every_roster_family_documents_scriptability`, `test_keil_armclang_config_loads_end_to_end`, `test_iar_config_loads_through_the_public_text_path`, `test_roster_is_frozen_and_deterministic`, `test_proprietary_error_derives_from_tch_error` (6 tests, green in the WP-TCH-06 gate run: 773 passed, 4 skipped). |
 
+## Templates and empty coverage (2026-12-24, #45)
+
+`docs/user/compiler-templates/` holds untested templates for IAR, Arm Compiler 5 and 6, and TASKING
+TriCore; each names what is unconfirmed. Green Hills is deferred. A configuration may declare no
+coverage (`coverage.kinds: []`, refused if coverage is requested) and no compile-only flag
+(`compile_only_flag: ""`, no token composed). Evidence: `tests/tch/test_compiler_templates.py`.
+No template has met a real compiler.
+
 ## Standing summary
 
 WP-TCH-06 is recorded as **PARTIAL** in the ledger: the roster and the public-config
